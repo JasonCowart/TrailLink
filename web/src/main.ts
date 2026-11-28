@@ -1599,6 +1599,14 @@ function drawRadar(marks: CompassMark[], heading: number) {
   radarEl.querySelector('.rd-range')!.textContent = range;
 }
 radarEl.addEventListener('click', () => { const big = !radarEl.classList.contains('big'); radarEl.classList.toggle('big', big); store.set('radarBig', big); });
+// The closed panel is a see-through ribbon over the map's edge: the map extends under it by its size.
+new ResizeObserver(() => {
+  const app = $('#app'), r = $('#panel').getBoundingClientRect(), m = $('#mapwrap').getBoundingClientRect();
+  const below = app.classList.contains('collapsed') && r.top >= m.bottom - 1, beside = app.classList.contains('collapsed') && r.left >= m.right - 1;
+  app.style.setProperty('--rib-h', below ? `${r.height}px` : '0px');
+  app.style.setProperty('--rib-w', beside && !below ? `${r.width}px` : '0px');
+  map.resize();
+}).observe($('#panel'));
 phoneCompass.onChange = drawHeading;
 map.on('rotate', drawHeading);
 map.on('rotatestart', e => { if ((e as { originalEvent?: Event }).originalEvent && headingUp) { headingUp = false; store.set('headingUp', false); drawHeading(); } });

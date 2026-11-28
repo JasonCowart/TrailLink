@@ -872,3 +872,15 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 #app.collapsed #tabs button { color: #A9B5AD; }
 #app.collapsed #tabs button[aria-selected="true"] { color: #9FD8BA; }
 #app.collapsed #panel-toggle { color: #A9B5AD; }
+/* Panel closed: the map runs to the screen edge behind a slim see-through ribbon of tabs
+   (along the bottom upright, down the right side when sideways). Map buttons stay above / beside the ribbon. */
+#app.collapsed #map { bottom: calc(-1 * var(--rib-h, 0px)); right: calc(-1 * var(--rib-w, 0px)); }
+#app.collapsed #panel { position: relative; z-index: 5; background: rgba(14,18,16,.62); backdrop-filter: blur(12px) saturate(1.2); -webkit-backdrop-filter: blur(12px) saturate(1.2); border-color: rgba(255,255,255,.08); }
+#app.collapsed #tabs button { font-size: 13px; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+#app.collapsed .maplibregl-ctrl-bottom-right, #app.collapsed .maplibregl-ctrl-bottom-left { bottom: var(--rib-h, 0px); }
+#app.collapsed .maplibregl-ctrl-bottom-right, #app.collapsed .maplibregl-ctrl-top-right { right: var(--rib-w, 0px); }
+@media (min-width: 900px) and (orientation: landscape) {
+  #app.collapsed { grid-template-columns: minmax(0, 1fr) 76px; }
+  #app.collapsed #tabs button { flex: 0 0 52px; font-size: 12px; }
+}
+@media (orientation: portrait) { #app.collapsed #tabs button { min-height: 40px; } }

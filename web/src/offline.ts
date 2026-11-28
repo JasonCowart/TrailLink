@@ -20,19 +20,19 @@ export function savedAreas(): SavedArea[] {
 function storeAreas(a: SavedArea[]) { try { localStorage.setItem(AREAS_KEY, JSON.stringify(a)); } catch { /* storage full or blocked */ } }
 
 /** Pick the deepest zoom that keeps the download under the tile limit. */
-export function planDownload(base: BaseMapId, bounds: SavedArea['bounds'], fromZ: number, withMvum: boolean) {
+export function planDownload(base: BaseMapId, bounds: SavedArea['bounds'], fromZ: number, withMvum: boolean, withLand = false) {
   const minZ = Math.max(8, Math.min(fromZ, 14));
   let maxZ = Math.min(BASE_MAPS[base].maxzoom, 16);
-  let urls = tilesFor(base, bounds, minZ, maxZ, withMvum);
-  while (urls.length > MAX_TILES_PER_AREA && maxZ > minZ) urls = tilesFor(base, bounds, minZ, --maxZ, withMvum);
+  let urls = tilesFor(base, bounds, minZ, maxZ, withMvum, withLand);
+  while (urls.length > MAX_TILES_PER_AREA && maxZ > minZ) urls = tilesFor(base, bounds, minZ, --maxZ, withMvum, withLand);
   return { minZ, maxZ, urls };
 }
 
 export async function downloadArea(
   name: string, base: BaseMapId, bounds: SavedArea['bounds'], fromZ: number, withMvum: boolean,
-  onProgress: (done: number, total: number, failed: number) => void, signal: AbortSignal,
+  onProgress: (done: number, total: number, failed: number) => void, signal: AbortSignal, withLand = false,
 ): Promise<SavedArea> {
-  const { minZ, maxZ, urls } = planDownload(base, bounds, fromZ, withMvum);
+  const { minZ, maxZ, urls } = planDownload(base, bounds, fromZ, withMvum, withLand);
   const cache = await caches.open(TILE_CACHE);
   let done = 0, failed = 0;
   const queue = [...urls];
@@ -44,7 +44,8 @@ export async function downloadArea(
       try {
         if (!(await cache.match(key))) {
           const res = await fetch(url, { mode: 'cors', signal });
-          if (res.ok) await cache.put(key, res); else failed++;
+          // Our own trail and road tiles only exist where there's something in them: a missing one is fine.
+          if (res.ok) await cache.put(key, res); else if (!(res.status === 404 && url.includes('/trails/'))) failed++;
         }
       } catch { failed++; }
       onProgress(++done, urls.length, failed);

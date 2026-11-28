@@ -64,13 +64,20 @@ jobs:
             osmium tags-filter -O -o "/tmp/$name-ohv.osm.pbf" "/tmp/$name.osm.pbf" \
               w/highway=track w/atv=yes,designated,permissive w/ohv=yes,designated,permissive
             osmium export -O -f geojsonseq --geometry-types=linestring --attributes=id -o "/tmp/$name-ohv.geojsonseq" "/tmp/$name-ohv.osm.pbf"
+            # Roads for Get me out routing (not drawn): trunk down to county roads.
+            osmium tags-filter -O -o "/tmp/$name-roads.osm.pbf" "/tmp/$name.osm.pbf" \
+              w/highway=trunk,trunk_link,primary,primary_link,secondary,secondary_link,tertiary,tertiary_link,unclassified
+            osmium export -O -f geojsonseq --geometry-types=linestring -o "/tmp/$name-roads.geojsonseq" "/tmp/$name-roads.osm.pbf"
           done
           if [ "$ok" = 1 ]; then
             cat /tmp/*-ohv.geojsonseq > data/out/osm.geojsonseq
             cp data/out/osm.geojsonseq data/osm-last/osm.geojsonseq
+            cat /tmp/*-roads.geojsonseq > data/out/roads-raw.geojsonseq
+            cp data/out/roads-raw.geojsonseq data/osm-last/roads-raw.geojsonseq
           elif [ -s data/osm-last/osm.geojsonseq ]; then
             echo "::warning::OpenStreetMap download failed; using the last good copy"
             cp data/osm-last/osm.geojsonseq data/out/osm.geojsonseq
+            [ -s data/osm-last/roads-raw.geojsonseq ] && cp data/osm-last/roads-raw.geojsonseq data/out/roads-raw.geojsonseq
           else
             echo "::warning::OpenStreetMap download failed and no earlier copy exists; building without community trails"
             : > data/out/osm.geojsonseq
@@ -114,6 +121,12 @@ jobs:
           tippecanoe -q -f -e data/out/tiles -l trails -Z5 -z12 \
             --no-tile-compression --drop-densest-as-needed --extend-zooms-if-still-dropping \
             --simplification=4 --name "TrailLink trails" data/out/trails.geojsonseq
+          if [ -s data/out/roads-raw.geojsonseq ]; then
+            node data/roads.mjs data/out/roads-raw.geojsonseq data/out/roads.geojsonseq
+            tippecanoe -q -f -e data/out/tiles/roads -l roads -Z12 -z12 --no-tile-compression \
+              --no-feature-limit --no-tile-size-limit --simplification=4 data/out/roads.geojsonseq
+            echo "road tiles: $(find data/out/tiles/roads -name '*.pbf' | wc -l) files, $(du -sh data/out/tiles/roads | cut -f1)"
+          fi
           cp data/out/meta.json data/out/tiles/meta.json
           cp data/out/overview.geojson data/out/tiles/overview.geojson
           cp data/out/names.json data/out/tiles/names.json

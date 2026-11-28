@@ -22,6 +22,16 @@ export const TRAIL_MAXZOOM = 12;
 /** Forest Service legal OHV roads and trails, drawn by the agency's map server as transparent image tiles. */
 export const MVUM_TILES = `${MVUM}?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=256,256&format=png32&transparent=true&f=image`;
 
+/** Public land: who manages each piece of federal and state land (BLM Surface Management Agency map, nationwide).
+ *  Private land is left clear. Cached tiles; boundaries are sharp enough at zoom 13, so we stop there. */
+export const PUBLAND_TILES = 'https://gis.blm.gov/arcgis/rest/services/lands/BLM_Natl_SMA_Cached_without_PriUnk/MapServer/tile/{z}/{y}/{x}';
+export const PUBLAND_MAXZOOM = 13;
+export const PUBLAND_LEGEND: [string, string][] = [
+  ['#FEE679', 'BLM'], ['#CCEBC5', 'Forest Service'], ['#CABDDC', 'National Park Service'], ['#7FCCA7', 'Fish and Wildlife'],
+  ['#FFFFB3', 'Bureau of Reclamation'], ['#FBB4CE', 'Military'], ['#FDB46C', 'Tribal (BIA)'], ['#E4C49F', 'Other federal'],
+  ['#B3E3EE', 'State'], ['#8FB5BE', 'Local'],
+];
+
 export function rasterStyle(id: BaseMapId): StyleSpecification {
   const b = BASE_MAPS[id];
   return {
@@ -35,14 +45,18 @@ export function rasterStyle(id: BaseMapId): StyleSpecification {
 }
 
 /** Tile URLs to save for offline use: every tile of the base map + MVUM covering bounds, from zoom minZ to maxZ. */
-export function tilesFor(id: BaseMapId, bounds: { w: number; s: number; e: number; n: number }, minZ: number, maxZ: number, withMvum: boolean): string[] {
+export function tilesFor(id: BaseMapId, bounds: { w: number; s: number; e: number; n: number }, minZ: number, maxZ: number, withMvum: boolean, withLand = false): string[] {
   const out: string[] = [];
   const tpl = BASE_MAPS[id].tiles;
   // Our trail tiles stop at zoom 12 (the map zooms them further on its own), so they are cheap to save from zoom 5 up.
   for (let z = 5; z <= Math.min(maxZ, TRAIL_MAXZOOM); z++) {
     const [x0, y0] = lonLatToTile(bounds.w, bounds.n, z);
     const [x1, y1] = lonLatToTile(bounds.e, bounds.s, z);
-    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) out.push(TRAIL_TILES.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y)));
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+      out.push(TRAIL_TILES.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y)));
+      // Road tiles (zoom 12 only) so Get me out can use roads offline too.
+      if (z === TRAIL_MAXZOOM) out.push(TRAIL_TILES.replace('/trails/{z}', '/trails/roads/{z}').replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y)));
+    }
   }
   for (let z = minZ; z <= maxZ; z++) {
     const [x0, y0] = lonLatToTile(bounds.w, bounds.n, z);
@@ -51,6 +65,7 @@ export function tilesFor(id: BaseMapId, bounds: { w: number; s: number; e: numbe
       for (let y = y0; y <= y1; y++) {
         if (tpl) out.push(tpl.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y)));
         if (withMvum) out.push(MVUM_TILES.replace('{bbox-epsg-3857}', tileBbox3857(x, y, z).join(',')));
+        if (withLand && z <= PUBLAND_MAXZOOM) out.push(PUBLAND_TILES.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y)));
       }
     }
   }

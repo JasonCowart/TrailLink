@@ -124,7 +124,7 @@ function showFatal(msg: string) {
   d.textContent = `TrailLink hit a problem: ${msg}. Take a screenshot for Claude, then close and reopen the app.`;
   document.body.append(d);
 }
-window.addEventListener('error', e => showFatal(e.message || 'unknown error'));
+window.addEventListener('error', e => { if (/ResizeObserver loop/.test(e.message ?? '')) return; showFatal(e.message || 'unknown error'); }); // the ResizeObserver note is harmless
 window.addEventListener('unhandledrejection', e => { const r = e.reason as Error; if (r instanceof ReferenceError || r instanceof TypeError || r instanceof SyntaxError) showFatal(r.message); });
 
 // ---------------------------------------------------------------- map
@@ -1670,7 +1670,7 @@ function drawRadar(marks: CompassMark[], heading: number) {
 }
 radarEl.addEventListener('click', () => { const big = !radarEl.classList.contains('big'); radarEl.classList.toggle('big', big); store.set('radarBig', big); });
 // The closed panel is a see-through ribbon over the map's edge: the map extends under it by its size.
-new ResizeObserver(() => {
+new ResizeObserver(() => requestAnimationFrame(() => {
   const app = $('#app'), r = $('#panel').getBoundingClientRect(), m = $('#mapwrap').getBoundingClientRect();
   // Upright, the panel is a pull-up sheet over the map (always); sideways on a wide screen it's a rail beside it.
   const sheetMode = getComputedStyle($('#panel')).position === 'absolute';
@@ -1678,7 +1678,7 @@ new ResizeObserver(() => {
   app.style.setProperty('--rib-h', below ? `${r.height}px` : '0px');
   app.style.setProperty('--rib-w', beside && !below ? `${r.width}px` : '0px');
   map.resize();
-}).observe($('#panel'));
+})).observe($('#panel'));
 $('#chips').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-status]')) statusSheet(); });
 setInterval(() => { if (state.recording) renderChips(); }, 30000);
 // The scale shows only while zooming, then fades.
@@ -3394,7 +3394,7 @@ setInterval(updatePeek, 15000);
     if (!moved) return;
     const h = panel.getBoundingClientRect().height, H = appH();
     // Settle by position, nudged by a flick.
-    const target = h + -vy * 220;
+    const target = h + Math.max(-140, Math.min(140, -vy * 120));
     panel.style.height = '';
     const app = $('#app');
     if (target < H * 0.22) { app.classList.remove('full'); app.classList.add('collapsed'); store.set('panelOpen', false); }

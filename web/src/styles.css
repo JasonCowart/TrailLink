@@ -1041,3 +1041,4 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 .row.ride > .ibtn { width: 40px; height: 40px; min-height: 0; }
 .row.ride > .pinmain + .ibtn { margin-left: auto; }
 .row.ride .pinmain b, .row.ride .pinmain span { white-space: normal; }
+.tspeed { margin: 6px 0; line-height: 1.45; } .tspeed svg { vertical-align: -3px; }

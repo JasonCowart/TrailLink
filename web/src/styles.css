@@ -911,7 +911,7 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 .strow b { min-width: 90px; } .strow span { color: var(--quiet); font-size: 14px; }
 /* Map sheet tabs */
 .seg.mapseg { margin: 0 0 12px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
-.seg.mapseg button { min-height: 38px; font-size: 13px; padding: 0 4px; }
+.seg.mapseg button { min-height: 38px; font-size: 12.5px; padding: 0 2px; white-space: nowrap; }
 /* Scale only while zooming */
 .maplibregl-ctrl-scale { transition: opacity .4s; opacity: 0; }
 #mapwrap.zooming .maplibregl-ctrl-scale { opacity: 1; }

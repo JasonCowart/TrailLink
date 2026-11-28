@@ -21,6 +21,12 @@ export class Breadcrumbs {
     path.push({ lat: +p.lat.toFixed(6), lon: +p.lon.toFixed(6) });
     if (path.length > MAX_POINTS) path.splice(0, path.length - MAX_POINTS);
   }
+  /** Miles each rider covered (from the kept path). */
+  miles(): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const [id, path] of Object.entries(this.paths)) { let m = 0; for (let i = 1; i < path.length; i++) m += distanceM(path[i - 1], path[i]); out[id] = m / 1609.344; }
+    return out;
+  }
   save() { try { localStorage.setItem(this.key, JSON.stringify(this.paths)); } catch { /* full */ } }
   clear() { this.paths = {}; this.save(); }
   /** Place each rider along the longest path. Riders more than 250 m off it aren't placed. */

@@ -929,3 +929,8 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
   #radar { bottom: 108px; }
 }
 .pincluster { width: 38px; height: 38px; border-radius: 50%; border: 3px solid #fff; background: #1F4D3A; color: #fff; font: 800 15px/1 Barlow, sans-serif; display: grid; place-items: center; padding: 0; min-height: 0; box-shadow: 0 2px 8px rgba(0,0,0,.4); cursor: pointer; }
+/* Crisp HUD on light maps: the compass gets a faint dark band behind it (edges still fade) and a tight 1 px outline
+   instead of a soft glow, and the strips are more solid, so white text never sits on a pale street map. */
+#compass { background: linear-gradient(180deg, rgba(14,18,16,.58), rgba(14,18,16,.42)); border-radius: 10px;
+  filter: drop-shadow(0 0 .6px rgba(0,0,0,.9)); }
+#elevline, #groupline { background: rgba(16,21,18,.84); }

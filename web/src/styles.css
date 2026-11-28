@@ -976,3 +976,8 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 .searchrow { width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 8px 2px; display: flex; gap: 10px; align-items: center; color: var(--ink); }
 .searchrow .grow { display: flex; flex-direction: column; } .searchrow .quiet { font-size: 12.5px; }
 .trailx { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+/* Ride recap */
+.recapmap { background: #141A16; border-radius: 14px; padding: 6px; margin: 8px 0 12px; }
+.recapgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; margin-bottom: 8px; }
+.recapgrid div { display: flex; flex-direction: column; }
+.recapgrid b { font: 800 22px/1.1 'Barlow Condensed', sans-serif; } .recapgrid span { font-size: 12px; color: var(--quiet); }

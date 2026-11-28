@@ -2235,7 +2235,7 @@ function stopRecording() {
   if (state.recording.points.length < 2) state.tracks = state.tracks.filter(t => t !== state.recording);
   const ride = state.recording;
   state.recording = null; persistTracks(); refreshTrack(); render();
-  if (ride.points.length > 1) checkBadges([ride]);
+  if (ride.points.length > 1) { const n = checkBadges([ride]); rideRecap(ride, n); }
 }
 function downloadGpx(id: string) {
   const t = state.tracks.find(x => x.id === id); if (!t) return;
@@ -2337,7 +2337,7 @@ const views: Record<Tab, () => string> = {
       ${profileHtml()}
       ${pastRides.length ? `<h2>Past rides</h2>${pastRides.slice(0, 20).map(t => { const st = stats(t.points); const on = profileRide()?.id === t.id; return `
         <div class="row ride${on ? ' on' : ''}"><button class="pinmain grow" data-viewride="${t.id}" aria-pressed="${on}"><b>${esc(t.name)}</b><span class="quiet">${st.miles.toFixed(1)} mi · ${st.movingMin} min moving · ${st.gainFt.toLocaleString()} ft climbed${on ? ' · in the chart' : ''}</span></button>
-        <button class="ibtn" data-ridetrail="${t.id}" aria-label="Make trails from ${esc(t.name)}" title="Make trails from this ride">${ICONS.pencil}</button><button class="ibtn" data-gpx="${t.id}" aria-label="Export ${esc(t.name)} as GPX" title="Export GPX">${ICONS.download}</button><button class="ibtn" data-delride="${t.id}" aria-label="Delete ${esc(t.name)}">${ICONS.x}</button></div>`; }).join('')}
+        <button class="ibtn" data-recap="${t.id}" aria-label="Recap of ${esc(t.name)}" title="Recap">${ICONS.info}</button><button class="ibtn" data-ridetrail="${t.id}" aria-label="Make trails from ${esc(t.name)}" title="Make trails from this ride">${ICONS.pencil}</button><button class="ibtn" data-gpx="${t.id}" aria-label="Export ${esc(t.name)} as GPX" title="Export GPX">${ICONS.download}</button><button class="ibtn" data-delride="${t.id}" aria-label="Delete ${esc(t.name)}">${ICONS.x}</button></div>`; }).join('')}
       <p class="quiet">Your rides stay on the map as purple lines. Tap one on the map to open it here. Turn them off with <b>My recorded rides</b> in the Layers panel.</p>` : ''}`;
   },
   trails() {
@@ -2562,6 +2562,7 @@ function paneClick(e: Event) {
   if (b.dataset.showtrail) { const t = community.trails().find(x => x.id === b.dataset.showtrail); if (t) { state.follow = false; const xs = t.coords.map(c => c[0]), ys = t.coords.map(c => c[1]); map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: viewPad(24), maxZoom: 15 }); } }
   if (b.dataset.deltrail) { const t = community.trails().find(x => x.id === b.dataset.deltrail); if (t) sheet(`<h3>Delete ${esc(t.name)}?</h3><p>This removes the trail from this phone.</p><div class="btns"><button data-close>Keep it</button><button class="danger" data-act2="deltrail" data-id="${t.id}">Delete</button></div>`); }
   if (b.dataset.gpx) downloadGpx(b.dataset.gpx);
+  if (b.dataset.recap) { const t = state.tracks.find(x => x.id === b.dataset.recap); if (t) rideRecap(t); return; }
   if (b.dataset.ridetrail) { startRideEdit(b.dataset.ridetrail); return; }
   if (b.dataset.delride) { const t = state.tracks.find(x => x.id === b.dataset.delride); if (t) sheet(`<h3>Delete ${esc(t.name)}?</h3><p>This removes the ride from the map, this phone and your backup. Export it as GPX first if you want to keep a copy.</p><div class="btns"><button data-close>Keep it</button><button class="danger" data-act2="delride" data-id="${t.id}">Delete</button></div>`); return; }
   if (b.dataset.viewride) { state.viewRide = b.dataset.viewride; state.scrubI = null; scrubMarker.remove(); renderPane(); fitRide(); return; }
@@ -2697,6 +2698,8 @@ $('#sheet').addEventListener('click', e => {
   }
   if (b.dataset.act2 === 'gotoshared' && b.dataset.id) { const p = community.sharedPins.find(x => x.id === b.dataset.id); if (p) { state.follow = false; closeSheet(); map.flyTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 15) }); } return; }
   if (b.dataset.act2 === 'removeshared' && b.dataset.id) { community.unsharePin(b.dataset.id); closeSheet(); drawRemotePins(); renderPane(); toast('Removed for everyone.'); return; }
+  if (b.dataset.act2 === 'recapshare') { void shareRecap(); return; }
+  if (b.dataset.act2 === 'recaptrail') { if (recapRide) startRideEdit(recapRide.id); return; }
   if (b.dataset.act2 === 'mode') { setModeLock(b.dataset.m as ModeLock); statusSheet(); return; }
   if (b.dataset.act2 === 'statrec') { closeSheet(); startRecording(); return; }
   if (b.dataset.act2 === 'statstop') { closeSheet(); stopRecording(); return; }
@@ -3258,3 +3261,69 @@ $('#pane').addEventListener('click', e => {
     else if (mid) popup.setLngLat(mid).setHTML(popupHtml(popupProps)).addTo(map);
   });
 });
+
+// ---------------------------------------------------------------- ride recap (after stopping a recording)
+function recapFigures(ride: Track) {
+  const pts = ride.points, st = stats(pts), pr = buildProfile(pts);
+  const total = Math.round(((ride.endedAt ?? Date.now()) - ride.startedAt) / 60000);
+  let top = 0;
+  for (let i = 2; i < pts.length; i++) { // speed over two steps, ignoring gaps and GPS jumps
+    const dt = (pts[i].t - pts[i - 2].t) / 1000; if (dt <= 0 || dt > 60) continue;
+    const v = distanceM(pts[i - 2], pts[i]) / dt; if (v < 45) top = Math.max(top, v);
+  }
+  const steep = pr ? Math.max(...pr.g.map(Math.abs)) : null;
+  return { miles: st.miles, total, moving: st.movingMin, stopped: Math.max(0, total - st.movingMin), avg: st.movingMin ? st.miles / (st.movingMin / 60) : 0, top: top * 2.23694, climb: st.gainFt, steep };
+}
+function rideShapeSvg(ride: Track, w: number, h: number, stroke = '#A3E635'): string {
+  const pts = ride.points, lat0 = pts[0].lat * Math.PI / 180;
+  const xs = pts.map(p => p.lon * Math.cos(lat0)), ys = pts.map(p => p.lat);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const k = Math.min((w - 24) / Math.max(1e-9, x1 - x0), (h - 24) / Math.max(1e-9, y1 - y0));
+  const ox = (w - (x1 - x0) * k) / 2, oy = (h - (y1 - y0) * k) / 2;
+  const step = Math.max(1, Math.floor(pts.length / 400));
+  const line = pts.filter((_, i) => i % step === 0 || i === pts.length - 1).map((p, i) => `${i ? 'L' : 'M'}${(ox + (p.lon * Math.cos(lat0) - x0) * k).toFixed(1)} ${(h - oy - (p.lat - y0) * k).toFixed(1)}`).join('');
+  const s0 = pts[0], s1 = pts[pts.length - 1];
+  const P = (p: Pt) => [(ox + (p.lon * Math.cos(lat0) - x0) * k).toFixed(1), (h - oy - (p.lat - y0) * k).toFixed(1)];
+  return `<svg viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="Shape of the ride"><path d="${line}" fill="none" stroke="${stroke}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${P(s0)[0]}" cy="${P(s0)[1]}" r="6" fill="#22C55E" stroke="#fff" stroke-width="2"/><circle cx="${P(s1)[0]}" cy="${P(s1)[1]}" r="6" fill="#EF4444" stroke="#fff" stroke-width="2"/></svg>`;
+}
+let recapRide: Track | null = null;
+function rideRecap(ride: Track, badges = 0) {
+  recapRide = ride;
+  const f = recapFigures(ride), hm = (m: number) => `${Math.floor(m / 60)}h ${m % 60}m`;
+  const cell = (v: string, l: string) => `<div><b>${v}</b><span>${l}</span></div>`;
+  sheet(`<h3>Ride recap</h3>
+    <p class="quiet">${esc(ride.name)}</p>
+    <div class="recapmap">${rideShapeSvg(ride, 320, 170)}</div>
+    <div class="recapgrid">
+      ${cell(`${f.miles.toFixed(1)} mi`, 'distance')}${cell(hm(f.total), 'total time')}${cell(hm(f.moving), 'moving')}
+      ${cell(hm(f.stopped), 'stopped')}${cell(`${f.avg.toFixed(0)} mph`, 'avg moving')}${cell(`${f.top.toFixed(0)} mph`, 'top speed')}
+      ${cell(`▲${f.climb.toLocaleString()} ft`, 'climbed')}${f.steep != null ? cell(`${Math.round(f.steep)}%`, 'steepest grade') : ''}${badges ? cell(String(badges), `new badge${badges > 1 ? 's' : ''}`) : ''}
+    </div>
+    <div class="btns"><button class="primary" data-act2="recapshare">${inl(ICONS.download)} Share as picture</button><button data-act2="recaptrail">${inl(ICONS.pencil)} Make trails</button>${badges ? '<button data-act2="seebadges">See badges</button>' : ''}</div>`);
+}
+async function shareRecap() {
+  const ride = recapRide; if (!ride) return;
+  const f = recapFigures(ride), W = 1080, H = 1350;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#141A16'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#E8501A'; g.font = '800 64px "Barlow Condensed", sans-serif'; g.fillText('TRAIL', 72, 120);
+  g.fillStyle = '#fff'; g.fillText('LINK', 72 + g.measureText('TRAIL').width + 6, 120);
+  g.fillStyle = '#A9B5AD'; g.font = '600 36px Barlow, sans-serif'; g.fillText(ride.name, 72, 180);
+  // The ride's shape, drawn from the same points.
+  const img = new Image();
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(rideShapeSvg(ride, 936, 620).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ').replace('width="100%"', 'width="936" height="620"').replace('stroke-width="3.5"', 'stroke-width="9"'))}`;
+  await new Promise(r => { img.onload = r; img.onerror = r; });
+  g.drawImage(img, 72, 230, 936, 620);
+  const cells: [string, string][] = [[`${f.miles.toFixed(1)} mi`, 'distance'], [`${Math.floor(f.moving / 60)}h ${f.moving % 60}m`, 'moving'], [`▲${f.climb.toLocaleString()} ft`, 'climbed'], [`${f.top.toFixed(0)} mph`, 'top speed']];
+  cells.forEach(([v, l], i) => {
+    const x = 72 + (i % 2) * 480, y = 960 + Math.floor(i / 2) * 170;
+    g.fillStyle = '#fff'; g.font = '800 84px "Barlow Condensed", sans-serif'; g.fillText(v, x, y);
+    g.fillStyle = '#A9B5AD'; g.font = '600 34px Barlow, sans-serif'; g.fillText(l, x, y + 48);
+  });
+  const blob: Blob | null = await new Promise(r => c.toBlob(r, 'image/png'));
+  if (!blob) { toast("Couldn't make the picture."); return; }
+  const file = new File([blob], `${ride.name.replace(/[^\w-]+/g, '_')}.png`, { type: 'image/png' });
+  if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: ride.name }); } catch { /* cancelled */ } return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.append(a); a.click(); a.remove();
+}

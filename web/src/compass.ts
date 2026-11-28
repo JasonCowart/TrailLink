@@ -60,8 +60,10 @@ export function compassHtml(heading: number, source: HeadingSource, marks: Compa
   const start = Math.ceil((heading - span / 2) / 5) * 5;
   for (let a = start; a <= heading + span / 2; a += 5) {
     const x = (a - heading) * ppd + half, n = ((a % 360) + 360) % 360;
-    if (n % 45 === 0) ticks += `<i class="ct major" style="left:${x.toFixed(1)}px"></i><b class="cl${n % 90 === 0 ? ' card' : ''}" style="left:${x.toFixed(1)}px">${NAMES[n / 45]}</b>`;
-    else if (n % 15 === 0) ticks += `<i class="ct mid" style="left:${x.toFixed(1)}px"></i><span class="cn" style="left:${x.toFixed(1)}px">${n}</span>`;
+    // No letter or number right over the heading readout (it already says the heading): keep the tick only.
+    const clear = Math.abs(x - half) > (n % 45 === 0 ? 40 : 34);
+    if (n % 45 === 0) ticks += `<i class="ct major" style="left:${x.toFixed(1)}px"></i>${clear ? `<b class="cl${n % 90 === 0 ? ' card' : ''}" style="left:${x.toFixed(1)}px">${NAMES[n / 45]}</b>` : ''}`;
+    else if (n % 15 === 0) ticks += `<i class="ct mid" style="left:${x.toFixed(1)}px"></i>${clear ? `<span class="cn" style="left:${x.toFixed(1)}px">${n}</span>` : ''}`;
     else ticks += `<i class="ct" style="left:${x.toFixed(1)}px"></i>`;
   }
   // Place every mark, then give distance labels to the most important ones first and drop a label that would

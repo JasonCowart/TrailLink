@@ -944,3 +944,10 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 #mapwrap.lighthud #compass .cdist.hazard { color: #B91C1C; }
 #mapwrap.lighthud #compass .cl, #mapwrap.lighthud #compass .cn { text-shadow: 0 0 2px #fff, 0 0 3px #fff; }
 #mapwrap.lighthud #compass .cn { opacity: 1; font-weight: 700; }
+/* Chat on a light map in light mode: names, times and "seen by" in dark text with a white edge; header pieces
+   dark like the other map controls. */
+#mapwrap.lighthud #chatdrawer .msgmeta, #mapwrap.lighthud #chatdrawer .msgseen, #mapwrap.lighthud #chatdrawer .chatempty {
+  color: #111827; font-weight: 600; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 4px #fff; }
+#chatdrawer .cdhead b { background: rgba(26,31,27,.88); }
+#chatdrawer .cdhead .ibtn:not(.on) { background: rgba(26,31,27,.85); color: #E8EFE9; }
+#mapwrap.lighthud #chatdrawer .msg .msgtext { box-shadow: 0 1px 4px rgba(0,0,0,.25); }

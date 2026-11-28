@@ -195,6 +195,79 @@ for (const st of STATES) {
   }
 }
 
+// ------------------------------------------------------------------ mostly-private states
+// In states that are mostly private land (Texas), OpenStreetMap "tracks" are mainly farm and ranch tracks: pieces
+// in the middle of fields that go nowhere and that nobody may ride. There we keep an OpenStreetMap way only if it
+// is tagged for ATVs/OHVs (usually inside an OHV park) or lies on National Forest System land (Forest Service
+// ownership polygons; national forests in Texas are checkerboarded with private land, so the proclaimed boundary
+// isn't enough). Official Forest Service and BLM routes are always kept. Public-land states are unchanged.
+const PRIVATE_STATES = { TX: [[-106.65, 25.83, -103.05, 32.0], [-103.05, 25.83, -94.0, 33.9], [-103.05, 33.9, -100.0, 36.5]] };
+const privateBoxes = STATES.flatMap(st => PRIVATE_STATES[st] ?? []);
+const inBoxes = (x, y, boxes) => boxes.some(([w, s, e, n]) => x >= w && x <= e && y >= s && y <= n);
+// Candidate Forest Service ownership layers, tried in order (service names change now and then).
+const FS_LAND = [
+  'https://apps.fs.usda.gov/arcx/rest/services/EDW/EDW_BasicOwnership_01/MapServer/0',
+  'https://apps.fs.usda.gov/arcx/rest/services/EDW/EDW_SurfaceOwnership_01/MapServer/0',
+  'https://apps.fs.usda.gov/arcx/rest/services/EDW/EDW_ForestSystemBoundaries_01/MapServer/0',
+];
+const publicRings = []; // [w, s, e, n, ring][]
+async function loadPublicLand(box) {
+  for (const url of FS_LAND) {
+    try {
+      const geom = { geometry: box.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects' };
+      const ids = await getJson(`${url}/query`, { ...geom, where: '1=1', returnIdsOnly: 'true', f: 'json' }, 2);
+      const all = (ids.objectIds ?? []).sort((a, b) => a - b);
+      if (!all.length) { console.log(`  ${url.split('/').slice(-3, -2)[0]}: none here`); return true; }
+      for (let i = 0; i < all.length; i += 200) {
+        const fc = await getJson(`${url}/query`, { objectIds: all.slice(i, i + 200).join(','), outFields: 'OBJECTID', outSR: '4326', returnGeometry: 'true', f: 'geojson', geometryPrecision: '5', maxAllowableOffset: '0.0003' });
+        for (const f of fc.features ?? []) {
+          const polys = f.geometry?.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry?.type === 'MultiPolygon' ? f.geometry.coordinates : [];
+          for (const poly of polys) for (const ring of poly) {
+            let w = 180, e = -180, s = 90, n = -90;
+            for (const [x, y] of ring) { w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y); }
+            publicRings.push([w, s, e, n, ring]);
+          }
+        }
+      }
+      console.log(`  public land from ${url.split('/').slice(-3, -2)[0]}: ${all.length} areas, ${publicRings.length} rings so far`);
+      return true;
+    } catch (e) { console.warn(`  ${url.split('/').slice(-3, -2)[0]} not usable: ${String(e.message).slice(0, 120)}`); }
+  }
+  return false;
+}
+// Even-odd over all rings: holes (private inholdings) cancel out.
+function onPublicLand(x, y) {
+  let inside = false;
+  for (const [w, s, e, n, ring] of publicRings) {
+    if (x < w || x > e || y < s || y > n) continue;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, yi] = ring[i], [xj, yj] = ring[j];
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+  }
+  return inside;
+}
+const OHV_OK = /^(yes|designated|permissive)$/i;
+const privateCount = { kept_tagged: 0, kept_public: 0, dropped: 0 };
+let publicLandOk = true;
+if (privateBoxes.length) {
+  console.log('== Public land (for mostly-private states)');
+  for (const box of privateBoxes) publicLandOk = (await loadPublicLand(box)) && publicLandOk;
+  if (!publicLandOk) console.warn('::warning::Forest Service land layer unavailable: in mostly-private states only OHV-tagged OpenStreetMap ways are kept');
+}
+function keepOsm(f) {
+  const line = f.geometry.type === 'LineString' ? f.geometry.coordinates : f.geometry.coordinates.flat();
+  const mid = line[Math.floor(line.length / 2)];
+  if (!mid || !inBoxes(mid[0], mid[1], privateBoxes)) return true;
+  const p = f.properties ?? {};
+  if (p.highway !== 'track' || OHV_OK.test(p.atv ?? '') || OHV_OK.test(p.ohv ?? '')) { privateCount.kept_tagged++; return true; }
+  // On public land if most of a handful of points along it are.
+  const step = Math.max(1, Math.floor(line.length / 6)); let on = 0, n = 0;
+  for (let i = 0; i < line.length; i += step) { n++; if (onPublicLand(line[i][0], line[i][1])) on++; }
+  if (on * 2 >= n && on > 0) { privateCount.kept_public++; return true; }
+  privateCount.dropped++; return false;
+}
+
 if (OSM_FILE && existsSync(OSM_FILE)) {
   console.log('== OpenStreetMap');
   const rl = createInterface({ input: createReadStream(OSM_FILE) });
@@ -202,8 +275,9 @@ if (OSM_FILE && existsSync(OSM_FILE)) {
     const s = line.replace(/^\x1e/, '').trim();
     if (!s) continue;
     const f = JSON.parse(s);
-    if (f.geometry?.type === 'LineString' || f.geometry?.type === 'MultiLineString') emit(f.geometry, fromOsm(f.properties ?? {}));
+    if ((f.geometry?.type === 'LineString' || f.geometry?.type === 'MultiLineString') && keepOsm(f)) emit(f.geometry, fromOsm(f.properties ?? {}));
   }
+  if (privateBoxes.length) console.log(`  mostly-private states: kept ${privateCount.kept_tagged} OHV-tagged, ${privateCount.kept_public} on Forest Service land; dropped ${privateCount.dropped} farm/ranch tracks`);
 }
 
 await new Promise(r => out.end(r));

@@ -43,6 +43,7 @@ const ICONS = {
   info: ico('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>'),
   arrowUp: ico('<path d="M12 3l7 10h-4.5v8h-5v-8H5z" fill="currentColor" stroke="none"/>'),
   pencil: ico('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'),
+  tag: ico('<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>'),
   pin: ico('<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.5"/>'),
   thumb: ico('<path d="M7 11v9H4v-9z"/><path d="M7 11l4-7c1.4 0 2.3 1.1 2 2.4L12.4 10H18a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 16.8 20H7"/>'),
   check: ico('<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/>'),
@@ -2235,16 +2236,48 @@ function persistTracks() { store.saveTracks(state.tracks); refreshMyRides(); }
 function startRecording() {
   const t: Track = { id: String(Date.now()), name: `Ride ${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`, points: [], startedAt: Date.now() };
   state.viewRide = null; state.scrubI = null;
-  state.tracks.unshift(t); state.recording = t; persistTracks(); refreshTrack(); render();
-  if (!state.keepAwake) toast('Tip: turn on "Keep screen on" so recording does not pause.');
+  state.tracks.unshift(t); state.recording = t; persistTracks(); refreshTrack(); render(); updateRecBtn();
+  toast(state.keepAwake ? 'Recording. Tap the red square to stop and name the ride.' : 'Recording. Tip: turn on "Keep screen on" so recording does not pause.');
 }
+/** Stop asks for a name first (optional): "Campground to the falls" beats a date. Keep recording backs out. */
+function askStopRecording() {
+  const r = state.recording; if (!r) return;
+  const st = stats(r.points), mins = Math.round((Date.now() - r.startedAt) / 60000);
+  sheet(`<h3>Stop and save this ride?</h3>
+    <p class="quiet">${st.miles.toFixed(1)} mi · ${Math.floor(mins / 60)}h ${mins % 60}m</p>
+    <form id="stopform" class="form"><label>Name the ride (optional)<input name="name" maxlength="60" autocomplete="off" enterkeyhint="done" placeholder="Campground to the waterfall"></label>
+    <div class="btns"><button type="button" data-close>Keep recording</button><button class="danger">Stop and save</button></div></form>`);
+}
+function renameRideSheet(id: string) {
+  const t = state.tracks.find(x => x.id === id); if (!t) return;
+  sheet(`<h3>Name this ride</h3><p class="quiet">${esc(rideWhen(t))}</p>
+    <form id="ridenameform" class="form" data-id="${t.id}"><label>Name<input name="name" maxlength="60" autocomplete="off" enterkeyhint="done" value="${t.named ? esc(t.name) : ''}" placeholder="Campground to the waterfall"></label>
+    <div class="btns"><button type="button" data-close>Cancel</button><button class="primary">Save</button></div></form>`);
+  setTimeout(() => $('#sheet-body').querySelector<HTMLInputElement>('input[name=name]')?.focus(), 50);
+}
+function setRideName(t: Track, name: string) {
+  name = name.trim().slice(0, 60);
+  if (name) { t.name = name; t.named = true; }
+  else if (t.named) { t.name = defaultRideName(t.startedAt); t.named = false; }
+}
+const defaultRideName = (at: number) => `Ride ${new Date(at).toLocaleDateString()} ${new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+const rideWhen = (t: Track) => `${new Date(t.startedAt).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })} · ${new Date(t.startedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+/** Short label for the strip: the ride's name if it has one, else its date. */
+const rideShort = (t: Track) => t.named ? t.name : new Date(t.startedAt).toLocaleDateString([], { month: 'short', day: 'numeric' });
+function updateRecBtn() {
+  const b = $('#btn-rec'), on = !!state.recording;
+  b.classList.toggle('rec', on);
+  b.setAttribute('aria-label', on ? 'Stop recording (asks first, then you can name the ride)' : 'Start recording a ride');
+}
+$('#btn-rec').addEventListener('click', () => { if (state.recording) askStopRecording(); else startRecording(); });
 function stopRecording() {
   if (!state.recording) return;
   state.recording.endedAt = Date.now();
   if (state.recording.points.length < 2) state.tracks = state.tracks.filter(t => t !== state.recording);
   const ride = state.recording;
-  state.recording = null; persistTracks(); refreshTrack(); render();
+  state.recording = null; persistTracks(); refreshTrack(); render(); updateRecBtn();
   if (ride.points.length > 1) { const n = checkBadges([ride]); rideRecap(ride, n); }
+  else toast('Ride too short to save (no GPS points yet).');
 }
 function downloadGpx(id: string) {
   const t = state.tracks.find(x => x.id === id); if (!t) return;
@@ -2345,8 +2378,8 @@ const views: Record<Tab, () => string> = {
       ${p ? `<p class="quiet">You: ${p.lat.toFixed(5)}, ${p.lon.toFixed(5)} · ±${p.acc} m</p>` : '<p class="quiet">Waiting for GPS. Step into open sky.</p>'}
       ${profileHtml()}
       ${pastRides.length ? `<h2>Past rides</h2>${pastRides.slice(0, 20).map(t => { const st = stats(t.points); const on = profileRide()?.id === t.id; return `
-        <div class="row ride${on ? ' on' : ''}"><button class="pinmain grow" data-viewride="${t.id}" aria-pressed="${on}"><b>${esc(t.name)}</b><span class="quiet">${st.miles.toFixed(1)} mi · ${st.movingMin} min moving · ${st.gainFt.toLocaleString()} ft climbed${on ? ' · in the chart' : ''}</span></button>
-        <button class="ibtn" data-recap="${t.id}" aria-label="Recap of ${esc(t.name)}" title="Recap">${ICONS.info}</button><button class="ibtn" data-ridetrail="${t.id}" aria-label="Make trails from ${esc(t.name)}" title="Make trails from this ride">${ICONS.pencil}</button><button class="ibtn" data-gpx="${t.id}" aria-label="Export ${esc(t.name)} as GPX" title="Export GPX">${ICONS.download}</button><button class="ibtn" data-delride="${t.id}" aria-label="Delete ${esc(t.name)}">${ICONS.x}</button></div>`; }).join('')}
+        <div class="row ride${on ? ' on' : ''}"><button class="pinmain grow" data-viewride="${t.id}" aria-pressed="${on}"><b>${esc(t.name)}</b><span class="quiet">${t.named ? `${esc(rideWhen(t))} · ` : ''}${st.miles.toFixed(1)} mi · ${st.movingMin} min moving · ${st.gainFt.toLocaleString()} ft climbed${on ? ' · in the chart' : ''}</span></button>
+        <button class="ibtn" data-ridename="${t.id}" aria-label="Name ${esc(t.name)}" title="Name this ride">${ICONS.tag}</button><button class="ibtn" data-recap="${t.id}" aria-label="Recap of ${esc(t.name)}" title="Recap">${ICONS.info}</button><button class="ibtn" data-ridetrail="${t.id}" aria-label="Make trails from ${esc(t.name)}" title="Make trails from this ride">${ICONS.pencil}</button><button class="ibtn" data-gpx="${t.id}" aria-label="Export ${esc(t.name)} as GPX" title="Export GPX">${ICONS.download}</button><button class="ibtn" data-delride="${t.id}" aria-label="Delete ${esc(t.name)}">${ICONS.x}</button></div>`; }).join('')}
       <p class="quiet">Your rides stay on the map as purple lines. Tap one on the map to open it here. Turn them off with <b>My recorded rides</b> in the Layers panel.</p>` : ''}`;
   },
   trails() {
@@ -2519,7 +2552,7 @@ function paneClick(e: Event) {
   if (b.dataset.panel) { openPanel(b.dataset.panel as MapPanel); return; }
   const act = b.dataset.act;
   if (act === 'record') startRecording();
-  else if (act === 'stop') stopRecording();
+  else if (act === 'stop') askStopRecording();
   else if (act === 'regroup') addPin('regroup');
   else if (act === 'hazard') addPin('hazard');
   else if (act === 'note') noteSheet();
@@ -2572,6 +2605,7 @@ function paneClick(e: Event) {
   if (b.dataset.showtrail) { const t = community.trails().find(x => x.id === b.dataset.showtrail); if (t) { state.follow = false; const xs = t.coords.map(c => c[0]), ys = t.coords.map(c => c[1]); map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: viewPad(24), maxZoom: 15 }); } }
   if (b.dataset.deltrail) { const t = community.trails().find(x => x.id === b.dataset.deltrail); if (t) sheet(`<h3>Delete ${esc(t.name)}?</h3><p>This removes the trail from this phone.</p><div class="btns"><button data-close>Keep it</button><button class="danger" data-act2="deltrail" data-id="${t.id}">Delete</button></div>`); }
   if (b.dataset.gpx) downloadGpx(b.dataset.gpx);
+  if (b.dataset.ridename) { renameRideSheet(b.dataset.ridename); return; }
   if (b.dataset.recap) { const t = state.tracks.find(x => x.id === b.dataset.recap); if (t) rideRecap(t); return; }
   if (b.dataset.ridetrail) { startRideEdit(b.dataset.ridetrail); return; }
   if (b.dataset.delride) { const t = state.tracks.find(x => x.id === b.dataset.delride); if (t) sheet(`<h3>Delete ${esc(t.name)}?</h3><p>This removes the ride from the map, this phone and your backup. Export it as GPX first if you want to keep a copy.</p><div class="btns"><button data-close>Keep it</button><button class="danger" data-act2="delride" data-id="${t.id}">Delete</button></div>`); return; }
@@ -2659,6 +2693,17 @@ $('#sheet').addEventListener('submit', e => {
   e.preventDefault();
   if (chatSubmit(e.target as HTMLFormElement)) return;
   if (groupSubmit(e.target as HTMLFormElement)) return;
+  if ((e.target as HTMLElement).id === 'stopform') {
+    const r = state.recording; closeSheet(); if (!r) return;
+    setRideName(r, String(new FormData(e.target as HTMLFormElement).get('name') ?? '')); stopRecording(); return;
+  }
+  if ((e.target as HTMLElement).id === 'ridenameform') {
+    const t = state.tracks.find(x => x.id === (e.target as HTMLElement).dataset.id); if (!t) return;
+    setRideName(t, String(new FormData(e.target as HTMLFormElement).get('name') ?? '')); persistTracks();
+    elevCache = null; drawElevLine(); renderPane();
+    if (recapRide === t) rideRecap(t); else closeSheet();
+    return;
+  }
   if ((e.target as HTMLElement).id === 'renameform') { community.setName(String(new FormData(e.target as HTMLFormElement).get('name') ?? '')); closeSheet(); void community.sync(); renderPane(); }
   if ((e.target as HTMLElement).id === 'badgeform' && badgeDraft) {
     const f = new FormData(e.target as HTMLFormElement), d = badgeDraft;
@@ -2712,7 +2757,8 @@ $('#sheet').addEventListener('click', e => {
   if (b.dataset.act2 === 'recaptrail') { if (recapRide) startRideEdit(recapRide.id); return; }
   if (b.dataset.act2 === 'mode') { setModeLock(b.dataset.m as ModeLock); statusSheet(); return; }
   if (b.dataset.act2 === 'statrec') { closeSheet(); startRecording(); return; }
-  if (b.dataset.act2 === 'statstop') { closeSheet(); stopRecording(); return; }
+  if (b.dataset.act2 === 'ridename' && recapRide) { renameRideSheet(recapRide.id); return; }
+  if (b.dataset.act2 === 'statstop') { askStopRecording(); return; }
   if (b.dataset.act2 === 'sosok') {
     const mine = chat.activeHelps(community.group?.id).filter(h => h.riderId === community.uid);
     for (const h of mine) { try { chat.send('helpclear', "I'm OK", undefined, h.id); } catch { /* offline group */ } }
@@ -2939,6 +2985,7 @@ render();
 map.on('load', drawPins);
 startGps();
 void applyWakeLock();
+updateRecBtn();
 
 // ---------------------------------------------------------------- map buttons fit the map
 // When the panel is open the map gets short: shrink the side buttons, then drop the ones also reachable
@@ -2977,7 +3024,7 @@ function drawElevLine() {
   const pr = elevCache.pr, live = t === state.recording;
   if (!pr) {
     elevEl.innerHTML = live ? '<div class="el-text"><b>● Rec</b><span>Elevation builds as you ride</span></div>'
-      : `<div class="el-text"><b>${new Date(t.startedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}</b><span>No elevation: GPS didn't report altitude</span><button class="el-x" data-elclose aria-label="Hide">${ICONS.x}</button></div>`;
+      : `<div class="el-text"><b>${esc(rideShort(t))}</b><span>No elevation: GPS didn't report altitude</span><button class="el-x" data-elclose aria-label="Hide">${ICONS.x}</button></div>`;
     elevEl.hidden = false; return;
   }
   // Where to put the dot: where you dragged; else the end of a live ride; else your spot if you're on the ride.
@@ -2987,7 +3034,7 @@ function drawElevLine() {
   const info = at == null ? `${(pr.total / MI).toFixed(1)} mi · ▲${Math.round(pr.climb * FT).toLocaleString()} ft`
     : `${fmtFt(pr.e[at])} <span class="el-g" style="--c:${GRADES.find(g => Math.abs(pr.g[at!]) < g.max)!.color}">${pr.g[at] > 0.5 ? '▲' : pr.g[at] < -0.5 ? '▼' : ''}${Math.abs(Math.round(pr.g[at]))}%</span> · ${(pr.d[at] / MI).toFixed(2)} mi`;
   const dotXY = at == null ? null : miniXY(pr, at);
-  elevEl.innerHTML = `<div class="el-chart">${miniProfileSvg(pr, at)}${dotXY ? `<i class="el-dot" style="left:${dotXY.x.toFixed(2)}%;top:${dotXY.y.toFixed(2)}%"></i>` : ''}</div><div class="el-text"><b data-elopen title="${esc(t.name)}">${live ? '● Rec' : new Date(t.startedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}</b><span data-elopen>${info}</span>${live ? '' : `<button class="el-x" data-elclose aria-label="Hide this ride's elevation">${ICONS.x}</button>`}</div>`;
+  elevEl.innerHTML = `<div class="el-chart">${miniProfileSvg(pr, at)}${dotXY ? `<i class="el-dot" style="left:${dotXY.x.toFixed(2)}%;top:${dotXY.y.toFixed(2)}%"></i>` : ''}</div><div class="el-text"><b data-elopen title="${esc(t.name)}">${live ? '● Rec' : esc(rideShort(t))}</b><span data-elopen>${info}</span>${live ? '' : `<button class="el-x" data-elclose aria-label="Hide this ride's elevation">${ICONS.x}</button>`}</div>`;
   elevEl.hidden = false;
 }
 function elevFrom(e: PointerEvent) {
@@ -2997,8 +3044,11 @@ function elevFrom(e: PointerEvent) {
   scrubMarker.setLngLat([pr.lon[elevAt], pr.lat[elevAt]]); if (!scrubEl.isConnected) scrubMarker.addTo(map);
   drawElevLine();
 }
+/** Where the dot was before this touch: a quick sideways flick switches strips and puts things back. */
+let elevPrev: { at: number | null; follow: boolean } | null = null;
 elevEl.addEventListener('pointerdown', e => {
   if (!(e.target as Element).closest('.el-chart')) return;
+  elevPrev = { at: elevAt, follow: state.follow };
   elevDrag = true; elevEl.setPointerCapture(e.pointerId); state.follow = false; $('#btn-center').classList.remove('active'); elevFrom(e);
 });
 elevEl.addEventListener('pointermove', e => { if (elevDrag) elevFrom(e); });
@@ -3302,7 +3352,8 @@ function rideRecap(ride: Track, badges = 0) {
   const f = recapFigures(ride), hm = (m: number) => `${Math.floor(m / 60)}h ${m % 60}m`;
   const cell = (v: string, l: string) => `<div><b>${v}</b><span>${l}</span></div>`;
   sheet(`<h3>Ride recap</h3>
-    <p class="quiet">${esc(ride.name)}</p>
+    <button class="ridename" data-act2="ridename" aria-label="Name this ride"><b>${ride.named ? esc(ride.name) : 'Name this ride'}</b>${inl(ICONS.pencil)}</button>
+    <p class="quiet">${esc(rideWhen(ride))}</p>
     <div class="recapmap">${rideShapeSvg(ride, 320, 170)}</div>
     <div class="recapgrid">
       ${cell(`${f.miles.toFixed(1)} mi`, 'distance')}${cell(hm(f.total), 'total time')}${cell(hm(f.moving), 'moving')}
@@ -3354,13 +3405,26 @@ function setStrip(i: number) { stripIdx = i; store.set('stripIdx', i); updateStr
 new MutationObserver(updateStrips).observe(elevEl, { attributes: true, attributeFilter: ['hidden'] });
 new MutationObserver(updateStrips).observe(lineEl, { attributes: true, attributeFilter: ['hidden'] });
 stripDots.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-strip]'); if (b) setStrip(Number(b.dataset.strip)); });
-let swipeX: number | null = null;
-stripsEl.addEventListener('pointerdown', e => { swipeX = (e.target as HTMLElement).closest('.el-chart') ? null : e.clientX; });
+// Swipe anywhere on a strip to switch. On the elevation chart a slow drag moves the dot along the ride; a quick
+// flick (under 0.35 s) switches strips instead, and the dot goes back where it was.
+let swipe: { x: number; y: number; t: number; chart: boolean } | null = null;
+stripsEl.addEventListener('pointerdown', e => { swipe = { x: e.clientX, y: e.clientY, t: performance.now(), chart: !!(e.target as HTMLElement).closest('.el-chart') }; });
 stripsEl.addEventListener('pointerup', e => {
-  if (swipeX == null || !stripsEl.classList.contains('both')) return;
-  const dx = e.clientX - swipeX; swipeX = null;
-  if (Math.abs(dx) > 40) setStrip(stripIdx === 0 ? 1 : 0);
+  const s = swipe; swipe = null;
+  if (!s || !stripsEl.classList.contains('both')) return;
+  const dx = e.clientX - s.x, dy = e.clientY - s.y, dt = performance.now() - s.t;
+  if (Math.abs(dx) < 40 || Math.abs(dy) > Math.abs(dx)) return;
+  if (s.chart) {
+    if (dt > 350) return; // a drag along the chart, not a flick
+    if (elevPrev) {
+      elevAt = elevPrev.at; state.follow = elevPrev.follow; $('#btn-center').classList.toggle('active', state.follow);
+      if (elevAt == null) scrubMarker.remove();
+      drawElevLine();
+    }
+  }
+  setStrip(stripIdx === 0 ? 1 : 0);
 });
+stripsEl.addEventListener('pointercancel', () => { swipe = null; });
 updateStrips();
 
 // ---------------------------------------------------------------- pull-up sheet

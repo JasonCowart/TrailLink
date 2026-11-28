@@ -13,7 +13,7 @@ export interface Pin { id: string; kind: 'regroup' | 'hazard' | 'note' | 'photo'
   sos?: boolean;
   /** I said I'm OK: the SOS pin stops strobing. */
   sosOk?: boolean }
-export interface Track { id: string; name: string; points: Pt[]; startedAt: number; endedAt?: number }
+export interface Track { id: string; name: string; points: Pt[]; startedAt: number; endedAt?: number; /** The rider gave it a name (else the name is just the date and time). */ named?: boolean }
 
 const load = <T>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? '') as T; } catch { return d; } };
 const save = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* full */ } };

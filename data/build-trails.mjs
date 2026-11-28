@@ -341,7 +341,25 @@ writeFileSync(`${OUT}overview.geojson`, JSON.stringify({
   })),
 }));
 console.log(`overview: ${cells.size} dots`);
-writeFileSync(`${OUT}names.json`, JSON.stringify([...names.values()].map(r => [r[0], ...r.slice(1, 5).map(v => +v.toFixed(4)), r[5], r[6]])));
+writeFileSync(`${OUT}names.json`, JSON.stringify([...names.values()].map(r => [r[0], ...r.slice(1, 5).map(v => +v.toFixed(4)), r[5], r[6]]))); // older app versions
+// Search index in 2° squares, compact text (one route per line, tab-separated): name, west, south (×10⁴),
+// width, height (×10⁴), short id (o: OSM, f: USFS, b: BLM, p: park), access letter. The app loads the squares
+// around the rider first and the rest only on request.
+const ACCESS = { open: 'o', limited: 'l', narrow: 'n', street: 's', closed: 'c', unknown: '', park: 'p' };
+const SHORT = [['OSM:', 'o:'], ['USFS:', 'f:'], ['BLM:', 'b:'], ['PARK:', 'p:']];
+const cellsOut = new Map();
+for (const r of names.values()) {
+  const [nm, w, s0, e, n] = r;
+  const key = `${Math.floor((w + e) / 4)}_${Math.floor((s0 + n) / 4)}`;
+  let tid = String(r[5] ?? ''); for (const [a, b] of SHORT) if (tid.startsWith(a)) { tid = b + tid.slice(a.length); break; }
+  const line = [String(nm).replace(/[\t\n]/g, ' '), Math.round(w * 1e4), Math.round(s0 * 1e4), Math.round((e - w) * 1e4), Math.round((n - s0) * 1e4), tid, ACCESS[r[6]] ?? ''].join('\t');
+  (cellsOut.get(key) ?? cellsOut.set(key, []).get(key)).push(line);
+}
+mkdirSync(`${OUT}names`, { recursive: true });
+const index = {};
+for (const [k, lines] of cellsOut) { writeFileSync(`${OUT}names/${k}.tsv`, lines.join('\n')); index[k] = lines.length; }
+writeFileSync(`${OUT}names/index.json`, JSON.stringify(index));
+console.log(`search squares: ${cellsOut.size}`);
 console.log(`search index: ${names.size} named routes`);
 const meta = { built: new Date().toISOString(), states: STATES, counts, sources: {
   USFS: 'USDA Forest Service Motor Vehicle Use Map (EDW_MVUM_01)',

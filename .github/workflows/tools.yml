@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       job:
-        description: 'geocode-parks = look up the OHV park list'
+        description: 'geocode-parks = look up the OHV park list; check-urls = check map services in scripts/urls.txt'
         type: choice
-        options: [geocode-parks]
+        options: [geocode-parks, check-urls]
         default: geocode-parks
 jobs:
   run:
@@ -19,3 +19,13 @@ jobs:
       - name: Look up parks
         if: github.event.inputs.job == 'geocode-parks'
         run: node scripts/geocode-parks.mjs data/tx-ohv-parks.json
+      - name: Check map services
+        if: github.event.inputs.job == 'check-urls'
+        run: |
+          while read -r u; do
+            [ -z "$u" ] && continue
+            echo "== $u"
+            curl -s -o /tmp/body -D /tmp/head -m 25 -H 'Origin: https://jasoncowart.github.io' "$u" || echo "curl failed"
+            grep -iE '^(HTTP|content-type|access-control-allow-origin|content-length)' /tmp/head | tr -d '\r'
+            if grep -qi 'json' /tmp/head; then head -c 1500 /tmp/body | tr -d '\n'; echo; fi
+          done < scripts/urls.txt

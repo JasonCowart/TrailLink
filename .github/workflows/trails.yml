@@ -117,6 +117,7 @@ jobs:
           cp data/out/meta.json data/out/tiles/meta.json
           cp data/out/overview.geojson data/out/tiles/overview.geojson
           cp data/out/names.json data/out/tiles/names.json
+          rm -rf data/out/tiles/names && cp -r data/out/names data/out/tiles/names
           cp data/out/parks.geojson data/out/tiles/parks.geojson
           echo "tiles: $(find data/out/tiles -name '*.pbf' | wc -l) files, $(du -sh data/out/tiles | cut -f1)"
 

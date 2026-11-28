@@ -3372,19 +3372,46 @@ function parkCard(p: ParkProps, at: [number, number]) {
     <div class="btns"><button data-act2="parkzoom">${inl(ICONS.target)} Show on map</button><button data-act2="parknav">${inl(ICONS.exit)} Navigate here</button></div>`);
 }
 type NameRow = [string, number, number, number, number, string, string]; // name, w, s, e, n, tid, access
-let trailQuery = '', nameIndex: Promise<NameRow[]> | null = null, searchRows: NameRow[] = [];
-function loadNames() {
-  nameIndex ??= fetch(TRAIL_TILES.replace('{z}/{x}/{y}.pbf', 'names.json')).then(r => (r.ok ? r.json() as Promise<NameRow[]> : [])).catch(() => []);
-  return nameIndex;
+// The search index comes in 2° squares (small text files, cached for offline use as they're loaded): the squares
+// within ~200 km of you (or of the map) load on the first search; "Search all states" loads the rest.
+let trailQuery = '', searchRows: NameRow[] = [], searchAll = false, searchMore = 0;
+const namesBase = TRAIL_TILES.replace('{z}/{x}/{y}.pbf', 'names/');
+const ACCESS_LONG: Record<string, string> = { o: 'open', l: 'limited', n: 'narrow', s: 'street', c: 'closed', p: 'park' };
+const TID_LONG: [string, string][] = [['o:', 'OSM:'], ['f:', 'USFS:'], ['b:', 'BLM:'], ['p:', 'PARK:']];
+let nameCells: Promise<Record<string, number>> | null = null;
+const cellRows = new Map<string, Promise<NameRow[]>>();
+function parseNames(txt: string): NameRow[] {
+  return txt.split('\n').filter(Boolean).map(l => {
+    const [nm, w, so, dw, dh, t, a] = l.split('\t');
+    let tid = t ?? ''; for (const [x, y] of TID_LONG) if (tid.startsWith(x)) { tid = y + tid.slice(x.length); break; }
+    const W = Number(w) / 1e4, S = Number(so) / 1e4;
+    return [nm, W, S, W + Number(dw) / 1e4, S + Number(dh) / 1e4, tid, ACCESS_LONG[a ?? ''] ?? ''] as NameRow;
+  });
+}
+function loadCell(k: string) {
+  if (!cellRows.has(k)) cellRows.set(k, fetch(`${namesBase}${k}.tsv`).then(r => (r.ok ? r.text() : '')).then(parseNames).catch(() => { cellRows.delete(k); return []; }));
+  return cellRows.get(k)!;
+}
+async function loadNames(): Promise<NameRow[]> {
+  nameCells ??= fetch(`${namesBase}index.json`).then(r => (r.ok ? r.json() : {})).catch(() => { nameCells = null; return {}; });
+  const keys = Object.keys(await nameCells);
+  if (!keys.length) return fetch(TRAIL_TILES.replace('{z}/{x}/{y}.pbf', 'names.json')).then(r => (r.ok ? r.json() as Promise<NameRow[]> : [])).catch(() => []); // older trail data
+  const c = state.pos ?? { lat: map.getCenter().lat, lon: map.getCenter().lng };
+  const cx = Math.floor(c.lon / 2), cy = Math.floor(c.lat / 2);
+  const near = keys.filter(k => { const [x, y] = k.split('_').map(Number); return Math.abs(x - cx) <= 1 && Math.abs(y - cy) <= 1; });
+  const use = searchAll ? keys : near;
+  searchMore = keys.length - use.length;
+  return (await Promise.all(use.map(loadCell))).flat();
 }
 function searchResultsHtml(): string {
   if (trailQuery.trim().length < 2) return '';
-  if (!searchRows.length) return '<p class="quiet">No trails by that name in the trail data yet.</p>';
+  const more = searchMore ? `<div class="btns"><button data-searchall>Search all states</button></div>` : '';
+  if (!searchRows.length) return `<p class="quiet">No trails by that name ${searchMore ? 'near you' : 'in the trail data yet'}.</p>${more}`;
   const me = state.pos;
   return searchRows.map((r, i) => {
     const c = { lat: (r[2] + r[4]) / 2, lon: (r[1] + r[3]) / 2 };
     return `<button class="row searchrow" data-searchhit="${i}"><span class="grow"><b>${esc(r[0])}</b><span class="quiet">${r[5].startsWith('PARK:') ? 'OHV park' : r[5].startsWith('RIDER:') ? 'Rider trail' : r[5].split(':')[0] || 'Trail'}${r[6] && r[6] !== 'unknown' && r[6] !== 'park' ? ` · ${esc(r[6])}` : ''}</span></span><span class="quiet">${me ? `${(distanceM(me, c) / 1609.344).toFixed(0)} mi` : ''}</span></button>`;
-  }).join('');
+  }).join('') + more;
 }
 async function runSearch() {
   const q = trailQuery.trim().toLowerCase();
@@ -3401,6 +3428,7 @@ async function runSearch() {
 }
 $('#pane').addEventListener('input', e => { const t = e.target as HTMLInputElement; if (t.id !== 'trailsearch') return; trailQuery = t.value; void runSearch(); });
 $('#pane').addEventListener('click', e => {
+  if ((e.target as HTMLElement).closest('[data-searchall]')) { searchAll = true; searchRows = []; void runSearch(); return; }
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-searchhit]'); if (!b) return;
   const r = searchRows[Number(b.dataset.searchhit)]; if (!r) return;
   state.follow = false; $('#btn-center').classList.remove('active');

@@ -937,3 +937,10 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 #mapwrap.lighthud #compass .ct.mid { background: rgba(31,36,33,.85); }
 #mapwrap.lighthud #compass .ct.major { background: #1F2421; }
 #mapwrap.lighthud #compass .creadout { color: #1F2421; border-color: rgba(31,36,33,.55); background: rgba(255,255,255,.6); }
+/* Light theme on a light map: distance labels in deep colours with a white edge, and bolder small numbers. */
+#mapwrap.lighthud #compass .cdist { color: #111827; font-weight: 800; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff; }
+#mapwrap.lighthud #compass .cdist.regroup { color: #C2410C; }
+#mapwrap.lighthud #compass .cdist.camp, #mapwrap.lighthud #compass .cdist.dest { color: #15803D; }
+#mapwrap.lighthud #compass .cdist.hazard { color: #B91C1C; }
+#mapwrap.lighthud #compass .cl, #mapwrap.lighthud #compass .cn { text-shadow: 0 0 2px #fff, 0 0 3px #fff; }
+#mapwrap.lighthud #compass .cn { opacity: 1; font-weight: 700; }

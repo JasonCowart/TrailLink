@@ -3327,3 +3327,28 @@ async function shareRecap() {
   if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: ride.name }); } catch { /* cancelled */ } return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.append(a); a.click(); a.remove();
 }
+
+// ---------------------------------------------------------------- one slot for the strips
+// Upright, the elevation strip and the group line share one spot: swipe sideways (or tap the dots) to switch.
+let stripIdx = store.get('stripIdx', 1);
+const stripDots = Object.assign(document.createElement('div'), { className: 'stripdots' });
+stripsEl.append(stripDots);
+function updateStrips() {
+  const both = !elevEl.hidden && !lineEl.hidden;
+  stripsEl.classList.toggle('both', both);
+  elevEl.classList.toggle('active', !both || stripIdx === 0);
+  lineEl.classList.toggle('active', !both || stripIdx === 1);
+  stripDots.innerHTML = both ? `<button data-strip="0" aria-label="Elevation" aria-pressed="${stripIdx === 0}"></button><button data-strip="1" aria-label="Group line" aria-pressed="${stripIdx === 1}"></button>` : '';
+}
+function setStrip(i: number) { stripIdx = i; store.set('stripIdx', i); updateStrips(); }
+new MutationObserver(updateStrips).observe(elevEl, { attributes: true, attributeFilter: ['hidden'] });
+new MutationObserver(updateStrips).observe(lineEl, { attributes: true, attributeFilter: ['hidden'] });
+stripDots.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-strip]'); if (b) setStrip(Number(b.dataset.strip)); });
+let swipeX: number | null = null;
+stripsEl.addEventListener('pointerdown', e => { swipeX = (e.target as HTMLElement).closest('.el-chart') ? null : e.clientX; });
+stripsEl.addEventListener('pointerup', e => {
+  if (swipeX == null || !stripsEl.classList.contains('both')) return;
+  const dx = e.clientX - swipeX; swipeX = null;
+  if (Math.abs(dx) > 40) setStrip(stripIdx === 0 ? 1 : 0);
+});
+updateStrips();

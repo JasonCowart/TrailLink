@@ -981,3 +981,11 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 .recapgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; margin-bottom: 8px; }
 .recapgrid div { display: flex; flex-direction: column; }
 .recapgrid b { font: 800 22px/1.1 'Barlow Condensed', sans-serif; } .recapgrid span { font-size: 12px; color: var(--quiet); }
+/* One slot for the strips (upright): only the active one shows, with two dots to switch. */
+.stripdots { display: none; justify-content: center; gap: 8px; }
+.stripdots button { width: 8px; height: 8px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: rgba(255,255,255,.45); box-shadow: 0 0 2px rgba(0,0,0,.6); }
+.stripdots button[aria-pressed="true"] { background: #fff; }
+@media (orientation: portrait), (min-height: 521px) {
+  #mapstrips.both > #elevline:not(.active), #mapstrips.both > #groupline:not(.active) { display: none; }
+  #mapstrips.both .stripdots { display: flex; }
+}

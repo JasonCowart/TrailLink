@@ -181,6 +181,14 @@ function addOverlays() {
     cluster: true, clusterRadius: 42, clusterMaxZoom: 7, clusterProperties: { routes: ['+', ['get', 'n']] },
   });
   for (const l of OVERVIEW_LAYERS) if (!map.getLayer(l.id)) map.addLayer({ ...l, layout: { ...(l.layout ?? {}), visibility: state.trails ? 'visible' : 'none' } } as maplibregl.LayerSpecification);
+  // OHV parks (states that are mostly private land): a marker per park; tap for the park card.
+  if (!map.getSource('ohvparks')) map.addSource('ohvparks', { type: 'geojson', data: TRAIL_TILES.replace('{z}/{x}/{y}.pbf', 'parks.geojson') });
+  if (!map.getLayer('parks-dot')) map.addLayer({ id: 'parks-dot', type: 'circle', source: 'ohvparks', minzoom: 5,
+    paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 6, 10, 10, 14, 12], 'circle-color': ['case', ['==', ['get', 'utv'], 1], '#15803D', '#B45309'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.5 },
+    layout: { visibility: state.trails ? 'visible' : 'none' } });
+  if (!map.getLayer('parks-label')) map.addLayer({ id: 'parks-label', type: 'symbol', source: 'ohvparks', minzoom: 8,
+    layout: { 'text-field': ['get', 'name'], 'text-size': 12.5, 'text-font': ['Noto Sans Regular'], 'text-offset': [0, 1.3], 'text-anchor': 'top', 'text-max-width': 9, visibility: state.trails ? 'visible' : 'none' },
+    paint: { 'text-color': '#14532D', 'text-halo-color': '#fff', 'text-halo-width': 1.6 } });
   // Trails riders created (shown dashed until verified), and the line being drawn right now.
   if (!map.getSource('rider-trails')) map.addSource('rider-trails', { type: 'geojson', data: riderTrailsGeo(), promoteId: 'tid' });
   if (!map.getLayer('rider-trails-casing')) map.addLayer({ id: 'rider-trails-casing', type: 'line', source: 'rider-trails', paint: { 'line-color': '#fff', 'line-width': 7, 'line-opacity': 0.85 }, layout: { 'line-cap': 'round', 'line-join': 'round' } });
@@ -323,6 +331,9 @@ map.on('click', e => {
     else go(9.5);
     return;
   }
+  // Tapping an OHV park marker opens its card.
+  const park = state.trails && map.getLayer('parks-dot') ? map.queryRenderedFeatures([[e.point.x - 14, e.point.y - 14], [e.point.x + 14, e.point.y + 14]], { layers: ['parks-dot'] })[0] : undefined;
+  if (park) { parkCard(park.properties as ParkProps, (park.geometry as Point).coordinates as [number, number]); return; }
   // Tapping a group rider shows who it is and when they were last seen.
   const rider = map.getLayer('riders-dot') ? map.queryRenderedFeatures([[e.point.x - 16, e.point.y - 16], [e.point.x + 16, e.point.y + 16]], { layers: ['riders-dot'] })[0] : undefined;
   if (rider) {
@@ -2718,7 +2729,7 @@ function paneChange(e: Event) {
     return;
   }
   if (t.id === 'fromride' && t.value) { const ride = state.tracks.find(r => r.id === t.value); if (ride) startRideEdit(ride.id); t.value = ''; }
-  if (t.dataset.set === 'trails') { state.trails = t.checked; store.set('trails', t.checked); for (const l of [...TRAIL_LAYERS, ...OVERVIEW_LAYERS]) if (map.getLayer(l.id)) map.setLayoutProperty(l.id, 'visibility', t.checked ? 'visible' : 'none'); if (!t.checked) popup.remove(); applyRigMarks(); }
+  if (t.dataset.set === 'trails') { state.trails = t.checked; store.set('trails', t.checked); for (const l of [...TRAIL_LAYERS, ...OVERVIEW_LAYERS, { id: 'parks-dot' }, { id: 'parks-label' }]) if (map.getLayer(l.id)) map.setLayoutProperty(l.id, 'visibility', t.checked ? 'visible' : 'none'); if (!t.checked) popup.remove(); applyRigMarks(); }
   if (t.dataset.set === 'rigMarks') { state.rigMarks = t.checked; store.set('rigMarks', t.checked); applyRigMarks(); renderPane(); }
   if (t.dataset.set === 'mvum') { state.mvum = t.checked; store.set('mvumImage', t.checked); if (map.getLayer('mvum')) map.setLayoutProperty('mvum', 'visibility', t.checked ? 'visible' : 'none'); }
   if (t.dataset.set === 'myRides') { state.myRides = t.checked; store.set('myRides', t.checked); applyMyRides(); }
@@ -2828,6 +2839,8 @@ $('#sheet').addEventListener('click', e => {
   if (b.dataset.act2 === 'recaptrail') { if (recapRide) startRideEdit(recapRide.id); return; }
   if (b.dataset.act2 === 'mode') { setModeLock(b.dataset.m as ModeLock); statusSheet(); return; }
   if (b.dataset.act2 === 'statrec') { closeSheet(); startRecording(); return; }
+  if (b.dataset.act2 === 'parkzoom' && parkCardAt) { const [w, so, e, n] = parkCardAt.box; closeSheet(); state.follow = false; $('#btn-center').classList.remove('active'); map.fitBounds([[w, so], [e, n]], { padding: viewPad(40), maxZoom: 15, duration: 600 }); return; }
+  if (b.dataset.act2 === 'parknav' && parkCardAt) { closeSheet(); if (!state.pos) { toast('Waiting for a GPS fix.'); return; } void startGetOut({ name: parkCardAt.name, at: parkCardAt.at, kind: 'pin' }); return; }
   if (b.dataset.act2 === 'ridename' && recapRide) { renameRideSheet(recapRide.id); return; }
   if (b.dataset.act2 === 'statstop') { askStopRecording(); return; }
   if (b.dataset.act2 === 'sosok') {
@@ -2946,7 +2959,7 @@ function applySettings(keys: string[]) {
   for (const k of keys) {
     if (k === 'base') { const b = store.get<BaseMapId>('base', 'topo'); if (b !== state.base && b in BASE_MAPS) setBase(b); }
     if (k === 'colorBy') { state.colorBy = store.get<ColorBy>('colorBy', 'access'); applyColorBy(); }
-    if (k === 'trails') { state.trails = store.get('trails', true); for (const l of [...TRAIL_LAYERS, ...OVERVIEW_LAYERS]) if (map.getLayer(l.id)) map.setLayoutProperty(l.id, 'visibility', state.trails ? 'visible' : 'none'); }
+    if (k === 'trails') { state.trails = store.get('trails', true); for (const l of [...TRAIL_LAYERS, ...OVERVIEW_LAYERS, { id: 'parks-dot' }, { id: 'parks-label' }]) if (map.getLayer(l.id)) map.setLayoutProperty(l.id, 'visibility', state.trails ? 'visible' : 'none'); }
     if (k === 'rigMarks') { state.rigMarks = store.get('rigMarks', true); applyRigMarks(); }
     if (k === 'mvumImage') { state.mvum = store.get('mvumImage', false); if (map.getLayer('mvum')) map.setLayoutProperty('mvum', 'visibility', state.mvum ? 'visible' : 'none'); }
     if (k === 'theme') { state.theme = store.get('theme', 'auto'); applyTheme(); }
@@ -3345,6 +3358,19 @@ function statsHtml(): string {
 
 // ---------------------------------------------------------------- trail search
 // Names come from a small index built with the trail data (names.json, cached for offline use) plus rider trails.
+// ---------------------------------------------------------------- OHV parks
+interface ParkProps { id: number; name: string; type: 'public' | 'private'; utv: number; vehicles: string; addr: string; trails: number; box: string }
+let parkCardAt: { name: string; at: LL; box: number[] } | null = null;
+function parkCard(p: ParkProps, at: [number, number]) {
+  parkCardAt = { name: p.name, at: { lat: at[1], lon: at[0] }, box: String(p.box).split(',').map(Number) };
+  const d = state.pos ? distanceM(state.pos, parkCardAt.at) : null;
+  sheet(`<h3>${esc(p.name)}</h3>
+    <p class="quiet">${p.type === 'public' ? 'Public OHV area · Texas OHV decal required' : 'Private park · day fee, waiver and park rules'}${d != null ? ` · ${(d / 1609.344).toFixed(d < 16093 ? 1 : 0)} mi ${compass(bearingDeg(state.pos!, parkCardAt.at))}` : ''}</p>
+    <p><b>${Number(p.utv) ? 'Side-by-sides allowed' : 'No side-by-sides'}</b><br>${esc(p.vehicles)}</p>
+    ${p.addr ? `<p class="quiet">${esc(p.addr)}</p>` : ''}
+    <p class="quiet">${Number(p.trails) ? `${p.trails} trail pieces from OpenStreetMap shown in the park; the park's own map is the full picture.` : 'Its trails aren\'t in the map data yet. Record your ride there and turn it into trails (Past rides › pencil) so others can see them.'} Check hours and rules with the park before you go.</p>
+    <div class="btns"><button data-act2="parkzoom">${inl(ICONS.target)} Show on map</button><button data-act2="parknav">${inl(ICONS.exit)} Navigate here</button></div>`);
+}
 type NameRow = [string, number, number, number, number, string, string]; // name, w, s, e, n, tid, access
 let trailQuery = '', nameIndex: Promise<NameRow[]> | null = null, searchRows: NameRow[] = [];
 function loadNames() {
@@ -3357,7 +3383,7 @@ function searchResultsHtml(): string {
   const me = state.pos;
   return searchRows.map((r, i) => {
     const c = { lat: (r[2] + r[4]) / 2, lon: (r[1] + r[3]) / 2 };
-    return `<button class="row searchrow" data-searchhit="${i}"><span class="grow"><b>${esc(r[0])}</b><span class="quiet">${r[5].startsWith('RIDER:') ? 'Rider trail' : r[5].split(':')[0] || 'Trail'}${r[6] && r[6] !== 'unknown' ? ` · ${esc(r[6])}` : ''}</span></span><span class="quiet">${me ? `${(distanceM(me, c) / 1609.344).toFixed(0)} mi` : ''}</span></button>`;
+    return `<button class="row searchrow" data-searchhit="${i}"><span class="grow"><b>${esc(r[0])}</b><span class="quiet">${r[5].startsWith('PARK:') ? 'OHV park' : r[5].startsWith('RIDER:') ? 'Rider trail' : r[5].split(':')[0] || 'Trail'}${r[6] && r[6] !== 'unknown' && r[6] !== 'park' ? ` · ${esc(r[6])}` : ''}</span></span><span class="quiet">${me ? `${(distanceM(me, c) / 1609.344).toFixed(0)} mi` : ''}</span></button>`;
   }).join('');
 }
 async function runSearch() {
@@ -3381,8 +3407,13 @@ $('#pane').addEventListener('click', e => {
   setPanel(false);
   const pad = r[3] - r[1] < 0.002 && r[4] - r[2] < 0.002 ? 0.004 : 0;
   map.fitBounds([[r[1] - pad, r[2] - pad], [r[3] + pad, r[4] + pad]], { padding: viewPad(50), maxZoom: 15, duration: 600 });
-  // Highlight it: open its trail page once the map has moved there and drawn it.
+  // Highlight it: open its trail page (or the park's card) once the map has moved there and drawn it.
   map.once('moveend', () => setTimeout(() => {
+    if (r[5].startsWith('PARK:')) {
+      const pk = map.querySourceFeatures('ohvparks').find(x => `PARK:${x.properties.id}` === r[5]);
+      if (pk) parkCard(pk.properties as ParkProps, (pk.geometry as Point).coordinates as [number, number]); else toast(r[0]);
+      return;
+    }
     const layers = [...(state.trails ? TRAIL_LAYERS.map(l => l.id) : []), 'rider-trails'].filter(id => map.getLayer(id) && id !== 'trails-labels' && id !== 'trails-casing');
     const f = map.queryRenderedFeatures({ layers }).find(x => x.properties.tid === r[5]) ?? map.queryRenderedFeatures({ layers }).find(x => (x.properties.name ?? '') && r[0].startsWith(String(x.properties.name)));
     if (!f) { toast(r[0]); return; }

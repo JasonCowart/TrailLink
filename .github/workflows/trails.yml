@@ -77,6 +77,22 @@ jobs:
           fi
           wc -l data/out/osm.geojsonseq
 
+      - name: OHV park trails (mostly-private states)
+        run: |
+          rm -f data/out/parks.json data/out/park-*.geojsonseq
+          for st in ${STATES//,/ }; do
+            f="data/$(echo "$st" | tr 'A-Z' 'a-z')-ohv-parks.json"; [ -f "$f" ] || continue
+            case "$st" in TX) pbf=/tmp/texas.osm.pbf ;; *) pbf= ;; esac
+            node data/parks.mjs boxes "$f" > /tmp/boxes.txt
+            if [ -z "$pbf" ] || [ ! -s "$pbf" ]; then echo "::warning::no $st extract this run: park markers only"; continue; fi
+            while read -r i box; do
+              osmium extract -O -s smart -b "$box" -o "/tmp/park-$i.osm.pbf" "$pbf" > /dev/null
+              osmium tags-filter -O -o "/tmp/park-$i-ways.osm.pbf" "/tmp/park-$i.osm.pbf" w/highway=track,path,bridleway,unclassified
+              osmium export -O -f geojsonseq --geometry-types=linestring --attributes=id -o "data/out/park-$i.geojsonseq" "/tmp/park-$i-ways.osm.pbf"
+              echo "park $i: $(wc -l < "data/out/park-$i.geojsonseq") ways in its box"
+            done < /tmp/boxes.txt
+          done
+
       - name: Save this OpenStreetMap extract for next time
         if: always()
         uses: actions/cache/save@v4
@@ -101,6 +117,7 @@ jobs:
           cp data/out/meta.json data/out/tiles/meta.json
           cp data/out/overview.geojson data/out/tiles/overview.geojson
           cp data/out/names.json data/out/tiles/names.json
+          cp data/out/parks.geojson data/out/tiles/parks.geojson
           echo "tiles: $(find data/out/tiles -name '*.pbf' | wc -l) files, $(du -sh data/out/tiles | cut -f1)"
 
       - name: Save on the trail-data branch

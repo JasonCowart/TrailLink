@@ -6,7 +6,7 @@
 //   OpenStreetMap tracks and OHV ways  (community data, fills gaps; NOT a legal designation)
 //
 // Usage: node data/build-trails.mjs [--states CO,UT] [--osm path/to/osm.geojsonseq]
-import { createWriteStream, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { createReadStream } from 'node:fs';
 
@@ -268,6 +268,56 @@ function keepOsm(f) {
   privateCount.dropped++; return false;
 }
 
+// ------------------------------------------------------------------ OHV parks (mostly-private states)
+// Hand-checked park list (data/<st>-ohv-parks.json → data/out/parks.json with outlines, by data/parks.mjs). Every
+// park becomes a marker (parks.geojson + search); parks with an outline or radius also get the OpenStreetMap
+// tracks and paths inside it (cut out by the workflow into data/out/park-<i>.geojsonseq), labelled with the park.
+const parkTids = new Set();
+const parkPoints = [];
+const PARKS_FILE = `${OUT}parks.json`;
+function inOutline(x, y, p) {
+  if (p.outline) {
+    const polys = p.outline.type === 'Polygon' ? [p.outline.coordinates] : p.outline.coordinates;
+    let inside = false;
+    for (const poly of polys) for (const ring of poly) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, yi] = ring[i], [xj, yj] = ring[j];
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+  if (p.r) return Math.hypot((x - p.lon) * 111000 * Math.cos(p.lat * Math.PI / 180), (y - p.lat) * 111000) <= p.r;
+  return false;
+}
+if (existsSync(PARKS_FILE)) {
+  console.log('== OHV parks');
+  const parks = JSON.parse(readFileSync(PARKS_FILE, 'utf8'));
+  for (const [i, p] of parks.entries()) {
+    let n = 0;
+    const f = `${OUT}park-${i}.geojsonseq`;
+    if (p.box && existsSync(f)) {
+      for (const line of readFileSync(f, 'utf8').split('\n')) {
+        const t = line.replace(/^\x1e/, '').trim(); if (!t) continue;
+        const ft = JSON.parse(t);
+        if (ft.geometry?.type !== 'LineString') continue;
+        const c = ft.geometry.coordinates, mid = c[Math.floor(c.length / 2)];
+        if (!inOutline(mid[0], mid[1], p)) continue;
+        const props = fromOsm(ft.properties ?? {});
+        if (parkTids.has(props.tid)) continue;
+        props.unit = p.name;
+        props.utv = p.utv ? 'limited' : 'narrow';
+        props.note = [`${p.type === 'public' ? 'Public OHV area: Texas OHV decal required' : 'Private park: day fee, waiver and park rules'}. ${p.vehicles}.`, props.note].filter(Boolean).join(' ');
+        parkTids.add(props.tid); emit(ft.geometry, props); n++;
+      }
+    }
+    const [w, s, e, nn] = p.box ?? [p.lon - 0.01, p.lat - 0.01, p.lon + 0.01, p.lat + 0.01];
+    names.set(`park|${i}`, [p.name, w, s, e, nn, `PARK:${i}`, 'park']);
+    parkPoints.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [p.lon, p.lat] },
+      properties: { id: i, name: p.name, type: p.type, utv: p.utv ? 1 : 0, vehicles: p.vehicles, addr: p.addr ?? '', trails: n, box: [w, s, e, nn].map(v => +v.toFixed(5)).join(',') } });
+    console.log(`  ${p.name}: ${n} trail pieces${p.outline ? ' (outline)' : p.r ? ` (within ${p.r} m)` : ' (marker only)'}`);
+  }
+}
+writeFileSync(`${OUT}parks.geojson`, JSON.stringify({ type: 'FeatureCollection', features: parkPoints }));
+
 if (OSM_FILE && existsSync(OSM_FILE)) {
   console.log('== OpenStreetMap');
   const rl = createInterface({ input: createReadStream(OSM_FILE) });
@@ -275,6 +325,7 @@ if (OSM_FILE && existsSync(OSM_FILE)) {
     const s = line.replace(/^\x1e/, '').trim();
     if (!s) continue;
     const f = JSON.parse(s);
+    if (parkTids.has(`OSM:${f.properties?.['@id'] ?? ''}`)) continue; // already added with its park
     if ((f.geometry?.type === 'LineString' || f.geometry?.type === 'MultiLineString') && keepOsm(f)) emit(f.geometry, fromOsm(f.properties ?? {}));
   }
   if (privateBoxes.length) console.log(`  mostly-private states: kept ${privateCount.kept_tagged} OHV-tagged, ${privateCount.kept_public} on Forest Service land; dropped ${privateCount.dropped} farm/ranch tracks`);

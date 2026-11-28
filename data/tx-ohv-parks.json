@@ -1,29 +1,278 @@
 [
-  {"name": "Barnwell Mountain Recreation Area", "q": "Barnwell Mountain Recreation Area, Gilmer, Texas", "addr": "6284 State Highway 155 North, Gilmer, TX 75645", "type": "public", "utv": true, "vehicles": "ATVs, motorcycles, side-by-sides, full-size 4x4s", "acres": 1850},
-  {"name": "Eisenhower State Park OHV trails", "q": "Eisenhower State Park, Denison, Texas", "addr": "50 Park Road 20, Denison, TX 75020", "type": "public", "utv": false, "vehicles": "ATVs and motorcycles only"},
-  {"name": "Lake Buffalo OHV Area", "q": "Lake Buffalo, Iowa Park, Texas", "type": "public", "utv": true, "vehicles": "ATVs, motorcycles, side-by-sides, full-size OHVs"},
-  {"name": "Northwest OHV Park", "q": "Northwest OHV Park, Bridgeport, Texas", "addr": "2914 Hwy 101, Bridgeport, TX 76426", "type": "public", "utv": true, "vehicles": "ATVs, motorcycles, side-by-sides, full-size OHVs"},
-  {"name": "Trophy Club Park OHV trails", "q": "Trophy Club Park, Trophy Club, Texas", "addr": "100 Municipal Drive, Trophy Club, TX 76262", "type": "public", "utv": false, "vehicles": "ATVs and motorcycles only (no side-by-sides)"},
-  {"name": "Buffalo Valley MX Park", "q": "Buffalo Valley MX Park, Marion, Texas", "addr": "FM 2538, Marion, TX 78124", "type": "public", "utv": false, "vehicles": "ATVs and motorcycles only"},
-  {"name": "Mud Buddies ATV Park", "q": "Mud Buddies ATV Park, Hallettsville, Texas", "addr": "5541 County Road 450, Hallettsville, TX 77964", "type": "public", "utv": true, "vehicles": "ATVs, motorcycles, side-by-sides"},
-  {"name": "Buffalo Springs Lake OHV Area", "q": "Buffalo Springs Lake, Lubbock County, Texas", "type": "public", "utv": true, "vehicles": "ATVs, motorcycles, side-by-sides"},
-  {"name": "Childress ATV Park", "q": "Childress ATV Park, Childress, Texas", "addr": "7287 US Hwy 287, Childress, TX 79201", "type": "public", "utv": true, "vehicles": "ATVs, side-by-sides, motorcycles"},
-  {"name": "Lake Mackenzie Recreation Area", "q": "Lake Mackenzie, Briscoe County, Texas", "type": "public", "utv": false, "vehicles": "ATVs and motorcycles only"},
-  {"name": "Lake Meredith: Rosita Flats OHV Area", "q": "Rosita Flats, Lake Meredith, Texas", "type": "public", "utv": true, "vehicles": "ATVs, motorcycles, side-by-sides, full-size OHVs, dune buggies"},
-  {"name": "Lake Meredith: Blue Creek OHV Area", "q": "Blue Creek, Lake Meredith National Recreation Area, Texas", "type": "public", "utv": true, "vehicles": "ATVs, motorcycles, side-by-sides, full-size OHVs, dune buggies"},
-  {"name": "White River Reservoir OHV Area", "q": "White River Lake, Crosby County, Texas", "type": "public", "utv": true, "vehicles": "ATVs, side-by-sides, motorcycles"},
-  {"name": "Escondido Draw Recreational Area", "q": "Escondido Draw, Ozona, Texas", "type": "public", "utv": true, "vehicles": "ATVs, motorcycles, side-by-sides, full-size OHVs"},
-  {"name": "Moss Creek Lake ATV Park", "q": "Moss Creek Lake, Big Spring, Texas", "type": "public", "utv": false, "vehicles": "ATVs and motorcycles only"},
-  {"name": "San Felipe Park", "q": "San Felipe Park, Fabens, Texas", "type": "public", "utv": false, "vehicles": "Dune buggies, ATVs, motorcycles"},
-  {"name": "Twin Buttes OHV Area", "q": "Twin Buttes Reservoir, San Angelo, Texas", "type": "public", "utv": true, "vehicles": "ATVs, motorcycles, side-by-sides"},
-  {"name": "Hidden Falls Adventure Park", "q": "Hidden Falls Adventure Park, Marble Falls, Texas", "addr": "7030 E FM 1431, Marble Falls, TX 78654", "type": "private", "utv": true, "vehicles": "4x4s, ATVs, side-by-sides, dirt bikes", "acres": 3000},
-  {"name": "Katemcy Rocks", "q": "Katemcy Rocks, Mason, Texas", "type": "private", "utv": true, "vehicles": "Rock crawling: 4x4s, side-by-sides", "acres": 800},
-  {"name": "Creekside Edge Offroad Park", "q": "Creekside Edge Offroad Park, Splendora, Texas", "type": "private", "utv": true, "vehicles": "ATVs, side-by-sides, dirt bikes"},
-  {"name": "Wolf Caves Off-Road Park", "q": "Wolf Caves Off Road Park, Texas", "type": "private", "utv": true, "vehicles": "4x4s, side-by-sides"},
-  {"name": "Trees Ranch Offroad Park", "q": "Trees Ranch Offroad Park, Texas", "type": "private", "utv": true, "vehicles": "4x4s, side-by-sides, ATVs"},
-  {"name": "General Sam's Off-Road Park", "q": "General Sam's Off Road Park, Texas", "type": "private", "utv": true, "vehicles": "ATVs, side-by-sides, 4x4s"},
-  {"name": "Sabine ATV Park", "q": "Sabine ATV Park, Texas", "type": "private", "utv": true, "vehicles": "ATVs, side-by-sides"},
-  {"name": "River Run ATV Park", "q": "River Run ATV Park, Texas", "type": "private", "utv": true, "vehicles": "ATVs, side-by-sides"},
-  {"name": "Gator Run Offroad Park", "q": "Gator Run Offroad Park, Texas", "type": "private", "utv": true, "vehicles": "ATVs, side-by-sides, 4x4s"},
-  {"name": "281 Country Club", "q": "281 Country Club off road, San Antonio, Texas", "type": "private", "utv": true, "vehicles": "ATVs, side-by-sides, 4x4s"}
+ {
+  "name": "Barnwell Mountain Recreation Area",
+  "q": "Barnwell Mountain Recreation Area, Gilmer, Texas",
+  "addr": "6284 State Highway 155 North, Gilmer, TX 75645",
+  "type": "public",
+  "utv": true,
+  "vehicles": "ATVs, motorcycles, side-by-sides, full-size 4x4s",
+  "acres": 1850,
+  "alt": [
+   "Barnwell Mountain, Texas",
+   "Barnwell Mountain Recreational Area"
+  ]
+ },
+ {
+  "name": "Eisenhower State Park OHV trails",
+  "q": "Eisenhower State Park, Denison, Texas",
+  "addr": "50 Park Road 20, Denison, TX 75020",
+  "type": "public",
+  "utv": false,
+  "vehicles": "ATVs and motorcycles only",
+  "alt": []
+ },
+ {
+  "name": "Lake Buffalo OHV Area",
+  "q": "Lake Buffalo, Iowa Park, Texas",
+  "type": "public",
+  "utv": true,
+  "vehicles": "ATVs, motorcycles, side-by-sides, full-size OHVs",
+  "alt": [
+   "Lake Buffalo, Wichita County, Texas",
+   "Buffalo Lake, Iowa Park, Texas"
+  ]
+ },
+ {
+  "name": "Northwest OHV Park",
+  "q": "Northwest OHV Park, Bridgeport, Texas",
+  "addr": "2914 Hwy 101, Bridgeport, TX 76426",
+  "type": "public",
+  "utv": true,
+  "vehicles": "ATVs, motorcycles, side-by-sides, full-size OHVs",
+  "alt": [
+   "Northwest OHV Park",
+   "Bridgeport, Wise County, Texas"
+  ]
+ },
+ {
+  "name": "Trophy Club Park OHV trails",
+  "q": "Trophy Club Park, Trophy Club, Texas",
+  "addr": "100 Municipal Drive, Trophy Club, TX 76262",
+  "type": "public",
+  "utv": false,
+  "vehicles": "ATVs and motorcycles only (no side-by-sides)",
+  "alt": [
+   "Trophy Club Park, Denton County, Texas",
+   "Trophy Club Park"
+  ]
+ },
+ {
+  "name": "Buffalo Valley MX Park",
+  "q": "Buffalo Valley MX Park, Marion, Texas",
+  "addr": "FM 2538, Marion, TX 78124",
+  "type": "public",
+  "utv": false,
+  "vehicles": "ATVs and motorcycles only",
+  "alt": [
+   "Buffalo Valley, Marion, Texas"
+  ]
+ },
+ {
+  "name": "Mud Buddies ATV Park",
+  "q": "Mud Buddies ATV Park, Hallettsville, Texas",
+  "addr": "5541 County Road 450, Hallettsville, TX 77964",
+  "type": "public",
+  "utv": true,
+  "vehicles": "ATVs, motorcycles, side-by-sides",
+  "alt": [
+   "Mud Buddies",
+   "Hallettsville, Texas"
+  ]
+ },
+ {
+  "name": "Buffalo Springs Lake OHV Area",
+  "q": "Buffalo Springs Lake, Lubbock County, Texas",
+  "type": "public",
+  "utv": true,
+  "vehicles": "ATVs, motorcycles, side-by-sides",
+  "alt": []
+ },
+ {
+  "name": "Childress ATV Park",
+  "q": "Childress ATV Park, Childress, Texas",
+  "addr": "7287 US Hwy 287, Childress, TX 79201",
+  "type": "public",
+  "utv": true,
+  "vehicles": "ATVs, side-by-sides, motorcycles",
+  "alt": []
+ },
+ {
+  "name": "Lake Mackenzie Recreation Area",
+  "q": "Lake Mackenzie, Briscoe County, Texas",
+  "type": "public",
+  "utv": false,
+  "vehicles": "ATVs and motorcycles only",
+  "alt": []
+ },
+ {
+  "name": "Lake Meredith: Rosita Flats OHV Area",
+  "q": "Rosita Flats, Lake Meredith, Texas",
+  "type": "public",
+  "utv": true,
+  "vehicles": "ATVs, motorcycles, side-by-sides, full-size OHVs, dune buggies",
+  "alt": [
+   "Rosita Flats",
+   "Lake Meredith National Recreation Area"
+  ]
+ },
+ {
+  "name": "Lake Meredith: Blue Creek OHV Area",
+  "q": "Blue Creek, Lake Meredith National Recreation Area, Texas",
+  "type": "public",
+  "utv": true,
+  "vehicles": "ATVs, motorcycles, side-by-sides, full-size OHVs, dune buggies",
+  "alt": [
+   "Blue Creek Bridge, Texas",
+   "Blue Creek, Moore County, Texas"
+  ]
+ },
+ {
+  "name": "White River Reservoir OHV Area",
+  "q": "White River Lake, Crosby County, Texas",
+  "type": "public",
+  "utv": true,
+  "vehicles": "ATVs, side-by-sides, motorcycles",
+  "alt": []
+ },
+ {
+  "name": "Escondido Draw Recreational Area",
+  "q": "Escondido Draw, Ozona, Texas",
+  "type": "public",
+  "utv": true,
+  "vehicles": "ATVs, motorcycles, side-by-sides, full-size OHVs",
+  "alt": [
+   "Escondido Draw Reservoir, Texas",
+   "Escondido Draw, Crockett County, Texas"
+  ]
+ },
+ {
+  "name": "Moss Creek Lake ATV Park",
+  "q": "Moss Creek Lake, Big Spring, Texas",
+  "type": "public",
+  "utv": false,
+  "vehicles": "ATVs and motorcycles only",
+  "alt": [
+   "Moss Creek Lake, Texas",
+   "Moss Lake, Howard County, Texas"
+  ]
+ },
+ {
+  "name": "San Felipe Park",
+  "q": "San Felipe Park, Fabens, Texas",
+  "type": "public",
+  "utv": false,
+  "vehicles": "Dune buggies, ATVs, motorcycles",
+  "alt": [
+   "San Felipe Park, El Paso County, Texas",
+   "Fabens, Texas"
+  ]
+ },
+ {
+  "name": "Twin Buttes OHV Area",
+  "q": "Twin Buttes Reservoir, San Angelo, Texas",
+  "type": "public",
+  "utv": true,
+  "vehicles": "ATVs, motorcycles, side-by-sides",
+  "alt": [
+   "Twin Buttes Reservoir, Texas",
+   "Twin Buttes, Tom Green County, Texas"
+  ]
+ },
+ {
+  "name": "Hidden Falls Adventure Park",
+  "q": "Hidden Falls Adventure Park, Marble Falls, Texas",
+  "addr": "7030 E FM 1431, Marble Falls, TX 78654",
+  "type": "private",
+  "utv": true,
+  "vehicles": "4x4s, ATVs, side-by-sides, dirt bikes",
+  "acres": 3000,
+  "alt": [
+   "Hidden Falls Adventure Park",
+   "Hidden Falls, Burnet County, Texas"
+  ]
+ },
+ {
+  "name": "Katemcy Rocks",
+  "q": "Katemcy Rocks, Mason, Texas",
+  "type": "private",
+  "utv": true,
+  "vehicles": "Rock crawling: 4x4s, side-by-sides",
+  "acres": 800,
+  "alt": []
+ },
+ {
+  "name": "Creekside Edge Offroad Park",
+  "q": "Creekside Edge Offroad Park, Splendora, Texas",
+  "type": "private",
+  "utv": true,
+  "vehicles": "ATVs, side-by-sides, dirt bikes",
+  "alt": [
+   "Creekside Edge",
+   "Splendora, Texas"
+  ]
+ },
+ {
+  "name": "Wolf Caves Off-Road Park",
+  "q": "Wolf Caves Off Road Park, Texas",
+  "type": "private",
+  "utv": true,
+  "vehicles": "4x4s, side-by-sides",
+  "alt": [
+   "Wolf Caves, Texas"
+  ]
+ },
+ {
+  "name": "Trees Ranch Offroad Park",
+  "q": "Trees Ranch Offroad Park, Texas",
+  "type": "private",
+  "utv": true,
+  "vehicles": "4x4s, side-by-sides, ATVs",
+  "alt": [
+   "Trees Ranch, Texas"
+  ]
+ },
+ {
+  "name": "General Sam's Off-Road Park",
+  "q": "General Sam's Off Road Park, Texas",
+  "type": "private",
+  "utv": true,
+  "vehicles": "ATVs, side-by-sides, 4x4s",
+  "alt": []
+ },
+ {
+  "name": "Sabine ATV Park",
+  "q": "Sabine ATV Park, Texas",
+  "type": "private",
+  "utv": true,
+  "vehicles": "ATVs, side-by-sides",
+  "alt": []
+ },
+ {
+  "name": "River Run ATV Park",
+  "q": "River Run ATV Park, Texas",
+  "type": "private",
+  "utv": true,
+  "vehicles": "ATVs, side-by-sides",
+  "alt": [
+   "River Run Park, Texas"
+  ]
+ },
+ {
+  "name": "Gator Run Offroad Park",
+  "q": "Gator Run Offroad Park, Texas",
+  "type": "private",
+  "utv": true,
+  "vehicles": "ATVs, side-by-sides, 4x4s",
+  "alt": []
+ },
+ {
+  "name": "281 Country Club",
+  "q": "281 Country Club off road, San Antonio, Texas",
+  "type": "private",
+  "utv": true,
+  "vehicles": "ATVs, side-by-sides, 4x4s",
+  "alt": [
+   "281 Country Club, Texas"
+  ]
+ }
 ]

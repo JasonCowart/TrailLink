@@ -5,7 +5,13 @@ const file = process.argv[2] ?? 'data/tx-ohv-parks.json';
 const parks = JSON.parse(readFileSync(file, 'utf8'));
 const UA = 'TrailLink trail-data build (github.com/JasonCowart/TrailLink)';
 for (const p of parks) {
-  for (const q of [p.q, p.addr].filter(Boolean)) {
+  if (p.addr) {
+    const u = `https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?benchmark=Public_AR_Current&format=json&address=${encodeURIComponent(p.addr)}`;
+    const c = await fetch(u).then(r => r.json()).catch(() => null);
+    const m = c?.result?.addressMatches?.[0];
+    console.log(`\n# ${p.name}  [census: ${p.addr}]  ${m ? `${m.coordinates.y.toFixed(4)},${m.coordinates.x.toFixed(4)}  ${m.matchedAddress}` : 'no match'}`);
+  }
+  for (const q of [p.q, ...(p.alt ?? [])].filter(Boolean)) {
     const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=3&countrycodes=us&q=${encodeURIComponent(q)}`;
     const r = await fetch(url, { headers: { 'user-agent': UA } }).then(r => r.json()).catch(e => ({ error: e.message }));
     await new Promise(r => setTimeout(r, 1100));

@@ -18,7 +18,12 @@ type Op =
   | { k: 'pin'; p: PinUpload }
   | { k: 'unpin'; id: string }
   | { k: 'vote'; id: string; v: 'there' | 'cleared' }
-  | { k: 'award'; badge: string; at: string; detail?: Record<string, unknown> };
+  | { k: 'award'; badge: string; at: string; detail?: Record<string, unknown> }
+  | { k: 'speeds'; ride: string; at: string; rows: { tid: string; fwd: boolean; m: number; s: number }[] }
+  | { k: 'delspeeds'; ride: string };
+
+/** Pooled typical speed on a trail (meters per second), from 3+ rides by 2+ riders. */
+export interface SpeedStat { mps: number; fwd: number | null; rev: number | null; rides: number; riders: number }
 
 interface RemoteTrailRow {
   id: string; name: string; difficulty: number; vehicles: RiderTrail['vehicles']; notes: string | null;
@@ -58,6 +63,16 @@ export class OnlineCommunity implements Community {
   matches: Record<string, { tid: string; name: string | null; overlap: number }> = read('traillink.trailMatches', {});
   /** The rider trail first mapped where this official trail runs, if any. */
   firstMapped(tid: string) { const id = Object.keys(this.matches).find(k => this.matches[k].tid === tid); return id ? this.trails().find(t => t.id === id) ?? null : null; }
+  speedStats = new Map<string, SpeedStat>(Object.entries(read<Record<string, SpeedStat>>('traillink.speedStats', {})));
+  /** Upload a ride's trail speeds (replacing the ride's earlier ones); an empty list just clears them. */
+  putSpeeds(ride: string, at: number, rows: { tid: string; fwd: boolean; m: number; s: number }[]) {
+    this.outbox = this.outbox.filter(o => !((o.k === 'speeds' || o.k === 'delspeeds') && o.ride === ride));
+    this.queue({ k: 'speeds', ride, at: new Date(at).toISOString(), rows });
+  }
+  deleteSpeeds(ride: string) {
+    this.outbox = this.outbox.filter(o => !((o.k === 'speeds' || o.k === 'delspeeds') && o.ride === ride));
+    this.queue({ k: 'delspeeds', ride });
+  }
   private cachedScores = new Map<string, CommunityScore>(Object.entries(read<Record<string, CommunityScore>>('traillink.scores', {})));
   private remote: RiderTrail[] = read('traillink.remoteTrails', []);
   private confirmed = new Set<string>(read<string[]>('traillink.confirmed', []));
@@ -389,7 +404,7 @@ export class OnlineCommunity implements Community {
     // A newer change to the same thing replaces the older one.
     const key = (o: Op) => (o.k === 'rate' || o.k === 'unrate' ? `r:${o.tid}` : o.k === 'trail' ? `t:${o.t.id}` : o.k === 'deltrail' ? `t:${o.id}`
       : o.k === 'vehicle' ? `v:${o.v.id}` : o.k === 'delvehicle' ? `v:${o.id}`
-      : o.k === 'award' ? `a:${o.badge}` : o.k === 'pin' ? `p:${o.p.id}` : o.k === 'unpin' ? `p:${o.id}` : o.k === 'vote' ? `pv:${o.id}` : `c:${o.id}`);
+      : o.k === 'award' ? `a:${o.badge}` : o.k === 'pin' ? `p:${o.p.id}` : o.k === 'unpin' ? `p:${o.id}` : o.k === 'vote' ? `pv:${o.id}` : o.k === 'speeds' || o.k === 'delspeeds' ? `s:${o.ride}` : `c:${o.id}`);
     this.outbox = [...this.outbox.filter(o => key(o) !== key(op)), op];
     write('traillink.outbox', this.outbox);
     void this.sync();
@@ -407,8 +422,16 @@ export class OnlineCommunity implements Community {
     const uid = this.session!.user.id;
     const rating = (vehicle: string | null) => this.sb.from('ratings').upsert({ tid: (op as { tid: string }).tid, rider_id: uid, difficulty: (op as { n: number }).n,
       vehicle_id: vehicle, rig_score: (op as { s?: number | null }).s ?? null, rated_at: new Date().toISOString() }, { onConflict: 'tid,rider_id' });
+    // A ride's trail speeds replace whatever that ride uploaded before.
+    if (op.k === 'speeds' || op.k === 'delspeeds') {
+      const del = await this.sb.from('trail_speeds').delete().eq('rider_id', uid).eq('ride_id', op.ride);
+      if (del.error) return /fetch|network|timeout|Failed to/i.test(del.error.message) || !del.error.code ? 'retry' : 'drop';
+      if (op.k === 'delspeeds' || !op.rows.length) return 'done';
+    }
     let res =
-      op.k === 'rate' ? await rating(op.v ?? null)
+      op.k === 'speeds' ? await this.sb.from('trail_speeds').insert(op.rows.map(r => ({ rider_id: uid, ride_id: op.ride, tid: r.tid, fwd: r.fwd, meters: r.m, secs: r.s, rode_at: op.at })))
+      : op.k === 'delspeeds' ? ({ error: null } as unknown as Awaited<ReturnType<typeof rating>>)
+      : op.k === 'rate' ? await rating(op.v ?? null)
       : op.k === 'vehicle' ? await this.sb.from('vehicles').upsert({
           id: op.v.id, nickname: op.v.nickname, make: op.v.make || null, model: op.v.model || null, year: op.v.year ?? null, width_in: op.v.widthIn,
           tire_in: op.v.tireIn, lift_in: op.v.liftIn, lockers: op.v.lockers, winch: op.v.winch, skids: op.v.skids, sliders: op.v.sliders, color: op.v.color ?? null, updated_at: op.v.updatedAt,
@@ -491,6 +514,12 @@ export class OnlineCommunity implements Community {
         .map(s => [s.tid, { avg: Number(s.avg), count: s.count, rig: s.rig_avg == null ? null : Number(s.rig_avg) }]));
       if (!model.error && model.data) { this.rigModel = { pairs: model.data.pairs, slope: model.data.slope == null ? null : Number(model.data.slope) }; write('traillink.rigModel', this.rigModel); }
       if (!mine.error) this.mergeVehicles(mine.data as Record<string, unknown>[]);
+      const sp = await this.sb.from('trail_speed_stats').select('tid,mps,mps_fwd,mps_rev,rides,riders').limit(50000);
+      if (!sp.error) {
+        this.speedStats = new Map((sp.data as { tid: string; mps: number; mps_fwd: number | null; mps_rev: number | null; rides: number; riders: number }[])
+          .map(r => [r.tid, { mps: Number(r.mps), fwd: r.mps_fwd == null ? null : Number(r.mps_fwd), rev: r.mps_rev == null ? null : Number(r.mps_rev), rides: r.rides, riders: r.riders }]));
+        write('traillink.speedStats', Object.fromEntries(this.speedStats));
+      }
       await this.fetchSharedPins();
       await this.fetchBadges();
       this.remote = (trails.data as RemoteTrailRow[]).map(r => ({

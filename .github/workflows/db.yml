@@ -43,6 +43,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -q -f supabase/017-spot-clear.sql
           psql -v ON_ERROR_STOP=1 -q -f supabase/018-campsite-pins.sql
           psql -v ON_ERROR_STOP=1 -q -f supabase/019-trail-matches.sql
+          psql -v ON_ERROR_STOP=1 -q -f supabase/020-trail-speeds.sql
           psql -v ON_ERROR_STOP=1 -f supabase/test.sql
           psql -v ON_ERROR_STOP=1 -f supabase/test-admin.sql
           psql -v ON_ERROR_STOP=1 -f supabase/test-garage.sql
@@ -51,3 +52,4 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/test-badges.sql
           psql -v ON_ERROR_STOP=1 -f supabase/test-rider-backup.sql
           psql -v ON_ERROR_STOP=1 -f supabase/test-group-messages.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/test-trail-speeds.sql

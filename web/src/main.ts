@@ -18,6 +18,7 @@ import { buildGraph, loadTrailLines, progress, trackRoute, trailRoute, type LL, 
 import qrcode from 'qrcode-generator';
 import { Breadcrumbs } from './groupline.ts';
 import { KeepAwake } from './nosleep.ts';
+import { estimateMph, loadTrailFeatures, matchRide, mph, timeFor } from './speeds.ts';
 import { PULSE_MS, radarFrame, radarMarks } from './radar.ts';
 const awake = new KeepAwake();
 const detailsOpen = new Map<string, boolean>();
@@ -44,6 +45,7 @@ const ICONS = {
   arrowUp: ico('<path d="M12 3l7 10h-4.5v8h-5v-8H5z" fill="currentColor" stroke="none"/>'),
   pencil: ico('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'),
   tag: ico('<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>'),
+  gauge: ico('<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/><circle cx="12" cy="17" r="1.2"/>'),
   pin: ico('<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.5"/>'),
   thumb: ico('<path d="M7 11v9H4v-9z"/><path d="M7 11l4-7c1.4 0 2.3 1.1 2 2.4L12.4 10H18a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 16.8 20H7"/>'),
   check: ico('<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/>'),
@@ -243,6 +245,42 @@ function popupHtml(p: Record<string, string>) {
 }
 // The tapped trail's shape on screen (for its length, reports along it, Navigate here and Save offline).
 let popupGeom: [number, number][][] = [];
+// ---------------------------------------------------------------- trail speeds
+// After each ride (and, for older rides, a few seconds after launch), match the ride to the trail sections it
+// followed and save the moving speed on each. Redone when the trail data is rebuilt (e.g. a new state added), so
+// rides from places without trail data yet count once it arrives.
+async function matchRideSpeeds(t: Track) {
+  const ver = state.trailMeta?.built; if (!ver || t.points.length < 2 || !t.endedAt) return;
+  let w = 180, e = -180, so = 90, n = -90;
+  for (const p of t.points) { w = Math.min(w, p.lon); e = Math.max(e, p.lon); so = Math.min(so, p.lat); n = Math.max(n, p.lat); }
+  const { feats, complete } = await loadTrailFeatures(TRAIL_TILES, w, so, e, n);
+  if (!complete) return; // no signal and the area isn't saved: try again next launch
+  const rows = matchRide(t.points, feats), had = t.spd?.rows.length ?? 0;
+  t.spd = { v: ver, rows };
+  if (state.tracks.includes(t)) store.saveTracks(state.tracks);
+  if (rows.length || had) community.putSpeeds(t.id, t.startedAt, rows);
+}
+async function backfillSpeeds() {
+  const ver = state.trailMeta?.built; if (!ver) return;
+  for (const t of state.tracks.filter(t => t.endedAt && t.points.length > 1 && t.spd?.v !== ver)) {
+    await matchRideSpeeds(t);
+    await new Promise(r => setTimeout(r, 400));
+  }
+}
+/** Speed lines for a trail's details: riders' typical speed (or an estimate), your own, and time for what's on screen. */
+function trailSpeedHtml(meters: number): string {
+  const p = popupProps, tid = p?.tid; if (!p || !tid) return '';
+  const st = community.speedStats.get(tid);
+  let m = 0, sec = 0, rides = 0;
+  for (const t of state.tracks) { const rs = t.spd?.rows.filter(r => r.tid === tid) ?? []; if (rs.length) { rides++; for (const r of rs) { m += r.m; sec += r.s; } } }
+  const est = estimateMph(p, community.scores().get(tid)?.avg ?? null);
+  const mps = st?.mps ?? (sec ? m / sec : est.mph / 2.236936);
+  const ways = st?.fwd && st.rev && Math.abs(st.fwd - st.rev) / Math.max(st.fwd, st.rev) > 0.25
+    ? ` · ${Math.round(mph(Math.max(st.fwd, st.rev)))} one way, ${Math.round(mph(Math.min(st.fwd, st.rev)))} the other` : '';
+  const main = st ? `<b>Typical speed ${Math.round(mph(st.mps))} mph</b> <span class="quiet">· ${st.rides} rides by ${st.riders} riders${ways}</span>`
+    : `<b>About ${est.mph} mph</b> <span class="quiet">· estimate (${esc(est.why.join(', '))}); measured once 2+ riders record it</span>`;
+  return `<p class="tspeed">${inl(ICONS.gauge)} ${main}${rides ? `<br><span class="quiet">Your rides: ${Math.round(mph(m / sec))} mph (${rides})</span>` : ''}${meters >= 80 ? `<br><span class="quiet">About ${timeFor(meters, mps)} for the ${(meters / 1609.344).toFixed(1)} mi on screen, moving</span>` : ''}</p>`;
+}
 function trailExtrasHtml(): string {
   if (!popupGeom.length) return '';
   const len = popupGeom.reduce((a, l) => a + lengthMiles(l), 0);
@@ -250,6 +288,7 @@ function trailExtrasHtml(): string {
   const near = (lat: number, lon: number) => pts.some(([x, y]) => distanceM({ lat, lon }, { lat: y, lon: x }) < 60);
   const reports = community.sharedPins.filter(sp => REPORT_KINDS.has(sp.kind) && sp.status === 'active' && near(sp.lat, sp.lon));
   return `<div class="trailx">
+    ${trailSpeedHtml(len * 1609.344)}
     <p class="quiet">${len >= 0.05 ? `About ${len.toFixed(1)} mi of it on screen` : ''}${state.pos ? ` · nearest point ${(Math.min(...pts.map(([x, y]) => distanceM(state.pos!, { lat: y, lon: x }))) / 1609.344).toFixed(1)} mi away` : ''}</p>
     ${reports.length ? `<p><b>${reports.length} open report${reports.length > 1 ? 's' : ''} on this trail</b></p>${reports.slice(0, 4).map(r => `<div class="row">${pinIcon(r.kind, r.report, 26)}<div class="grow">${esc(sharedTitle(r))}<div class="quiet">${ago(r.createdAt)}</div></div></div>`).join('')}` : '<p class="quiet">No open hazard reports on it.</p>'}
     <div class="btns"><button data-trailnav>${inl(ICONS.exit)} Navigate here</button><button data-trailsave>${inl(ICONS.download)} Save offline</button></div></div>`;
@@ -1579,7 +1618,7 @@ function newTrailForm(coords: [number, number][]) {
 }
 let pendingCoords: [number, number][] | null = null;
 
-fetch(TRAIL_TILES.replace('{z}/{x}/{y}.pbf', 'meta.json')).then(r => (r.ok ? r.json() : null)).then(m => { state.trailMeta = m; refreshPanel(); }).catch(() => {});
+fetch(TRAIL_TILES.replace('{z}/{x}/{y}.pbf', 'meta.json')).then(r => (r.ok ? r.json() : null)).then(m => { state.trailMeta = m; refreshPanel(); setTimeout(() => void backfillSpeeds(), 8000); }).catch(() => {});
 map.on('dragstart', () => { state.follow = false; $('#btn-center').classList.remove('active'); });
 map.on('moveend', () => { const c = map.getCenter(); store.set('view', { c: [c.lng, c.lat], z: map.getZoom() }); });
 
@@ -2303,7 +2342,7 @@ function stopRecording() {
   if (state.recording.points.length < 2) state.tracks = state.tracks.filter(t => t !== state.recording);
   const ride = state.recording;
   state.recording = null; persistTracks(); refreshTrack(); render(); updateRecBtn();
-  if (ride.points.length > 1) { const n = checkBadges([ride]); rideRecap(ride, n); }
+  if (ride.points.length > 1) { const n = checkBadges([ride]); rideRecap(ride, n); void matchRideSpeeds(ride); }
   else toast('Ride too short to save (no GPS points yet).');
 }
 function downloadGpx(id: string) {
@@ -2764,7 +2803,7 @@ $('#sheet').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-act2], button[data-vote], button[data-unvote]'); if (!b) return;
   if (b.dataset.unvote) { void vote(b.dataset.unvote, null); return; }
   if (b.dataset.vote && b.dataset.tid) { void vote(b.dataset.tid, Number(b.dataset.vote)); return; }
-  if (b.dataset.act2 === 'delride' && b.dataset.id) { const id = b.dataset.id; state.tracks = state.tracks.filter(t => t.id !== id); if (state.viewRide === id) { state.viewRide = null; state.scrubI = null; scrubMarker.remove(); } persistTracks(); closeSheet(); renderPane(); toast('Ride deleted.'); return; }
+  if (b.dataset.act2 === 'delride' && b.dataset.id) { const id = b.dataset.id; state.tracks = state.tracks.filter(t => t.id !== id); community.deleteSpeeds(id); if (state.viewRide === id) { state.viewRide = null; state.scrubI = null; scrubMarker.remove(); } persistTracks(); closeSheet(); renderPane(); toast('Ride deleted.'); return; }
   if (b.dataset.act2 === 'deltrail' && b.dataset.id) { void community.deleteTrail(b.dataset.id).then(() => { closeSheet(); popup.remove(); refreshRiderTrails(); renderPane(); }); return; }
   if (b.dataset.act2 === 'seebadges') { closeSheet(); state.tab = 'badges'; setPanel(true); render(); $('#pane').scrollTop = 0; return; }
   if (b.dataset.act2 === 'badgemap' && b.dataset.id) { const t = community.badgeTrails.find(x => x.id === b.dataset.id); if (t) { const bb = badgeBbox(t.geom); closeSheet(); state.follow = false; map.fitBounds([[bb.w, bb.s], [bb.e, bb.n]], { padding: viewPad(24) }); } return; }
@@ -2894,7 +2933,7 @@ if ('serviceWorker' in navigator) {
 }
 $('#btn-center').classList.add('active');
 // Test hook: open the app with #debug to reach the map from automated browser tests.
-if (location.hash === '#debug') Object.assign(window, { tl: { map, community, state, chat, riderBubble, setChatOpen, drawHeading, drawRiders, updateRideMode, headsUp, drawSpots, renderMapChat, startGetOut, updateGuide, getGo: () => goRoute, groupRecap: (g: string) => groupRecap(g), trailLines, go: { loadTrailLines, buildGraph, trailRoute } } });
+if (location.hash === '#debug') Object.assign(window, { tl: { map, community, state, chat, riderBubble, setChatOpen, drawHeading, drawRiders, updateRideMode, headsUp, drawSpots, renderMapChat, startGetOut, updateGuide, getGo: () => goRoute, groupRecap: (g: string) => groupRecap(g), trailLines, speeds: { loadTrailFeatures, matchRide, estimateMph, matchRideSpeeds, backfillSpeeds }, go: { loadTrailLines, buildGraph, trailRoute } } });
 // ---------------------------------------------------------------- account backup (pins, rides, settings, photos)
 // Settings that follow the rider between phones (map position, panel and install prompts stay per phone).
 const SYNCED_SETTINGS = ['groupLine', 'myRides', 'elevLine', 'radar', 'radarBig', 'theme', 'compass', 'headingUp', 'readAloud', 'base', 'trails', 'colorBy', 'rigMarks', 'mvumImage', 'keepAwake', 'shareNewPins', 'loosePhotos', 'groupRides', 'photoBackup', 'activeVehicle'];

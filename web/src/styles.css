@@ -844,3 +844,5 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
   #mapwrap.helpon .chips, #mapwrap.guideon .chips, #mapwrap.helpon .maplibregl-ctrl-top-left, #mapwrap.guideon .maplibregl-ctrl-top-left { display: none; }
   #mapwrap.helpon #radar, #mapwrap.helpon.guideon #radar, #mapwrap.guideon:not(.helpon) #radar { top: auto; }
 }
+#mapwrap.helpon .maplibregl-ctrl-top-left { top: calc(var(--map-top) + 78px + var(--hb-h, 56px) + 34px); }
+#mapwrap.helpon.guideon .maplibregl-ctrl-top-left { top: calc(var(--map-top) + 78px + var(--hb-h, 56px) + 92px); }

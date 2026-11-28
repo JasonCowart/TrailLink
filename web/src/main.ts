@@ -1382,7 +1382,7 @@ function updateGuide() {
   const mph = Math.max(state.pos.speed ?? 0, 0) > 2 ? (state.pos.speed! * 2.23694) : 10;
   const mins = Math.max(1, Math.round((pr.remaining / 1609.344) / mph * 60));
   guideEl.innerHTML = `<span class="garrow" style="rotate:${turn.toFixed(0)}deg">${ICONS.arrowUp}</span>
-    <span class="gtext"><b>${(pr.remaining / 1609.344).toFixed(1)} mi · ~${mins} min</b><span>${esc(goDest.name)} · ${goRoute.via === 'trails' ? (goRoute.roadM && goRoute.roadM > 50 ? `trails + ${(goRoute.roadM / 1609.344).toFixed(1)} mi road (orange)` : 'on trails') : goRoute.via === 'track' ? 'back the way you came' : goRoute.via === 'mixed' ? 'trails, then straight (dashed)' : 'straight line, no trail connects'}${pr.off > 40 ? ' · off route' : ''}</span></span>
+    <span class="gtext"><b>${(pr.remaining / 1609.344).toFixed(1)} mi · ~${mins} min</b><span>${esc(goDest.name)} · ${goRoute.via === 'trails' ? (goRoute.roadM && goRoute.roadM > 50 ? `trails + ${(goRoute.roadM / 1609.344).toFixed(1)} mi road (orange)` : 'on trails') : goRoute.via === 'track' ? 'back the way you came' : goRoute.via === 'mixed' ? `trails${goRoute.roadM && goRoute.roadM > 50 ? ` + ${(goRoute.roadM / 1609.344).toFixed(1)} mi road (orange)` : ''}, then straight (dashed)` : 'straight line, no trail connects'}${pr.off > 40 ? ' · off route' : ''}</span></span>
     <button class="ibtn" data-act="getoutstop" aria-label="Stop route">${ICONS.x}</button>`;
   drawHeading();
 }
@@ -3388,7 +3388,7 @@ function parkCard(p: ParkProps, at: [number, number]) {
 }
 type NameRow = [string, number, number, number, number, string, string]; // name, w, s, e, n, tid, access
 // The search index comes in 2° squares (small text files, cached for offline use as they're loaded): the squares
-// within ~200 km of you (or of the map) load on the first search; "Search all states" loads the rest.
+// within ~300 km of you (or of the map) load on the first search; "Search all states" loads the rest.
 let trailQuery = '', searchRows: NameRow[] = [], searchAll = false, searchMore = 0;
 const namesBase = TRAIL_TILES.replace('{z}/{x}/{y}.pbf', 'names/');
 const ACCESS_LONG: Record<string, string> = { o: 'open', l: 'limited', n: 'narrow', s: 'street', c: 'closed', p: 'park' };
@@ -3413,7 +3413,7 @@ async function loadNames(): Promise<NameRow[]> {
   if (!keys.length) return fetch(TRAIL_TILES.replace('{z}/{x}/{y}.pbf', 'names.json')).then(r => (r.ok ? r.json() as Promise<NameRow[]> : [])).catch(() => []); // older trail data
   const c = state.pos ?? { lat: map.getCenter().lat, lon: map.getCenter().lng };
   const cx = Math.floor(c.lon / 2), cy = Math.floor(c.lat / 2);
-  const near = keys.filter(k => { const [x, y] = k.split('_').map(Number); return Math.abs(x - cx) <= 1 && Math.abs(y - cy) <= 1; });
+  const near = keys.filter(k => { const [x, y] = k.split('_').map(Number); return Math.abs(x - cx) <= 2 && Math.abs(y - cy) <= 2; });
   const use = searchAll ? keys : near;
   searchMore = keys.length - use.length;
   return (await Promise.all(use.map(loadCell))).flat();

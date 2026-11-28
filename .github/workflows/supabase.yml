@@ -46,6 +46,7 @@ jobs:
           node scripts/supabase-admin.mjs sql supabase/019-trail-matches.sql
           node scripts/supabase-admin.mjs sql supabase/020-trail-speeds.sql
           node scripts/supabase-admin.mjs sql supabase/021-pin-photos.sql
+          node scripts/supabase-admin.mjs sql supabase/022-voice-clips.sql
       - name: Sign-in settings
         if: inputs.action == 'setup'
         run: node scripts/supabase-admin.mjs auth

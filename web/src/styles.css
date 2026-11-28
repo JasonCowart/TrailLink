@@ -1046,3 +1046,23 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 .landkey span { display: flex; align-items: center; gap: 6px; } .landkey i { width: 16px; height: 12px; border-radius: 3px; border: 1px solid rgba(0,0,0,.25); flex: none; }
 /* Get me out guidance bar showing: the status pill moves below it. */
 #mapwrap.guideon:not(.helpon) .chips, #mapwrap.guideon:not(.helpon) #toast { top: calc(var(--map-top) + 78px + 62px); }
+/* Voice messages: a play bubble with a small wave, and push-to-talk buttons */
+.msgvoice { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px 0 10px; border-radius: 18px; border: 0;
+  background: var(--pine); color: #fff; font-weight: 700; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+.msg:not(.mine) .msgvoice { background: rgba(26,31,27,.9); }
+.msgvoice svg { width: 18px; height: 18px; fill: currentColor; stroke: currentColor; }
+.msgvoice .vwave { width: 54px; height: 16px; background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 5px);
+  -webkit-mask-image: linear-gradient(transparent 0, #000 0) , radial-gradient(ellipse at center, #000 40%, transparent 72%); mask-image: radial-gradient(ellipse 60% 100% at center, #000 55%, transparent 100%); opacity: .8; }
+.msgvoice.playing .vwave { animation: vwave .9s linear infinite; }
+@keyframes vwave { to { background-position: 10px 0; } }
+.ptt.rec { background: #DC2626 !important; color: #fff !important; animation: recpulse 1.4s ease-out infinite; }
+.ptt.rec svg { stroke: #fff; }
+.ptt, .ptt * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
+.bigbtns .ptt.big { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: #1D4ED8; color: #fff; }
+.bigbtns .ptt.big svg { width: 22px; height: 22px; stroke: #fff; }
+#pttbar { margin: 4px 8px 0; padding: 6px 10px; border-radius: 10px; font: 700 13px Barlow, sans-serif; background: rgba(26,31,27,.88); color: #fff; text-align: center; }
+#pttbar.live { background: #B91C1C; } #pttbar.cancel { background: #57534E; } #pttbar.gone { opacity: .85; }
+#pttbar[hidden] { display: none; }
+/* Smart replies: suggestions for the newest message, in sky blue */
+.quickrow.smart .qchip { background: #0369A1; color: #fff; border-color: #0369A1; }
+.quickrow.smart .qchip svg { stroke: #fff; vertical-align: -2px; }

@@ -18,6 +18,7 @@ import { buildGraph, loadRoadLines, loadTrailLines, progress, trackRoute, trailR
 import qrcode from 'qrcode-generator';
 import { Breadcrumbs } from './groupline.ts';
 import { KeepAwake } from './nosleep.ts';
+import { MAX_SECS, Recorder, canRecord, playClip, playingNow, stopClip } from './voice.ts';
 import { estimateMph, loadTrailFeatures, matchRide, mph, timeFor } from './speeds.ts';
 import { PULSE_MS, radarFrame, radarMarks } from './radar.ts';
 const awake = new KeepAwake();
@@ -39,6 +40,9 @@ const ICONS = {
   speaker: ico('<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>'),
   chat: ico('<path d="M4 5h16v11H9l-5 4z"/>'),
   send: ico('<path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/>'),
+  mic: ico('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),
+  play: ico('<path d="M8 5v14l11-7z"/>'),
+  pause: ico('<path d="M8 5v14M16 5v14"/>'),
   bell: ico('<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>'),
   download: ico('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),
   info: ico('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>'),
@@ -768,7 +772,7 @@ const chat = new GroupChat(community);
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const isSos = (m: ChatMessage) => m.kind === 'help' && /SOS/.test(m.body ?? '');
 const isUrgent = (m: ChatMessage) => m.kind === 'help' || (m.kind === 'quick' && m.body === 'Need help');
-const snippet = (m: ChatMessage) => (m.kind === 'location' ? 'Location' : m.body.length > 50 ? `${m.body.slice(0, 47)}…` : m.body);
+const snippet = (m: ChatMessage) => (m.kind === 'location' ? 'Location' : m.kind === 'voice' ? 'Voice message' : m.body.length > 50 ? `${m.body.slice(0, 47)}…` : m.body);
 /** My newest sent message carries the "Seen by" line. */
 let lastMineId: string | null = null;
 const riderName = (id: string) => (community.members.find(x => x.riderId === id)?.name ?? 'Rider').replace(/\s*\(test\)/, '');
@@ -785,6 +789,8 @@ function msgHtml(m: ChatMessage): string {
     ? `<span class="msgtext urgent${isSos(m) ? ' sos' : ''}">${isSos(m) ? 'EMERGENCY · SOS' : 'Need help'}</span>${m.lat != null ? `<button class="msgloc" data-chatgo="${m.id}">${inl(ICONS.pin, 16)} ${state.pos ? `${(distanceM(state.pos, { lat: m.lat, lon: m.lon! }) / 1609.344).toFixed(1)} mi ${compass(bearingDeg(state.pos, { lat: m.lat, lon: m.lon! }))}` : 'Where'}</button>` : ''}`
     : m.kind === 'location'
     ? `<button class="msgloc" data-chatgo="${m.id}">${inl(ICONS.pin, 16)} ${m.body ? esc(m.body) : mine ? 'My location' : 'Location'}${state.pos && m.lat != null ? ` · ${(distanceM(state.pos, { lat: m.lat, lon: m.lon! }) / 1609.344).toFixed(1)} mi ${compass(bearingDeg(state.pos, { lat: m.lat, lon: m.lon! }))}` : ''}</button>`
+    : m.kind === 'voice'
+    ? `<button class="msgvoice${playingNow() === m.id ? ' playing' : ''}" data-voice="${m.id}" aria-label="Play voice message">${playingNow() === m.id ? ICONS.pause : ICONS.play}<i class="vwave" aria-hidden="true"></i><span>${esc(m.body.replace('Voice message · ', ''))}</span></button>`
     : `<span class="msgtext${m.kind === 'quick' ? ' quick' : ''}${isUrgent(m) ? ' urgent' : ''}">${esc(m.body)}</span>`;
   return `<div class="msg${mine ? ' mine' : ''}${m.pending ? ' pending' : ''}${replyTo === m.id ? ' replying' : ''}" data-msg="${m.id}"><div class="msgmeta">${mine ? 'You' : esc(m.by)} · ${when}</div>${quote}${body}${seen}</div>`;
 }
@@ -826,13 +832,17 @@ drawer.innerHTML = `<div class="cdhead"><b id="cdtitle"></b><span class="grow"><
     <button class="ibtn" id="cdbell" aria-label="Notifications for new messages" title="Notifications">${ICONS.bell}</button>
     <button class="ibtn" id="cdclose" aria-label="Close chat">${ICONS.chevDown}</button></div>
   <div class="chat" id="cdlist"></div>
+  <div class="quickrow smart" id="cdsmart" hidden></div>
   <div class="quickrow">${QUICK.map(q => `<button class="qchip${q === 'Need help' ? ' urgent' : ''}" data-quick="${esc(q)}">${esc(q)}</button>`).join('')}</div>
   <div class="bigbtns">${['Stopping', 'Wait for me', 'Go ahead', 'All good'].map(q => `<button data-quick="${q}">${q}</button>`).join('')}<button class="urgent" data-quick="Need help">Need help</button>
+    ${canRecord() ? `<button class="ptt big" data-ptt>${ICONS.mic}<span>Hold to talk</span></button>` : ''}
     <button class="fullchat" id="cdfull">Full chat</button></div>
   <div id="cdreply" hidden></div>
   <form id="chatform" class="chatform"><input name="msg" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="Message the group">
     <button type="button" class="ibtn" data-chatloc aria-label="Send my location" title="Send my location">${ICONS.pin}</button>
-    <button class="ibtn sendbtn" aria-label="Send">${ICONS.send}</button></form>`;
+    ${canRecord() ? `<button type="button" class="ibtn ptt" data-ptt aria-label="Hold to talk" title="Hold to talk">${ICONS.mic}</button>` : ''}
+    <button class="ibtn sendbtn" aria-label="Send">${ICONS.send}</button></form>
+  <div id="pttbar" hidden></div>`;
 $('#mapwrap').append(chatPill, drawer);
 /** The message being answered (tap a message in the chat to reply to it). */
 let replyTo: string | null = null;
@@ -869,12 +879,15 @@ function renderMapChat() {
   const last = (n ? [...msgs].reverse().find(m => m.riderId !== community.uid) : undefined) ?? msgs[msgs.length - 1];
   chatPill.hidden = chatOpen;
   chatPill.classList.toggle('unread', n > 0);
-  chatPill.innerHTML = `${ICONS.chat}<span class="cptext">${last ? `<b>${last.riderId === community.uid ? 'You' : esc(last.by)}:</b> ${last.kind === 'location' ? 'shared a location' : last.kind === 'help' ? (isSos(last) ? 'EMERGENCY (SOS)' : 'needs help') : last.kind === 'helpclear' ? 'is OK now' : last.kind === 'spotclear' ? 'removed a spot' : esc(last.body)}` : 'Group chat'}</span>${n ? `<i class="cpcount">${n > 9 ? '9+' : n}</i>` : ''}`;
+  chatPill.innerHTML = `${ICONS.chat}<span class="cptext">${last ? `<b>${last.riderId === community.uid ? 'You' : esc(last.by)}:</b> ${last.kind === 'location' ? 'shared a location' : last.kind === 'voice' ? 'voice message' : last.kind === 'help' ? (isSos(last) ? 'EMERGENCY (SOS)' : 'needs help') : last.kind === 'helpclear' ? 'is OK now' : last.kind === 'spotclear' ? 'removed a spot' : esc(last.body)}` : 'Group chat'}</span>${n ? `<i class="cpcount">${n > 9 ? '9+' : n}</i>` : ''}`;
   if (!chatOpen) return;
   $('#cdtitle').textContent = g.name;
   $('#cdbell').classList.toggle('on', chat.pushOn); $('#cdbell').hidden = !chat.pushSupported;
   $('#cdspeak').classList.toggle('on', readAloud);
   drawer.classList.toggle('ridemode', rideMode && !fullChat);
+  const sm = smartReplies(msgs), smEl = $('#cdsmart');
+  smEl.hidden = !sm.replies.length;
+  smEl.innerHTML = sm.replies.map(r => r === '📍' ? `<button class="qchip smart" data-chatloc data-smartto="${sm.to}">${inl(ICONS.pin, 14)} My location</button>` : `<button class="qchip smart" data-quick="${esc(r)}" data-smartto="${sm.to}">${esc(r)}</button>`).join('');
   lastMineId = [...msgs].reverse().find(m => m.riderId === community.uid && !m.pending && m.kind !== 'helpclear')?.id ?? null;
   const list = $('#cdlist'), atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
   list.innerHTML = msgs.length ? msgs.map(msgHtml).join('') : '<p class="quiet chatempty">No messages yet. Tap a quick message or type one. Tap any message to reply to it.</p>';
@@ -981,7 +994,7 @@ function speakMessage(m: ChatMessage) {
   const at = m.lat != null && state.pos ? `, ${(distanceM(state.pos, { lat: m.lat, lon: m.lon! }) / 1609.344).toFixed(1)} miles ${({ N: 'north', NE: 'northeast', E: 'east', SE: 'southeast', S: 'south', SW: 'southwest', W: 'west', NW: 'northwest' } as Record<string, string>)[compass(bearingDeg(state.pos, { lat: m.lat, lon: m.lon! }))] ?? ''}` : '';
   if (m.kind === 'help') speak(isSos(m) ? `Emergency. ${who} pressed S O S${at}.` : `Alert. ${who} needs help${at}.`, true);
   else if (m.kind === 'helpclear') speak(`${who} is OK now.`);
-  else if (m.kind === 'spotclear') return;
+  else if (m.kind === 'spotclear' || m.kind === 'voice') return;
   else if (m.kind === 'location') speak(m.body ? `${who} marked a spot: ${m.body}${at}.` : `${who} shared a location${at}.`);
   else speak(`${who}: ${m.body}`);
 }
@@ -1101,7 +1114,81 @@ chat.onChange = () => {
   if (state.panel === 'riders') refreshPanel();
   afterChat();
 };
+// ---- Smart quick replies: suggestions that fit the newest message from someone else (last 15 min), sent as a
+// reply to it. "Where are you?" offers your location; a help call offers "Coming to you"; a question offers yes/no.
+function smartReplies(msgs: ChatMessage[]): { to: string; replies: string[] } {
+  const m = [...msgs].reverse().find(x => x.riderId !== community.uid && !x.pending && x.kind !== 'helpclear' && x.kind !== 'spotclear');
+  if (!m || Date.now() - Date.parse(m.createdAt ?? m.sentAt) > 15 * 60000) return { to: '', replies: [] };
+  if (msgs.some(x => x.replyTo === m.id && x.riderId === community.uid)) return { to: '', replies: [] }; // already answered
+  const b = m.body.toLowerCase();
+  const r = m.kind === 'help' ? ['Coming to you', '📍', 'Calling for help']
+    : m.kind === 'location' ? ['On my way', 'Got it', 'Wait there']
+    : m.kind === 'voice' ? ['Got it', 'On my way', 'Say again?']
+    : /where (are|r) (you|u)|location|where.*at\b/.test(b) ? ['📍', 'Almost there', 'Wait there']
+    : /wait for me|hold up|slow down|stop(ping)?\b/.test(b) ? ['Waiting', 'OK', 'Take your time']
+    : /meet|regroup|camp here|turn here/.test(b) ? ['On my way', 'Be there in 5', 'OK']
+    : /go ahead|go on|keep going/.test(b) ? ['Going', 'OK', 'Wait for me']
+    : /gas|water|fuel|food|lunch|break/.test(b) ? ['OK', 'Me too', 'Keep going']
+    : /\?\s*$/.test(b) ? ['Yes', 'No', 'Not sure']
+    : /all good|ok\b|okay|thanks|👍/.test(b) ? ['👍', 'All good']
+    : ['OK', 'On my way', '👍'];
+  return { to: m.id, replies: r };
+}
+
+// ---- Push-to-talk: hold the mic button to record (up to 30 s), let go to send; slide off the button to cancel.
+const rec = new Recorder();
+let pttBtn: HTMLElement | null = null, pttCancel = false;
+function pttBar(text: string, cls = '') { const b = $('#pttbar'); b.hidden = !text; b.className = cls; b.textContent = text; }
+rec.onTick = s => pttBar(`● ${Math.floor(s)} s · let go to send · slide away to cancel${s > MAX_SECS - 5 ? ` · ${Math.ceil(MAX_SECS - s)} s left` : ''}`, 'live');
+rec.onLimit = () => void endPtt(false);
+async function startPtt(btn: HTMLElement) {
+  if (rec.recording || !community.group) { if (!community.group) toast('Join a ride group first.'); return; }
+  pttBtn = btn; pttCancel = false; btn.classList.add('rec'); stopClip(); speechSynthesis?.cancel();
+  pttBar('Starting the microphone…');
+  try { await rec.start(); navigator.vibrate?.(30); }
+  catch { btn.classList.remove('rec'); pttBtn = null; pttBar(''); toast('Microphone not available. Allow it for TrailLink in the phone\'s settings.'); }
+}
+async function endPtt(cancel: boolean) {
+  if (!pttBtn) return;
+  pttBtn.classList.remove('rec'); pttBtn = null;
+  if (cancel || pttCancel) { rec.cancel(); pttBar('Cancelled', 'gone'); setTimeout(() => pttBar(''), 1200); return; }
+  const clip = await rec.stop();
+  if (!clip) { pttBar('Hold the button while you talk', 'gone'); setTimeout(() => pttBar(''), 1600); return; }
+  pttBar('');
+  try { await chat.sendVoice(clip.blob, clip.secs, replyTo ?? undefined); setReply(null); navigator.vibrate?.(20); } catch (err) { toast((err as Error).message); }
+}
+drawer.addEventListener('pointerdown', e => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-ptt]'); if (!b) return;
+  e.preventDefault(); b.setPointerCapture?.(e.pointerId); void startPtt(b);
+});
+drawer.addEventListener('pointermove', e => {
+  if (!pttBtn) return;
+  const r = pttBtn.getBoundingClientRect(), off = e.clientX < r.left - 40 || e.clientX > r.right + 40 || e.clientY < r.top - 60 || e.clientY > r.bottom + 40;
+  if (off !== pttCancel) { pttCancel = off; if (off) pttBar('Let go to cancel', 'cancel'); }
+});
+for (const ev of ['pointerup', 'pointercancel'] as const) drawer.addEventListener(ev, e => { if (pttBtn) void endPtt(ev === 'pointercancel' || pttCancel || (e as PointerEvent).type === 'pointercancel'); });
+drawer.addEventListener('contextmenu', e => { if ((e.target as HTMLElement).closest('[data-ptt]')) e.preventDefault(); });
+// Play a clip (tap again to stop).
+async function playVoice(m: ChatMessage) {
+  if (playingNow() === m.id) { stopClip(); renderMapChat(); return; }
+  const blob = await chat.clip(m);
+  if (!blob) { toast(navigator.onLine ? 'Couldn\'t load that voice message.' : 'Voice message will play once there\'s signal.'); return; }
+  try { await playClip(m.id, blob, () => renderMapChat()); } catch { toast('Tap play again to hear it.'); }
+  renderMapChat();
+}
+document.addEventListener('click', e => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-voice]'); if (!b) return;
+  const id = b.dataset.voice!, m = [community.group?.id, ...chat.log.map(l => l.id)].filter(Boolean).flatMap(g => chat.thread(g!)).find(x => x.id === id);
+  if (m) void playVoice(m);
+});
+
 chat.onIncoming = m => {
+  if (m.kind === 'voice' && readAloud && document.visibilityState === 'visible') {
+    // Read aloud plays voice messages too: the name first, then the clip.
+    speak(`${m.by.replace(/\s*\(test\)/, '')}:`);
+    setTimeout(() => void playVoice(m), 900);
+    riderBubble(m); freshPill(); if (rideMode) headsUp(m); return;
+  }
   speakMessage(m);
   if (m.kind === 'help') { navigator.vibrate?.([300, 120, 300, 120, 600]); toast(isSos(m) ? `EMERGENCY: ${m.by} pressed SOS!` : `${m.by} needs help!`); drawHelp(); return; }
   if (m.kind === 'helpclear') { toast(`${m.by} is OK now.`); return; }
@@ -1115,9 +1202,10 @@ document.addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('[data-quick],[data-chatloc],[data-chatgo],[data-chatlog]');
   if (!b) return;
   try {
+    const to = b.dataset.smartto || replyTo || undefined;
     if (b.dataset.quick === 'Need help') { sendHelp(); setReply(null); }
-    else if (b.dataset.quick) { chat.send('quick', b.dataset.quick, undefined, replyTo ?? undefined); setReply(null); }
-    if (b.hasAttribute('data-chatloc')) { if (!state.pos) { toast('Waiting for GPS.'); return; } chat.send('location', '', state.pos, replyTo ?? undefined); setReply(null); }
+    else if (b.dataset.quick) { chat.send('quick', b.dataset.quick, undefined, to); setReply(null); }
+    if (b.hasAttribute('data-chatloc')) { if (!state.pos) { toast('Waiting for GPS.'); return; } chat.send('location', '', state.pos, to); setReply(null); }
   } catch (err) { toast((err as Error).message); return; }
   if (b.dataset.chatgo) {
     const m = Object.values(community.group ? [chat.thread(community.group.id)] : []).flat().find(x => x.id === b.dataset.chatgo)

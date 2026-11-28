@@ -110,7 +110,13 @@ jobs:
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           git add -A && git commit -qm "Trail data for $STATES, built $(date -u +%F)"
-          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" trail-data
+          # Big push: GitHub sometimes answers 500; try a few times.
+          git config http.postBuffer 524288000
+          for i in 1 2 3 4; do
+            git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" trail-data && exit 0
+            echo "::warning::push failed (try $i); retrying"; sleep $((30 * i))
+          done
+          exit 1
 
       - name: Rebuild and publish the web app with the new data
         run: gh workflow run web.yml --ref main

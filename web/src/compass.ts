@@ -64,12 +64,23 @@ export function compassHtml(heading: number, source: HeadingSource, marks: Compa
     else if (n % 15 === 0) ticks += `<i class="ct mid" style="left:${x.toFixed(1)}px"></i><span class="cn" style="left:${x.toFixed(1)}px">${n}</span>`;
     else ticks += `<i class="ct" style="left:${x.toFixed(1)}px"></i>`;
   }
-  const pins = marks.map(m => {
-    const d = ((m.bearing - heading + 540) % 360) - 180;
-    const off = Math.abs(d) > span / 2;
-    const lo = width * 0.14, hi = width * 0.86; // inside the faded edges
-    const x = Math.min(hi, Math.max(lo, off ? (d < 0 ? 0 : width) : d * ppd + half));
-    const dist = m.meters == null ? '' : `<span class="cdist ${m.kind}" style="left:${x.toFixed(1)}px">${fmtDist(m.meters)}</span>`;
+  // Place every mark, then give distance labels to the most important ones first and drop a label that would
+  // overlap one already placed (SOS, then riders, then destination, campsites and regroup points; nearer first).
+  const lo = width * 0.14, hi = width * 0.86; // inside the faded edges
+  const placed = marks.map(m => {
+    const d = ((m.bearing - heading + 540) % 360) - 180, off = Math.abs(d) > span / 2;
+    return { m, d, off, x: Math.min(hi, Math.max(lo, off ? (d < 0 ? 0 : width) : d * ppd + half)) };
+  });
+  const rank = { hazard: 0, rider: 1, dest: 2, camp: 3, regroup: 4 } as Record<string, number>;
+  const labelled = new Set<typeof placed[number]>(), taken: number[] = [];
+  for (const p of [...placed].filter(p => p.m.meters != null).sort((a, b) => (rank[a.m.kind] - rank[b.m.kind]) || (a.m.meters! - b.m.meters!))) {
+    const w = fmtDist(p.m.meters!).length * 5.4 + 6;
+    if (taken.some(t => Math.abs(t - p.x) < w)) continue;
+    taken.push(p.x); labelled.add(p);
+  }
+  const pins = placed.map(p => {
+    const { m, d, off, x } = p;
+    const dist = labelled.has(p) ? `<span class="cdist ${m.kind}" style="left:${x.toFixed(1)}px">${fmtDist(m.meters!)}</span>` : '';
     // The bar redraws many times a second: the strobe keeps time with the clock so redraws don't restart it.
     const sync = m.kind === 'hazard' ? `;--sd:-${Date.now() % 1600}ms` : '';
     return `${dist}<span class="cm ${m.kind}${off ? ' edge' : ''}" style="left:${x.toFixed(1)}px${m.color ? `;--c:${m.color}` : ''}${sync}" title="${m.title ?? ''}">${off ? (d < 0 ? '◂' : '▸') : ''}${m.label}</span>`;

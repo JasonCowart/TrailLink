@@ -792,6 +792,8 @@ function helpSpot(h: ChatMessage): { lat: number; lon: number } | null {
 const helpBanner = Object.assign(document.createElement('div'), { id: 'helpbanner', hidden: true });
 helpBanner.setAttribute('role', 'alert');
 $('#mapwrap').append(helpBanner);
+// Things stacked under the banner go by its real height (it changes with the text and when the phone turns).
+new ResizeObserver(() => { if (helpBanner.offsetHeight) $('#mapwrap').style.setProperty('--hb-h', `${helpBanner.offsetHeight}px`); }).observe(helpBanner);
 const helpMarkers = new Map<string, maplibregl.Marker>();
 function drawHelp() {
   const helps = community.signedIn ? chat.activeHelps(community.group?.id) : [];
@@ -800,7 +802,6 @@ function drawHelp() {
   if (sosStrobing && !myHelpActive()) sosOkAll();
   sosStrobing = myHelpActive();
   helpBanner.hidden = !helps.length;
-  requestAnimationFrame(() => $('#mapwrap').style.setProperty('--hb-h', `${helpBanner.offsetHeight || 56}px`));
   if (helps.length) {
     const h = helps[0], mine = h.riderId === community.uid, at = helpSpot(h);
     const where = !mine && at && state.pos ? ` · ${(distanceM(state.pos, at) / 1609.344).toFixed(1)} mi ${compass(bearingDeg(state.pos, at))}` : '';
@@ -1208,7 +1209,7 @@ map.on('style.load', () => { if (goRoute) setTimeout(drawRoute, 0); });
 async function startGetOut(d: Dest, quiet = false) {
   if (!state.pos || goBusy) return;
   goBusy = true; goDest = d;
-  guideEl.hidden = false; guideEl.innerHTML = '<span class="gtext"><b>Finding a route…</b></span>';
+  guideEl.hidden = false; $('#mapwrap').classList.add('guideon'); guideEl.innerHTML = '<span class="gtext"><b>Finding a route…</b></span>';
   try {
     goRoute = await computeRoute(state.pos, d.at); goIdx = 0; goRerouteAt = Date.now();
     drawRoute(); goFlag.setLngLat([d.at.lon, d.at.lat]).addTo(map);
@@ -1220,7 +1221,7 @@ async function startGetOut(d: Dest, quiet = false) {
   } finally { goBusy = false; }
 }
 function stopGetOut() {
-  goRoute = null; goDest = null; guideEl.hidden = true; goFlag.remove();
+  goRoute = null; goDest = null; guideEl.hidden = true; $('#mapwrap').classList.remove('guideon'); goFlag.remove();
   (map.getSource('goroute') as GeoJSONSource | undefined)?.setData(routeGeo());
   drawHeading();
 }

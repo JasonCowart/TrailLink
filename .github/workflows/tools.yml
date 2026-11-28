@@ -6,7 +6,7 @@ on:
       job:
         description: 'geocode-parks = look up the OHV park list; check-urls = check map services in scripts/urls.txt'
         type: choice
-        options: [geocode-parks, check-urls]
+        options: [geocode-parks, check-urls, sma-legend]
         default: geocode-parks
 jobs:
   run:
@@ -29,3 +29,6 @@ jobs:
             grep -iE '^(HTTP|content-type|access-control-allow-origin|content-length)' /tmp/head | tr -d '\r'
             if grep -qi 'json' /tmp/head; then head -c 1500 /tmp/body | tr -d '\n'; echo; fi
           done < scripts/urls.txt
+      - name: Public land legend
+        if: github.event.inputs.job == 'sma-legend'
+        run: node scripts/sma-legend.mjs

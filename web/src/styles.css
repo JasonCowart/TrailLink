@@ -836,3 +836,11 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
   #radar { top: auto; bottom: 122px; }
   #mapwrap.helpon #radar { top: auto; }
 }
+/* Radar sits below the status labels and scale, wherever they've been pushed by the banner and route bar. */
+#mapwrap.helpon #radar { top: calc(var(--map-top) + 78px + var(--hb-h, 56px) + 70px); }
+#mapwrap.helpon.guideon #radar { top: calc(var(--map-top) + 78px + var(--hb-h, 56px) + 128px); }
+#mapwrap.guideon:not(.helpon) #radar { top: calc(var(--map-top) + 196px); }
+@media (orientation: landscape) and (max-height: 520px) {
+  #mapwrap.helpon .chips, #mapwrap.guideon .chips, #mapwrap.helpon .maplibregl-ctrl-top-left, #mapwrap.guideon .maplibregl-ctrl-top-left { display: none; }
+  #mapwrap.helpon #radar, #mapwrap.helpon.guideon #radar, #mapwrap.guideon:not(.helpon) #radar { top: auto; }
+}

@@ -68,19 +68,24 @@ export function matchRide(points: Pt[], feats: Feat[]): SpeedRow[] {
         }
     }
   }));
-  const near = (p: Pt) => {
+  // Nearest trail within 20 m, but stay on the trail we're already on while it's still within 20 m: two lines for
+  // the same road (agency + OpenStreetMap) lie on top of each other, and hopping between them would split the run.
+  const near = (p: Pt, keep: number) => {
     const cx = Math.floor(p.lon / CELL), cy = Math.floor(p.lat / CELL);
-    let best = -1, bd = 20, bt = 0;
+    let best = -1, bd = 20, bt = 0, kept = -1, kd = 20, kt = 0;
     for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const id of grid.get(`${cx + dx}:${cy + dy}`) ?? []) {
       const s = segs[id];
       const vx = (s.bx - s.ax) * kx, vy = (s.by - s.ay) * ky, px = (p.lon - s.ax) * kx, py = (p.lat - s.ay) * ky;
       const L2 = vx * vx + vy * vy, t = L2 ? Math.max(0, Math.min(1, (px * vx + py * vy) / L2)) : 0;
       const d = Math.hypot(px - t * vx, py - t * vy);
       if (d < bd) { bd = d; best = id; bt = t; }
+      if (s.f === keep && d < kd) { kd = d; kept = id; kt = t; }
     }
+    if (kept >= 0) { best = kept; bt = kt; }
     return best < 0 ? null : { f: segs[best].f, li: segs[best].li, along: segs[best].at + bt * segs[best].len };
   };
-  const hits = points.map(near);
+  const hits: ({ f: number; li: number; along: number } | null)[] = [];
+  for (const p of points) hits.push(near(p, hits[hits.length - 1]?.f ?? -1));
   // Runs of points on the same trail; a one-point blip at a junction doesn't break a run.
   for (let i = 1; i < hits.length - 1; i++) {
     const a = hits[i - 1], b = hits[i], c = hits[i + 1];

@@ -3436,7 +3436,7 @@ function groupRecap(gid: string) {
   sheet(`<h3>${esc(name)}: recap</h3>
     <p class="quiet">${log ? new Date(log.joinedAt).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) : 'This ride'}${first && last ? ` · ${new Date(first).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}–${new Date(last).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}</p>
     <h2>Riders (${riders.length})</h2>
-    ${riders.map(id => `<div class="row"><div class="grow"><b>${esc(names.get(id) ?? 'Rider')}</b></div><span>${miles[id] != null ? `${miles[id].toFixed(1)} mi` : '<span class="quiet">no track on this phone</span>'}</span></div>`).join('')}
+    ${riders.map(id => `<div class="row"><div class="grow"><b>${esc(names.get(id) ?? (id === community.uid ? 'You' : community.nameOf(id).replace(/\s*\(test\)/, '')))}</b></div><span>${miles[id] != null ? `${miles[id].toFixed(1)} mi` : '<span class="quiet">no track on this phone</span>'}</span></div>`).join('')}
     <div class="recapgrid" style="margin-top:12px">
       <div><b>${thread.length}</b><span>messages</span></div>
       <div><b>${regroups.length}</b><span>stops / regroups</span></div>

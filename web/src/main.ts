@@ -3249,8 +3249,8 @@ $('#pane').addEventListener('click', e => {
   setPanel(false);
   const pad = r[3] - r[1] < 0.002 && r[4] - r[2] < 0.002 ? 0.004 : 0;
   map.fitBounds([[r[1] - pad, r[2] - pad], [r[3] + pad, r[4] + pad]], { padding: viewPad(50), maxZoom: 15, duration: 600 });
-  // Highlight it: open its trail page once the map has drawn it.
-  map.once('idle', () => {
+  // Highlight it: open its trail page once the map has moved there and drawn it.
+  map.once('moveend', () => setTimeout(() => {
     const layers = [...(state.trails ? TRAIL_LAYERS.map(l => l.id) : []), 'rider-trails'].filter(id => map.getLayer(id) && id !== 'trails-labels' && id !== 'trails-casing');
     const f = map.queryRenderedFeatures({ layers }).find(x => x.properties.tid === r[5]) ?? map.queryRenderedFeatures({ layers }).find(x => (x.properties.name ?? '') && r[0].startsWith(String(x.properties.name)));
     if (!f) { toast(r[0]); return; }
@@ -3259,7 +3259,7 @@ $('#pane').addEventListener('click', e => {
     const mid = popupGeom.flat()[Math.floor(popupGeom.flat().length / 2)];
     if (useSheetDetails()) { state.detail = true; setPanel(true); if (mid) tapMarker.setLngLat(mid).addTo(map); renderPane(); $('#pane').scrollTop = 0; }
     else if (mid) popup.setLngLat(mid).setHTML(popupHtml(popupProps)).addTo(map);
-  });
+  }, 900));
 });
 
 // ---------------------------------------------------------------- ride recap (after stopping a recording)

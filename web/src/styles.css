@@ -989,3 +989,25 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
   #mapstrips.both > #elevline:not(.active), #mapstrips.both > #groupline:not(.active) { display: none; }
   #mapstrips.both .stripdots { display: flex; }
 }
+/* Pull-up sheet (upright and on narrow screens): the map fills the screen; the panel is a sheet over it that settles
+   at peek (tabs only), half or full height. The map's buttons ride on top of the sheet. */
+#grabber { display: none; }
+@media (max-width: 899px), (orientation: portrait) {
+  #app { display: block; position: relative; }
+  #mapwrap { position: absolute; left: 0; right: 0; top: 0; bottom: var(--rib-h, 0px); }
+  #map { bottom: calc(-1 * var(--rib-h, 0px)) !important; }
+  #panel { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; height: min(50%, 460px); max-height: none; border-top: 0;
+    border-radius: 18px 18px 0 0; box-shadow: 0 -6px 22px rgba(0,0,0,.28); transition: height .28s cubic-bezier(.2,.8,.2,1); }
+  #panel.dragging { transition: none; }
+  #app.full #panel { height: 90%; }
+  #app.collapsed #panel { position: absolute; height: auto; border-radius: 18px 18px 0 0; }
+  #pane { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  #grabber { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 7px 14px 2px; cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; }
+  #grabber i { width: 40px; height: 5px; border-radius: 3px; background: rgba(127,127,127,.55); }
+  #peek { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--quiet); min-height: 0; white-space: nowrap; overflow: hidden; }
+  #peek:empty { display: none; }
+  #app.collapsed #peek { color: #C9D3CC; }
+  #peek .pkrec { color: #EF4444; } #peek em { font-style: normal; opacity: .6; }
+  #tabs { touch-action: none; }
+  #panel-toggle { display: none; }
+}

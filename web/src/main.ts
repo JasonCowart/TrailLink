@@ -1672,7 +1672,9 @@ radarEl.addEventListener('click', () => { const big = !radarEl.classList.contain
 // The closed panel is a see-through ribbon over the map's edge: the map extends under it by its size.
 new ResizeObserver(() => {
   const app = $('#app'), r = $('#panel').getBoundingClientRect(), m = $('#mapwrap').getBoundingClientRect();
-  const below = app.classList.contains('collapsed') && r.top >= m.bottom - 1, beside = app.classList.contains('collapsed') && r.left >= m.right - 1;
+  // Upright, the panel is a pull-up sheet over the map (always); sideways on a wide screen it's a rail beside it.
+  const sheetMode = getComputedStyle($('#panel')).position === 'absolute';
+  const below = sheetMode || (app.classList.contains('collapsed') && r.top >= m.bottom - 1), beside = app.classList.contains('collapsed') && r.left >= m.right - 1;
   app.style.setProperty('--rib-h', below ? `${r.height}px` : '0px');
   app.style.setProperty('--rib-w', beside && !below ? `${r.width}px` : '0px');
   map.resize();
@@ -2403,6 +2405,7 @@ const views: Record<Tab, () => string> = {
 // ---------------------------------------------------------------- collapsible panel (more room for the map)
 const panelCollapsed = () => $('#app').classList.contains('collapsed');
 function setPanel(open: boolean) {
+  if (!open) $('#app').classList.remove('full');
   if (open === !panelCollapsed()) return;
   $('#app').classList.toggle('collapsed', !open);
   $('#panel-toggle').setAttribute('aria-expanded', String(open));
@@ -2494,7 +2497,7 @@ function renderPane() {
 }
 function render() {
   document.querySelectorAll<HTMLButtonElement>('#tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === groupOf(state.tab))));
-  renderChips(); renderPane();
+  renderChips(); renderPane(); updatePeek();
 }
 
 $('#tabs').addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-tab]'); if (b) {
@@ -3352,3 +3355,60 @@ stripsEl.addEventListener('pointerup', e => {
   if (Math.abs(dx) > 40) setStrip(stripIdx === 0 ? 1 : 0);
 });
 updateStrips();
+
+// ---------------------------------------------------------------- pull-up sheet
+// Drag the grabber (or the tabs) up or down: it follows your finger and settles at peek, half or full height.
+// Tap the grabber to open or close. The peek line shows what matters now (recording, group).
+function updatePeek() {
+  const r = state.recording, g = community.group;
+  const parts: string[] = [];
+  if (r) { const st = stats(r.points), mins = Math.floor((Date.now() - r.startedAt) / 60000); parts.push(`<b class="pkrec">● ${st.miles.toFixed(1)} mi · ${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}</b>`); }
+  if (g) parts.push(`<span>${esc(g.name)} · ${community.members.length} rider${community.members.length === 1 ? '' : 's'}</span>`);
+  $('#peek').innerHTML = parts.join('<em>·</em>');
+}
+setInterval(updatePeek, 15000);
+{
+  const panel = $('#panel'), grab = $('#grabber');
+  let y0 = 0, h0 = 0, dragging = false, moved = false, lastY = 0, lastT = 0, vy = 0;
+  const sheetMode = () => getComputedStyle(panel).position === 'absolute';
+  const appH = () => $('#app').getBoundingClientRect().height;
+  const start = (e: PointerEvent) => {
+    if (!sheetMode()) return;
+    dragging = true; moved = false; y0 = lastY = e.clientY; lastT = performance.now(); vy = 0; h0 = panel.getBoundingClientRect().height;
+  };
+  grab.addEventListener('pointerdown', e => { start(e); grab.setPointerCapture(e.pointerId); });
+  $('#tabs').addEventListener('pointerdown', e => start(e));
+  window.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    const dy = e.clientY - y0;
+    if (!moved && Math.abs(dy) < 8) return;
+    moved = true;
+    const now = performance.now(); vy = (e.clientY - lastY) / Math.max(1, now - lastT); lastY = e.clientY; lastT = now;
+    if (panelCollapsed()) { $('#app').classList.remove('collapsed'); renderPane(); }
+    panel.style.height = `${Math.max(56, Math.min(appH() * 0.92, h0 - dy))}px`;
+    panel.classList.add('dragging');
+  });
+  const end = () => {
+    if (!dragging) return; dragging = false;
+    panel.classList.remove('dragging');
+    if (!moved) return;
+    const h = panel.getBoundingClientRect().height, H = appH();
+    // Settle by position, nudged by a flick.
+    const target = h + -vy * 220;
+    panel.style.height = '';
+    const app = $('#app');
+    if (target < H * 0.22) { app.classList.remove('full'); app.classList.add('collapsed'); store.set('panelOpen', false); }
+    else if (target < H * 0.66) { app.classList.remove('collapsed', 'full'); store.set('panelOpen', true); }
+    else { app.classList.remove('collapsed'); app.classList.add('full'); store.set('panelOpen', true); }
+    $('#panel-toggle').setAttribute('aria-expanded', String(!panelCollapsed()));
+    requestAnimationFrame(() => { map.resize(); drawElevLine(); });
+    // Swallow the click that ends a drag on the tabs.
+    const swallow = (ev: Event) => { ev.stopPropagation(); ev.preventDefault(); };
+    window.addEventListener('click', swallow, { capture: true, once: true });
+    setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 350);
+  };
+  window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
+  grab.addEventListener('click', () => { if (moved) return; if (panelCollapsed()) { setPanel(true); render(); } else setPanel(false); });
+  grab.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); grab.click(); } });
+}
+updatePeek();

@@ -3,7 +3,7 @@ const APP_CACHE = 'traillink-app-v6';
 const TILE_CACHE = 'traillink-tiles-v1'; // same name as src/offline.ts
 const RUNTIME_TILE_LIMIT = 3000; // tiles kept from normal browsing (saved areas are not trimmed)
 
-const TILE_HOSTS = ['basemap.nationalmap.gov', 'apps.fs.usda.gov'];
+const TILE_HOSTS = ['basemap.nationalmap.gov', 'apps.fs.usda.gov', 'gis.blm.gov'];
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 
 // Same rule as offline.ts: round MVUM bbox numbers so cache keys match.
@@ -31,7 +31,7 @@ self.addEventListener('fetch', event => {
   const url = new URL(req.url);
 
   // Map tiles (including our own trail tiles): saved or recently seen copy first, then the network (and keep a copy).
-  const ownTrailTile = url.origin === self.location.origin && /\/trails\/\d+\/\d+\/\d+\.pbf$/.test(url.pathname);
+  const ownTrailTile = url.origin === self.location.origin && /\/trails\/(roads\/)?\d+\/\d+\/\d+\.pbf$/.test(url.pathname);
   if (TILE_HOSTS.includes(url.hostname) || ownTrailTile) {
     event.respondWith((async () => {
       const cache = await caches.open(TILE_CACHE);

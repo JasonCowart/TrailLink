@@ -8,14 +8,15 @@ import { VectorTile } from '@mapbox/vector-tile';
 import Pbf from 'pbf';
 
 export interface LL { lat: number; lon: number }
-export interface Route { coords: LL[]; length: number; via: 'trails' | 'track' | 'straight' | 'mixed'; /** From this point on, no trail: straight line. */ straightFrom?: number }
+export interface Route { coords: LL[]; length: number; via: 'trails' | 'track' | 'straight' | 'mixed'; /** From this point on, no trail: straight line. */ straightFrom?: number;
+  /** road[i]: the stretch from coords[i-1] to coords[i] is on a road (not a trail). */ road?: boolean[]; roadM?: number }
 
 // ---------------------------------------------------------------- trail graph
-interface Graph { nodes: LL[]; adj: { to: number; w: number }[][] }
+interface Graph { nodes: LL[]; adj: { to: number; w: number; r?: 1 }[][] }
 const keyOf = (p: LL) => `${Math.round(p.lon / 6e-5)}:${Math.round(p.lat / 4.5e-5)}`; // ~5 m cells: joins tile edges
 
 /** Build a graph from trail lines ([lon, lat] arrays). Points within ~5 m are treated as the same junction. */
-export function buildGraph(lines: number[][][]): Graph {
+export function buildGraph(lines: number[][][], roads: number[][][] = []): Graph {
   const ids = new Map<string, number>(), nodes: LL[] = [], adj: Graph['adj'] = [];
   const node = (c: number[]) => {
     const p = { lon: c[0], lat: c[1] }, k = keyOf(p);
@@ -23,7 +24,9 @@ export function buildGraph(lines: number[][][]): Graph {
     if (id == null) { id = nodes.length; ids.set(k, id); nodes.push(p); adj.push([]); }
     return id;
   };
-  for (const raw of lines) {
+  const nTrail = lines.length;
+  for (const [li, raw] of [...lines, ...roads].entries()) {
+    const isRoad = li >= nTrail;
     // Add a point every ~20 m: the map data is simplified, so a side trail often meets a main trail between its points.
     const line: number[][] = [];
     for (let i = 0; i < raw.length; i++) {
@@ -39,7 +42,8 @@ export function buildGraph(lines: number[][][]): Graph {
       const id = node(c);
       if (prev >= 0 && prev !== id) {
         const w = distanceM(nodes[prev], nodes[id]);
-        adj[prev].push({ to: id, w }); adj[id].push({ to: prev, w });
+        if (isRoad) { adj[prev].push({ to: id, w, r: 1 }); adj[id].push({ to: prev, w, r: 1 }); }
+        else { adj[prev].push({ to: id, w }); adj[id].push({ to: prev, w }); }
       }
       prev = id;
     }
@@ -68,7 +72,11 @@ function joinLooseEnds(g: Graph) {
 }
 
 /** Trail lines from the full-detail (zoom 12) trail tiles covering a box; saved tiles work with no signal. */
-export async function loadTrailLines(tileUrl: string, a: LL, b: LL, margin = 0.02): Promise<number[][][]> {
+/** Roads (routing only) from the zoom-12 road tiles next to the trail tiles. */
+export async function loadRoadLines(tileUrl: string, a: LL, b: LL, margin = 0.02): Promise<number[][][]> {
+  return loadTrailLines(tileUrl.replace('/trails/{z}', '/trails/roads/{z}'), a, b, margin, 'roads');
+}
+export async function loadTrailLines(tileUrl: string, a: LL, b: LL, margin = 0.02, layerName = 'trails'): Promise<number[][][]> {
   const z = 12, n = 2 ** z;
   const tx = (lon: number) => Math.floor(((lon + 180) / 360) * n);
   const ty = (lat: number) => { const r = (lat * Math.PI) / 180; return Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n); };
@@ -82,7 +90,7 @@ export async function loadTrailLines(tileUrl: string, a: LL, b: LL, margin = 0.0
     jobs.push(fetch(url).then(async r => {
       if (!r.ok) return [];
       const t = new VectorTile(new Pbf(new Uint8Array(await r.arrayBuffer())));
-      const layer = t.layers.trails; if (!layer) return [];
+      const layer = t.layers[layerName]; if (!layer) return [];
       const out: number[][][] = [];
       for (let i = 0; i < layer.length; i++) {
         const f = layer.feature(i);
@@ -111,7 +119,7 @@ function nearestNode(g: Graph, p: LL, within: number): { id: number; d: number }
 export function trailRoute(g: Graph, a: LL, b: LL): Route | null {
   const s = nearestNode(g, a, 400), t = nearestNode(g, b, 400);
   if (!s || !t) return null;
-  const n = g.nodes.length, dist = new Float64Array(n).fill(Infinity), prev = new Int32Array(n).fill(-1);
+  const n = g.nodes.length, dist = new Float64Array(n).fill(Infinity), prev = new Int32Array(n).fill(-1), viaRoad = new Uint8Array(n);
   const heap: [number, number][] = []; // [distance, node], binary min-heap
   const push = (d: number, v: number) => { heap.push([d, v]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
   const pop = () => { const top = heap[0], last = heap.pop()!; if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
@@ -121,10 +129,20 @@ export function trailRoute(g: Graph, a: LL, b: LL): Route | null {
     if (d > dist[v]) continue;
     if (v === t.id) break;
     if (d > 80000) break; // don't search beyond ~50 miles of trail
-    for (const e of g.adj[v]) { const nd = d + e.w; if (nd < dist[e.to]) { dist[e.to] = nd; prev[e.to] = v; push(nd, e.to); } }
+    for (const e of g.adj[v]) { const nd = d + e.w; if (nd < dist[e.to]) { dist[e.to] = nd; prev[e.to] = v; viaRoad[e.to] = e.r ?? 0; push(nd, e.to); } }
   }
   const walk = (end: number) => { const path: LL[] = []; for (let v = end; v >= 0; v = prev[v]) path.push(g.nodes[v]); return path.reverse(); };
-  if (Number.isFinite(dist[t.id])) return { coords: [a, ...walk(t.id), b], length: s.d + dist[t.id] + t.d, via: 'trails' };
+  // Which stretches are road: flags for [a, ...path, b] (the stretch into each point).
+  const roadFlags = (end: number) => {
+    const f: boolean[] = []; for (let v = end; v >= 0; v = prev[v]) f.push(prev[v] >= 0 && viaRoad[v] === 1);
+    return [false, ...f.reverse(), false];
+  };
+  const withRoads = (r: Route, end: number): Route => {
+    const road = roadFlags(end); let m = 0;
+    for (let i = 1; i < r.coords.length; i++) if (road[i]) m += distanceM(r.coords[i - 1], r.coords[i]);
+    return m > 0 ? { ...r, road, roadM: m } : r;
+  };
+  if (Number.isFinite(dist[t.id])) return withRoads({ coords: [a, ...walk(t.id), b], length: s.d + dist[t.id] + t.d, via: 'trails' }, t.id);
   // The trails here don't connect all the way (they often meet paved roads that aren't in the trail data). Go as far
   // as the trails reach toward the destination, then straight from there, but only if that gets you meaningfully closer.
   const direct = distanceM(a, b);
@@ -136,7 +154,7 @@ export function trailRoute(g: Graph, a: LL, b: LL): Route | null {
   }
   if (best < 0 || bestLeft > direct * 0.7) return null;
   const path = walk(best);
-  return { coords: [a, ...path, b], length: s.d + dist[best] + bestLeft, via: 'mixed', straightFrom: path.length };
+  return withRoads({ coords: [a, ...path, b], length: s.d + dist[best] + bestLeft, via: 'mixed', straightFrom: path.length }, best);
 }
 
 /** Back along recorded tracks: from the point nearest you to the point nearest the destination (each within 300 m). */

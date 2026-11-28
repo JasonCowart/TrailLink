@@ -3,7 +3,7 @@ import maplibregl, { type GeoJSONSource, type Map as MLMap } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { FeatureCollection, Geometry, Point } from 'geojson';
 import './styles.css';
-import { BASE_MAPS, MVUM_TILES, STREET_STYLE_URL, TRAIL_MAXZOOM, TRAIL_TILES, rasterStyle, type BaseMapId } from './maps.ts';
+import { BASE_MAPS, MVUM_TILES, PUBLAND_LEGEND, PUBLAND_MAXZOOM, PUBLAND_TILES, STREET_STYLE_URL, TRAIL_MAXZOOM, TRAIL_TILES, rasterStyle, type BaseMapId } from './maps.ts';
 import { COLORED_LAYERS, OVERVIEW_LAYERS, TRAIL_LAYERS, difficultyLegendHtml, legendHtml, rateSheetHtml, ratingHtml, rigMarkerImage, rigMarkerLayers, trailColor, trailPopupHtml, type ColorBy, type RatingInfo } from './trails.ts';
 import { BADGE_COLORS, LIFTS, LOCKERS, TIRE_SIZES, WIDTHS, bandShift, forecast, rigClass, rigScore, vehicleSummary, vehicleTitle, type Vehicle } from './garage.ts';
 import { VEHICLE_FIT, lengthMiles, levelOf, LEVELS, stepColor, type RiderTrail, type VehicleFit } from './community.ts';
@@ -14,7 +14,7 @@ import { deletePhoto, hydratePhotos, loadedBlob, savePhoto, saveToLibrary } from
 import { Backup, type Change } from './backup.ts';
 import { GroupChat, QUICK, type ChatMessage } from './messages.ts';
 import { PhoneCompass, compassHtml, type CompassMark, type HeadingSource } from './compass.ts';
-import { buildGraph, loadTrailLines, progress, trackRoute, trailRoute, type LL, type Route } from './getout.ts';
+import { buildGraph, loadRoadLines, loadTrailLines, progress, trackRoute, trailRoute, type LL, type Route } from './getout.ts';
 import qrcode from 'qrcode-generator';
 import { Breadcrumbs } from './groupline.ts';
 import { KeepAwake } from './nosleep.ts';
@@ -73,6 +73,7 @@ const state = {
   tab: 'ride' as Tab,
   base: store.get<BaseMapId>('base', 'topo'),
   mvum: store.get('mvumImage', false),
+  publand: store.get('publand', false),
   trails: store.get('trails', true),
   colorBy: store.get<ColorBy>('colorBy', 'access'),
   draw: null as null | { coords: [number, number][] },
@@ -173,6 +174,9 @@ darkQuery.addEventListener('change', () => { if (state.theme === 'auto') applyTh
 
 /** Our overlays (MVUM, ride track) are re-added after every style change. */
 function addOverlays() {
+  // Public land underneath everything of ours (who manages it; private land stays clear).
+  if (!map.getSource('publand')) map.addSource('publand', { type: 'raster', tiles: [PUBLAND_TILES], tileSize: 256, minzoom: 4, maxzoom: PUBLAND_MAXZOOM, attribution: 'BLM Surface Management Agency' });
+  if (!map.getLayer('publand')) map.addLayer({ id: 'publand', type: 'raster', source: 'publand', paint: { 'raster-opacity': 0.5 }, layout: { visibility: state.publand ? 'visible' : 'none' } });
   if (!map.getSource('trails')) map.addSource('trails', { type: 'vector', tiles: [TRAIL_TILES], minzoom: 5, maxzoom: TRAIL_MAXZOOM, promoteId: 'tid', attribution: 'USDA Forest Service MVUM, BLM GTLF, © OpenStreetMap contributors' });
   for (const l of TRAIL_LAYERS) if (!map.getLayer(l.id)) map.addLayer({ ...l, layout: { ...(l.layout ?? {}), visibility: state.trails ? 'visible' : 'none' } } as maplibregl.LayerSpecification);
   // Zoomed-out overview: dots where trails are.
@@ -476,6 +480,8 @@ function layersPanelHtml(): string {
   return `<h3>Trails</h3>
       <label class="tg">OHV trails and roads <input type="checkbox" data-set="trails" ${state.trails ? 'checked' : ''}></label>
       <label class="tg">Forest Service map image (official MVUM drawing) <input type="checkbox" data-set="mvum" ${state.mvum ? 'checked' : ''}></label>
+      <label class="tg">Public land (who manages it) <input type="checkbox" data-set="publand" ${state.publand ? 'checked' : ''}></label>
+      ${state.publand ? `<div class="landkey">${PUBLAND_LEGEND.map(([c, n]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}</div><p class="quiet">Uncoloured land is private or unknown. Public land isn't always open to vehicles: ride only on routes open to you. Saved with offline areas when on.</p>` : ''}
       <p class="quiet" style="margin:12px 0 4px"><b>Color trails by</b></p>
       <div class="seg seg4" role="group" aria-label="Color trails by">
         <button data-colorby="access" aria-pressed="${state.colorBy === 'access'}">Who can ride</button>
@@ -1314,9 +1320,10 @@ async function computeRoute(from: LL, to: LL): Promise<Route> {
   await new Promise<void>(r => { const t = setTimeout(r, 5000); map.once('idle', () => { clearTimeout(t); r(); }); });
   const tracks = [state.recording, ...state.tracks].filter(Boolean).map(t => t!.points as LL[]);
   // Full-detail trail tiles (saved ones work offline); if none load, use what's drawn on the map.
-  let lines = await loadTrailLines(TRAIL_TILES, from, to);
+  let [lines, roads] = await Promise.all([loadTrailLines(TRAIL_TILES, from, to), loadRoadLines(TRAIL_TILES, from, to)]);
   if (!lines.length) lines = trailLines();
-  const viaTrails = trailRoute(buildGraph(lines), from, to);
+  // Roads join trail systems that the trail data alone can't connect (a highway between two forests).
+  const viaTrails = trailRoute(buildGraph(lines, roads), from, to);
   const viaTrack = trackRoute(tracks, from, to);
   const best = [viaTrails, viaTrack].filter((r): r is Route => !!r).sort((x, y) => x.length - y.length)[0];
   return best ?? { coords: [from, to], length: distanceM(from, to), via: 'straight' };
@@ -1325,16 +1332,20 @@ function routeGeo(): FeatureCollection {
   if (!goRoute) return { type: 'FeatureCollection', features: [] };
   const c = goRoute.coords.map(p => [p.lon, p.lat]);
   const cut = goRoute.via === 'straight' ? 0 : goRoute.straightFrom ?? c.length;
+  // Split into stretches: trail (green), road (amber), straight line (dashed).
   const parts: [string, number[][]][] = [];
-  if (cut > 1) parts.push(['trail', c.slice(0, cut + 1)]);
-  if (cut < c.length - 1) parts.push(['straight', c.slice(Math.max(0, cut))]);
+  for (let i = 1; i < c.length; i++) {
+    const kind = i > cut ? 'straight' : goRoute.road?.[i] ? 'road' : 'trail';
+    const last = parts[parts.length - 1];
+    if (last && last[0] === kind) last[1].push(c[i]); else parts.push([kind, [c[i - 1], c[i]]]);
+  }
   return { type: 'FeatureCollection', features: parts.map(([via, coordinates]) => ({ type: 'Feature', properties: { via }, geometry: { type: 'LineString', coordinates } })) };
 }
 function drawRoute() {
   if (!map.getSource('goroute')) {
     map.addSource('goroute', { type: 'geojson', data: routeGeo() });
     map.addLayer({ id: 'goroute-casing', type: 'line', source: 'goroute', paint: { 'line-color': '#fff', 'line-width': 10, 'line-opacity': 0.9 }, layout: { 'line-cap': 'round', 'line-join': 'round' } });
-    map.addLayer({ id: 'goroute-line', type: 'line', source: 'goroute', paint: { 'line-color': '#16A34A', 'line-width': 6, 'line-dasharray': ['case', ['==', ['get', 'via'], 'straight'], ['literal', [1, 1.5]], ['literal', [1, 0]]] as never }, layout: { 'line-cap': 'round', 'line-join': 'round' } });
+    map.addLayer({ id: 'goroute-line', type: 'line', source: 'goroute', paint: { 'line-color': ['case', ['==', ['get', 'via'], 'road'], '#D97706', '#16A34A'], 'line-width': 6, 'line-dasharray': ['case', ['==', ['get', 'via'], 'straight'], ['literal', [1, 1.5]], ['literal', [1, 0]]] as never }, layout: { 'line-cap': 'round', 'line-join': 'round' } });
   } else (map.getSource('goroute') as GeoJSONSource).setData(routeGeo());
 }
 map.on('style.load', () => { if (goRoute) setTimeout(drawRoute, 0); });
@@ -1346,7 +1357,7 @@ async function startGetOut(d: Dest, quiet = false) {
     goRoute = await computeRoute(state.pos, d.at); goIdx = 0; goRerouteAt = Date.now();
     drawRoute(); goFlag.setLngLat([d.at.lon, d.at.lat]).addTo(map);
     const mi = (goRoute.length / 1609.344).toFixed(1);
-    if (!quiet) speak(`Route to ${d.name}: ${mi} miles${goRoute.via === 'straight' ? ', straight line. No trail connects, so watch the terrain' : goRoute.via === 'track' ? ', back the way you came' : goRoute.via === 'mixed' ? '. The trails don\'t connect all the way: the last part is a straight line, so look for a road' : ''}.`, true);
+    if (!quiet) speak(`Route to ${d.name}: ${mi} miles${goRoute.via === 'straight' ? ', straight line. No trail connects, so watch the terrain' : goRoute.via === 'track' ? ', back the way you came' : goRoute.via === 'mixed' ? '. The trails don\'t connect all the way: the last part is a straight line, so look for a road' : ''}${goRoute.roadM && goRoute.roadM > 50 ? `. Includes ${(goRoute.roadM / 1609.344).toFixed(1)} miles of road, shown in orange. Check your vehicle is allowed on it` : ''}.`, true);
     state.follow = true; $('#btn-center').classList.add('active');
     map.easeTo({ center: [state.pos.lon, state.pos.lat], zoom: 15 });
     updateGuide();
@@ -1371,7 +1382,7 @@ function updateGuide() {
   const mph = Math.max(state.pos.speed ?? 0, 0) > 2 ? (state.pos.speed! * 2.23694) : 10;
   const mins = Math.max(1, Math.round((pr.remaining / 1609.344) / mph * 60));
   guideEl.innerHTML = `<span class="garrow" style="rotate:${turn.toFixed(0)}deg">${ICONS.arrowUp}</span>
-    <span class="gtext"><b>${(pr.remaining / 1609.344).toFixed(1)} mi · ~${mins} min</b><span>${esc(goDest.name)} · ${goRoute.via === 'trails' ? 'on trails' : goRoute.via === 'track' ? 'back the way you came' : goRoute.via === 'mixed' ? 'trails, then straight (dashed)' : 'straight line, no trail connects'}${pr.off > 40 ? ' · off route' : ''}</span></span>
+    <span class="gtext"><b>${(pr.remaining / 1609.344).toFixed(1)} mi · ~${mins} min</b><span>${esc(goDest.name)} · ${goRoute.via === 'trails' ? (goRoute.roadM && goRoute.roadM > 50 ? `trails + ${(goRoute.roadM / 1609.344).toFixed(1)} mi road (orange)` : 'on trails') : goRoute.via === 'track' ? 'back the way you came' : goRoute.via === 'mixed' ? 'trails, then straight (dashed)' : 'straight line, no trail connects'}${pr.off > 40 ? ' · off route' : ''}</span></span>
     <button class="ibtn" data-act="getoutstop" aria-label="Stop route">${ICONS.x}</button>`;
   drawHeading();
 }
@@ -2375,7 +2386,7 @@ async function saveVisibleArea() {
   if (!BASE_MAPS[state.base].offline) { toast('Street maps need signal. Switch to Topo, Satellite or Hybrid to save an area.'); return; }
   const b = map.getBounds();
   const bounds = { w: b.getWest(), s: b.getSouth(), e: b.getEast(), n: b.getNorth() };
-  const plan = planDownload(state.base, bounds, Math.floor(map.getZoom()), state.mvum);
+  const plan = planDownload(state.base, bounds, Math.floor(map.getZoom()), state.mvum, state.publand);
   if (map.getZoom() < 8) { toast('Zoom in to the area you will ride first.'); return; }
   await askToKeepStorage();
   const ctrl = new AbortController();
@@ -2386,7 +2397,7 @@ async function saveVisibleArea() {
     await downloadArea(name, state.base, bounds, Math.floor(map.getZoom()), state.mvum, (done, total, failed) => {
       if (state.download) Object.assign(state.download, { done, total, failed });
       refreshPanel();
-    }, ctrl.signal);
+    }, ctrl.signal, state.publand);
     toast(state.download && state.download.failed ? `Saved, but ${state.download.failed} pieces failed. Try again with signal.` : 'Area saved for offline use.');
   } catch { toast('Download stopped.'); }
   state.download = null; renderPane();
@@ -2731,6 +2742,7 @@ function paneChange(e: Event) {
   if (t.id === 'fromride' && t.value) { const ride = state.tracks.find(r => r.id === t.value); if (ride) startRideEdit(ride.id); t.value = ''; }
   if (t.dataset.set === 'trails') { state.trails = t.checked; store.set('trails', t.checked); for (const l of [...TRAIL_LAYERS, ...OVERVIEW_LAYERS, { id: 'parks-dot' }, { id: 'parks-label' }]) if (map.getLayer(l.id)) map.setLayoutProperty(l.id, 'visibility', t.checked ? 'visible' : 'none'); if (!t.checked) popup.remove(); applyRigMarks(); }
   if (t.dataset.set === 'rigMarks') { state.rigMarks = t.checked; store.set('rigMarks', t.checked); applyRigMarks(); renderPane(); }
+  if (t.dataset.set === 'publand') { state.publand = t.checked; store.set('publand', t.checked); if (map.getLayer('publand')) map.setLayoutProperty('publand', 'visibility', t.checked ? 'visible' : 'none'); refreshPanel(); }
   if (t.dataset.set === 'mvum') { state.mvum = t.checked; store.set('mvumImage', t.checked); if (map.getLayer('mvum')) map.setLayoutProperty('mvum', 'visibility', t.checked ? 'visible' : 'none'); }
   if (t.dataset.set === 'myRides') { state.myRides = t.checked; store.set('myRides', t.checked); applyMyRides(); }
   if (t.dataset.set === 'radar') { state.radar = t.checked; store.set('radar', t.checked); drawHeading(); }
@@ -2954,13 +2966,14 @@ $('#btn-center').classList.add('active');
 if (location.hash === '#debug') Object.assign(window, { tl: { map, community, state, chat, riderBubble, setChatOpen, drawHeading, drawRiders, updateRideMode, headsUp, drawSpots, renderMapChat, startGetOut, updateGuide, getGo: () => goRoute, groupRecap: (g: string) => groupRecap(g), trailLines, speeds: { loadTrailFeatures, matchRide, estimateMph, matchRideSpeeds, backfillSpeeds }, go: { loadTrailLines, buildGraph, trailRoute } } });
 // ---------------------------------------------------------------- account backup (pins, rides, settings, photos)
 // Settings that follow the rider between phones (map position, panel and install prompts stay per phone).
-const SYNCED_SETTINGS = ['groupLine', 'myRides', 'elevLine', 'radar', 'radarBig', 'theme', 'compass', 'headingUp', 'readAloud', 'base', 'trails', 'colorBy', 'rigMarks', 'mvumImage', 'keepAwake', 'shareNewPins', 'loosePhotos', 'groupRides', 'photoBackup', 'activeVehicle'];
+const SYNCED_SETTINGS = ['groupLine', 'myRides', 'elevLine', 'radar', 'radarBig', 'theme', 'compass', 'headingUp', 'readAloud', 'base', 'trails', 'colorBy', 'rigMarks', 'mvumImage', 'publand', 'keepAwake', 'shareNewPins', 'loosePhotos', 'groupRides', 'photoBackup', 'activeVehicle'];
 function applySettings(keys: string[]) {
   for (const k of keys) {
     if (k === 'base') { const b = store.get<BaseMapId>('base', 'topo'); if (b !== state.base && b in BASE_MAPS) setBase(b); }
     if (k === 'colorBy') { state.colorBy = store.get<ColorBy>('colorBy', 'access'); applyColorBy(); }
     if (k === 'trails') { state.trails = store.get('trails', true); for (const l of [...TRAIL_LAYERS, ...OVERVIEW_LAYERS, { id: 'parks-dot' }, { id: 'parks-label' }]) if (map.getLayer(l.id)) map.setLayoutProperty(l.id, 'visibility', state.trails ? 'visible' : 'none'); }
     if (k === 'rigMarks') { state.rigMarks = store.get('rigMarks', true); applyRigMarks(); }
+    if (k === 'publand') { state.publand = store.get('publand', false); if (map.getLayer('publand')) map.setLayoutProperty('publand', 'visibility', state.publand ? 'visible' : 'none'); }
     if (k === 'mvumImage') { state.mvum = store.get('mvumImage', false); if (map.getLayer('mvum')) map.setLayoutProperty('mvum', 'visibility', state.mvum ? 'visible' : 'none'); }
     if (k === 'theme') { state.theme = store.get('theme', 'auto'); applyTheme(); }
     if (k === 'radar') { state.radar = store.get('radar', true); drawHeading(); }

@@ -2887,7 +2887,7 @@ elevEl.addEventListener('click', e => {
 // Turn a recorded ride into one or more rider trails: drag the two end handles to trim it (the drive in and out),
 // tap the line to split it into sections, then give each section its own name and difficulty.
 // The recording itself is never changed.
-const SEC_COLORS = ['#F97316', '#3B82F6', '#A855F7', '#14B8A6', '#EAB308', '#EC4899'];
+const SEC_COLORS = ['#22D3EE', '#F472B6', '#A3E635', '#FACC15', '#C084FC', '#FB923C'];
 let rideEdit: null | { rideId: string; coords: [number, number][]; a: number; b: number; splits: number[]; markers: maplibregl.Marker[] } = null;
 function editBounds() { const e = rideEdit!; return [e.a, ...e.splits.filter(i => i > e.a && i < e.b).sort((x, y) => x - y), e.b]; }
 function editSections(): [number, number][][] { const e = rideEdit!, bd = editBounds(); return bd.slice(1).map((end, k) => e.coords.slice(bd[k], end + 1)); }
@@ -2906,9 +2906,15 @@ function startRideEdit(rideId: string) {
   rideEdit = { rideId, coords, a: 0, b: coords.length - 1, splits: [], markers: [] };
   closeSheet(); popup.remove(); setPanel(false); state.follow = false; $('#btn-center').classList.remove('active');
   $('#mapwrap').classList.add('editing');
-  const lons = coords.map(c => c[0]), lats = coords.map(c => c[1]);
-  map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: viewPad(40), duration: 500 });
   drawRideEdit();
+  // Fit the ride below the editor bar, once the panel has closed and the map has its full size.
+  const lons = coords.map(c => c[0]), lats = coords.map(c => c[1]);
+  setTimeout(() => {
+    map.resize();
+    const pad = viewPad(30), bar = document.getElementById('editbar')?.getBoundingClientRect(), mw = $('#map').getBoundingClientRect();
+    if (bar) pad.top = Math.max(pad.top, bar.bottom - mw.top + 24);
+    map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: pad, duration: 500 });
+  }, 350);
 }
 function stopRideEdit() {
   if (!rideEdit) return;

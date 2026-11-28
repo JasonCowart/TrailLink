@@ -239,6 +239,7 @@ function refreshPopup() {
 }
 map.on('click', e => {
   if (state.draw) { addDrawPoint([e.lngLat.lng, e.lngLat.lat]); return; }
+  if (rideEdit) { editTap(e.point); return; }
   // Tapping an overview dot zooms in to its trails.
   const dot = state.trails && map.getLayer('overview-dots') ? map.queryRenderedFeatures([[e.point.x - 10, e.point.y - 10], [e.point.x + 10, e.point.y + 10]], { layers: ['overview-dots'] })[0] : undefined;
   if (dot) {
@@ -2245,7 +2246,7 @@ const views: Record<Tab, () => string> = {
       ${profileHtml()}
       ${pastRides.length ? `<h2>Past rides</h2>${pastRides.slice(0, 20).map(t => { const st = stats(t.points); const on = profileRide()?.id === t.id; return `
         <div class="row ride${on ? ' on' : ''}"><button class="pinmain grow" data-viewride="${t.id}" aria-pressed="${on}"><b>${esc(t.name)}</b><span class="quiet">${st.miles.toFixed(1)} mi · ${st.movingMin} min moving · ${st.gainFt.toLocaleString()} ft climbed${on ? ' · in the chart' : ''}</span></button>
-        <button class="ibtn" data-gpx="${t.id}" aria-label="Export ${esc(t.name)} as GPX" title="Export GPX">${ICONS.download}</button><button class="ibtn" data-delride="${t.id}" aria-label="Delete ${esc(t.name)}">${ICONS.x}</button></div>`; }).join('')}
+        <button class="ibtn" data-ridetrail="${t.id}" aria-label="Make trails from ${esc(t.name)}" title="Make trails from this ride">${ICONS.pencil}</button><button class="ibtn" data-gpx="${t.id}" aria-label="Export ${esc(t.name)} as GPX" title="Export GPX">${ICONS.download}</button><button class="ibtn" data-delride="${t.id}" aria-label="Delete ${esc(t.name)}">${ICONS.x}</button></div>`; }).join('')}
       <p class="quiet">Your rides stay on the map as purple lines. Tap one on the map to open it here. Turn them off with <b>My recorded rides</b> in the Layers panel.</p>` : ''}`;
   },
   trails() {
@@ -2465,6 +2466,7 @@ function paneClick(e: Event) {
   if (b.dataset.showtrail) { const t = community.trails().find(x => x.id === b.dataset.showtrail); if (t) { state.follow = false; const xs = t.coords.map(c => c[0]), ys = t.coords.map(c => c[1]); map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: viewPad(24), maxZoom: 15 }); } }
   if (b.dataset.deltrail) { const t = community.trails().find(x => x.id === b.dataset.deltrail); if (t) sheet(`<h3>Delete ${esc(t.name)}?</h3><p>This removes the trail from this phone.</p><div class="btns"><button data-close>Keep it</button><button class="danger" data-act2="deltrail" data-id="${t.id}">Delete</button></div>`); }
   if (b.dataset.gpx) downloadGpx(b.dataset.gpx);
+  if (b.dataset.ridetrail) { startRideEdit(b.dataset.ridetrail); return; }
   if (b.dataset.delride) { const t = state.tracks.find(x => x.id === b.dataset.delride); if (t) sheet(`<h3>Delete ${esc(t.name)}?</h3><p>This removes the ride from the map, this phone and your backup. Export it as GPX first if you want to keep a copy.</p><div class="btns"><button data-close>Keep it</button><button class="danger" data-act2="delride" data-id="${t.id}">Delete</button></div>`); return; }
   if (b.dataset.viewride) { state.viewRide = b.dataset.viewride; state.scrubI = null; scrubMarker.remove(); renderPane(); fitRide(); return; }
   if (b.dataset.pickphoto) { pickPhotoFor(b.dataset.pickphoto); return; }
@@ -2503,7 +2505,7 @@ function paneChange(e: Event) {
       (err: Error) => { state.groupError = err.message; t.checked = !on; }).finally(() => { state.groupBusy = false; renderPane(); });
     return;
   }
-  if (t.id === 'fromride' && t.value) { const ride = state.tracks.find(r => r.id === t.value); if (ride) newTrailForm(ride.points.map(p => [p.lon, p.lat] as [number, number])); t.value = ''; }
+  if (t.id === 'fromride' && t.value) { const ride = state.tracks.find(r => r.id === t.value); if (ride) startRideEdit(ride.id); t.value = ''; }
   if (t.dataset.set === 'trails') { state.trails = t.checked; store.set('trails', t.checked); for (const l of [...TRAIL_LAYERS, ...OVERVIEW_LAYERS]) if (map.getLayer(l.id)) map.setLayoutProperty(l.id, 'visibility', t.checked ? 'visible' : 'none'); if (!t.checked) popup.remove(); applyRigMarks(); }
   if (t.dataset.set === 'rigMarks') { state.rigMarks = t.checked; store.set('rigMarks', t.checked); applyRigMarks(); renderPane(); }
   if (t.dataset.set === 'mvum') { state.mvum = t.checked; store.set('mvumImage', t.checked); if (map.getLayer('mvum')) map.setLayoutProperty('mvum', 'visibility', t.checked ? 'visible' : 'none'); }
@@ -2569,6 +2571,7 @@ $('#sheet').addEventListener('submit', e => {
     if (pin) { pin.note = String(new FormData(f).get('note') ?? '').trim() || undefined; pushPin(pin); store.savePins(state.pins); drawPins(); renderPane(); }
     if (pin && f.dataset.back) pinSheet(pin.id); else closeSheet();
   }
+  if ((e.target as HTMLElement).id === 'splitform' && rideEdit) { void saveSections(e.target as HTMLFormElement); return; }
   if ((e.target as HTMLElement).id === 'trailform' && pendingCoords) {
     const f = new FormData(e.target as HTMLFormElement);
     community.setName(String(f.get('by') ?? ''));
@@ -2879,3 +2882,146 @@ elevEl.addEventListener('click', e => {
   if (b.closest('[data-elclose]')) { state.viewRide = null; state.scrubI = null; elevAt = null; scrubMarker.remove(); afterRidePane(); if (state.tab === 'ride') renderPane(); return; }
   if (b.closest('[data-elopen]')) { const t = elevRide(); if (t && t !== state.recording) openRide(t.id); else { state.tab = 'ride'; setPanel(true); render(); } }
 });
+
+// ---------------------------------------------------------------- ride → trails editor
+// Turn a recorded ride into one or more rider trails: drag the two end handles to trim it (the drive in and out),
+// tap the line to split it into sections, then give each section its own name and difficulty.
+// The recording itself is never changed.
+const SEC_COLORS = ['#F97316', '#3B82F6', '#A855F7', '#14B8A6', '#EAB308', '#EC4899'];
+let rideEdit: null | { rideId: string; coords: [number, number][]; a: number; b: number; splits: number[]; markers: maplibregl.Marker[] } = null;
+function editBounds() { const e = rideEdit!; return [e.a, ...e.splits.filter(i => i > e.a && i < e.b).sort((x, y) => x - y), e.b]; }
+function editSections(): [number, number][][] { const e = rideEdit!, bd = editBounds(); return bd.slice(1).map((end, k) => e.coords.slice(bd[k], end + 1)); }
+function nearestIndex(lngLat: { lng: number; lat: number }, lo = 0, hi = Infinity) {
+  const e = rideEdit!; let best = -1, bd = Infinity;
+  for (let i = Math.max(0, lo); i <= Math.min(e.coords.length - 1, hi); i++) {
+    const d = distanceM({ lat: lngLat.lat, lon: lngLat.lng }, { lat: e.coords[i][1], lon: e.coords[i][0] });
+    if (d < bd) { bd = d; best = i; }
+  }
+  return best;
+}
+function startRideEdit(rideId: string) {
+  const ride = state.tracks.find(r => r.id === rideId); if (!ride || ride.points.length < 3) { toast('That ride is too short to make a trail.'); return; }
+  stopRideEdit();
+  const coords = ride.points.map(p => [p.lon, p.lat] as [number, number]);
+  rideEdit = { rideId, coords, a: 0, b: coords.length - 1, splits: [], markers: [] };
+  closeSheet(); popup.remove(); setPanel(false); state.follow = false; $('#btn-center').classList.remove('active');
+  $('#mapwrap').classList.add('editing');
+  const lons = coords.map(c => c[0]), lats = coords.map(c => c[1]);
+  map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: viewPad(40), duration: 500 });
+  drawRideEdit();
+}
+function stopRideEdit() {
+  if (!rideEdit) return;
+  for (const m of rideEdit.markers) m.remove();
+  rideEdit = null;
+  for (const id of ['edit-secs', 'edit-casing', 'edit-full']) if (map.getLayer(id)) map.removeLayer(id);
+  if (map.getSource('edit')) map.removeSource('edit');
+  document.getElementById('editbar')?.remove();
+  $('#mapwrap').classList.remove('editing');
+}
+function drawRideEdit() {
+  const e = rideEdit; if (!e) return;
+  const secs = editSections();
+  const fc: FeatureCollection = { type: 'FeatureCollection', features: [
+    { type: 'Feature', properties: { full: 1 }, geometry: { type: 'LineString', coordinates: e.coords } },
+    ...secs.map((c, k) => ({ type: 'Feature' as const, properties: { color: SEC_COLORS[k % SEC_COLORS.length] }, geometry: { type: 'LineString' as const, coordinates: c } })),
+  ] };
+  const src = map.getSource('edit') as GeoJSONSource | undefined;
+  if (src) src.setData(fc);
+  else {
+    map.addSource('edit', { type: 'geojson', data: fc });
+    map.addLayer({ id: 'edit-full', type: 'line', source: 'edit', filter: ['==', ['get', 'full'], 1], paint: { 'line-color': '#9CA3AF', 'line-width': 3, 'line-dasharray': [1.5, 1.5], 'line-opacity': 0.9 } });
+    map.addLayer({ id: 'edit-casing', type: 'line', source: 'edit', filter: ['!=', ['get', 'full'], 1], paint: { 'line-color': '#fff', 'line-width': 9 }, layout: { 'line-cap': 'round', 'line-join': 'round' } });
+    map.addLayer({ id: 'edit-secs', type: 'line', source: 'edit', filter: ['!=', ['get', 'full'], 1], paint: { 'line-color': ['get', 'color'], 'line-width': 5 }, layout: { 'line-cap': 'round', 'line-join': 'round' } });
+  }
+  // Handles: the two ends (drag along the ride) and split points (drag, or tap to remove).
+  for (const m of e.markers) m.remove();
+  e.markers = [];
+  const handle = (i: number, kind: 'start' | 'end' | 'split', k: number) => {
+    const el = document.createElement('div');
+    el.className = `edithandle ${kind}`;
+    el.innerHTML = kind === 'split' ? '✂' : kind === 'start' ? 'A' : 'B';
+    el.title = kind === 'split' ? 'Drag to move the split, tap to remove it' : 'Drag along the ride to trim';
+    const m = new maplibregl.Marker({ element: el, draggable: true }).setLngLat(e.coords[i]).addTo(map);
+    let moved = false;
+    m.on('drag', () => {
+      moved = true;
+      const ll = m.getLngLat();
+      if (kind === 'start') { e.a = nearestIndex(ll, 0, e.b - 2); }
+      else if (kind === 'end') { e.b = nearestIndex(ll, e.a + 2); }
+      else { e.splits[k] = nearestIndex(ll, e.a + 2, e.b - 2); }
+      updateEditLines();
+    });
+    m.on('dragend', () => { e.splits = [...new Set(e.splits)].filter(x => x > e.a + 1 && x < e.b - 1); drawRideEdit(); });
+    el.addEventListener('click', ev => { ev.stopPropagation(); if (kind === 'split' && !moved) { e.splits.splice(k, 1); drawRideEdit(); } moved = false; });
+    e.markers.push(m);
+  };
+  handle(e.a, 'start', 0); handle(e.b, 'end', 0);
+  e.splits.forEach((i, k) => handle(i, 'split', k));
+  updateEditBar();
+}
+/** While dragging: redraw the lines and bar only (the handles move themselves). */
+function updateEditLines() {
+  const e = rideEdit; if (!e) return;
+  const secs = editSections();
+  (map.getSource('edit') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: [
+    { type: 'Feature', properties: { full: 1 }, geometry: { type: 'LineString', coordinates: e.coords } },
+    ...secs.map((c, k) => ({ type: 'Feature' as const, properties: { color: SEC_COLORS[k % SEC_COLORS.length] }, geometry: { type: 'LineString' as const, coordinates: c } })),
+  ] });
+  updateEditBar();
+}
+function updateEditBar() {
+  const e = rideEdit; if (!e) return;
+  const secs = editSections(), total = secs.reduce((m, c) => m + lengthMiles(c), 0);
+  let bar = document.getElementById('editbar');
+  if (!bar) { bar = document.createElement('div'); bar.id = 'editbar'; $('#mapwrap').appendChild(bar); }
+  bar.innerHTML = `<b>Make trails from this ride</b>
+    <span>Drag <i class="eh">A</i> and <i class="eh">B</i> to trim · tap the line to split · ${secs.length} section${secs.length > 1 ? 's' : ''}, ${total.toFixed(2)} mi</span>
+    <div class="secchips">${secs.map((c, k) => `<i style="--c:${SEC_COLORS[k % SEC_COLORS.length]}">${k + 1} · ${lengthMiles(c).toFixed(2)} mi</i>`).join('')}</div>
+    <div class="btns"><button data-edit="cancel">Cancel</button><button class="primary" data-edit="next">Next</button></div>`;
+}
+function editTap(pt: { x: number; y: number }) {
+  const e = rideEdit!;
+  // Split where the line was tapped (within ~30 px of it), not too close to the ends or another split.
+  const ll = map.unproject([pt.x, pt.y]);
+  const i = nearestIndex(ll, e.a + 2, e.b - 2);
+  if (i < 0) return;
+  const p = map.project(e.coords[i]);
+  if (Math.hypot(p.x - pt.x, p.y - pt.y) > 30) { toast('Tap on the colored line to split it.'); return; }
+  if (e.splits.some(x => Math.abs(x - i) < 2)) return;
+  e.splits.push(i); drawRideEdit();
+}
+$('#mapwrap').addEventListener('click', ev => {
+  const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('#editbar button'); if (!b || !rideEdit) return;
+  if (b.dataset.edit === 'cancel') stopRideEdit();
+  else if (b.dataset.edit === 'next') sectionsSheet();
+});
+function sectionsSheet() {
+  const secs = editSections(), ride = state.tracks.find(r => r.id === rideEdit!.rideId), me = community.me();
+  const lv = (k: number) => `<select name="d${k}">${LEVELS.map(l => `<option value="${l.n}" ${l.n === 3 ? 'selected' : ''}>${l.n} · ${l.band}</option>`).join('')}</select>`;
+  sheet(`<h3>${secs.length > 1 ? `${secs.length} trails` : 'New trail'} from ${esc(ride?.name ?? 'this ride')}</h3>
+    <form id="splitform" class="form">
+      ${secs.map((c, k) => `<fieldset class="secfs" style="--c:${SEC_COLORS[k % SEC_COLORS.length]}"><legend><i></i>Section ${k + 1} · ${lengthMiles(c).toFixed(2)} mi</legend>
+        <label>Name<input name="n${k}" required maxlength="60" placeholder="${secs.length > 1 ? `e.g. Ridge climb (part ${k + 1})` : 'e.g. Cougar Ridge connector'}"></label>
+        <label>Difficulty${lv(k)}</label></fieldset>`).join('')}
+      <label>Vehicles that fit<select name="vehicles">${(Object.keys(VEHICLE_FIT) as VehicleFit[]).map(k => `<option value="${k}">${VEHICLE_FIT[k]}</option>`).join('')}</select></label>
+      <label>Notes (all sections)<textarea name="notes" rows="2" maxlength="500" placeholder="Conditions, obstacles, gates, best direction…"></textarea></label>
+      <label>Created by<input name="by" required maxlength="40" value="${esc(me?.name ?? '')}"></label>
+      <p class="quiet">Your recorded ride stays as it is. Trails are shared with all riders and can be rated.</p>
+      <div class="btns"><button type="button" data-close>Back</button><button class="primary">Save ${secs.length > 1 ? `${secs.length} trails` : 'trail'}</button></div>
+    </form>`);
+}
+async function saveSections(f: HTMLFormElement) {
+  const e = rideEdit; if (!e) return;
+  const fd = new FormData(f), secs = editSections();
+  community.setName(String(fd.get('by') ?? ''));
+  const notes = String(fd.get('notes') ?? '').trim() || undefined, vehicles = fd.get('vehicles') as VehicleFit;
+  const btn = f.querySelector<HTMLButtonElement>('button.primary'); if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+  const names: string[] = [];
+  for (let k = 0; k < secs.length; k++) {
+    const t = await community.addTrail({ name: String(fd.get(`n${k}`)).trim(), difficulty: Number(fd.get(`d${k}`)), vehicles, notes, coords: secs[k] });
+    names.push(t.name);
+  }
+  closeSheet(); stopRideEdit(); refreshRiderTrails(); renderPane(); checkBadges();
+  toast(names.length > 1 ? `Saved ${names.length} trails.` : `Saved "${names[0]}".`);
+}

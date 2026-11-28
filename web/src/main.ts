@@ -140,6 +140,8 @@ type Theme = 'auto' | 'light' | 'dark';
 function styleFor(id: BaseMapId) { return id === 'street' ? (isDark() ? STREET_STYLE_URL.replace('/liberty', '/dark') : STREET_STYLE_URL) : rasterStyle(id); }
 /** Night look for the raster base maps (works offline: it's the same saved tiles, drawn darker). */
 function applyMapTheme() {
+  // Light theme on a light map (street or topo): the compass switches to dark text.
+  $('#mapwrap').classList.toggle('lighthud', !isDark() && (state.base === 'street' || state.base === 'topo'));
   if (!map.getLayer('base')) return;
   const d = isDark(), topo = state.base === 'topo';
   const paint: Record<string, number> = d

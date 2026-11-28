@@ -857,3 +857,18 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
   #mapstrips, #chatpill { left: calc(104px + var(--sl)); }
   #compass { left: calc(8px + var(--sl)); }
 }
+/* Map controls are a dark HUD in light mode too (no white blocks over the map), matching the compass, radar and strips. */
+.fab { background: rgba(26,31,27,.82); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 2px 10px rgba(0,0,0,.35); }
+.fab svg { stroke: #E8EFE9; }
+.fab.active { background: #2F6B50; } .fab.active svg { stroke: #fff; }
+.chip.on { background: rgba(26,31,27,.82); color: #9FD8BA; }
+.chip { background: rgba(31,77,58,.88); }
+#chatpill { background: rgba(26,31,27,.85); color: #E8EFE9; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+#chatpill > svg { color: #9FD8BA; }
+.maplibregl-ctrl-scale { background: rgba(26,31,27,.75); color: #E8EFE9; border-color: #E8EFE9; }
+/* The tab bar (and the side rail when the phone is sideways) is dark when the panel is closed, so the map's frame is dark. */
+#app.collapsed #panel { background: #161B18; border-color: #000; }
+#app.collapsed #tabs { border-color: transparent; }
+#app.collapsed #tabs button { color: #A9B5AD; }
+#app.collapsed #tabs button[aria-selected="true"] { color: #9FD8BA; }
+#app.collapsed #panel-toggle { color: #A9B5AD; }

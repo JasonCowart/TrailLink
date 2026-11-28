@@ -899,3 +899,33 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 #mapwrap.editing #chatpill, #mapwrap.editing #mapstrips, #mapwrap.editing #radar, #mapwrap.editing #guide { display: none; }
 .secfs { border: 1px solid var(--line); border-left: 5px solid var(--c); border-radius: 12px; padding: 6px 10px 10px; margin: 0 0 10px; }
 .secfs legend { font-weight: 800; font-size: 14px; padding: 0 4px; }
+/* Status pill (replaces the Online / GPS / Recording labels) */
+#chips .statpill { pointer-events: auto; display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 0 11px 0 9px; border: 0; border-radius: 99px;
+  background: rgba(26,31,27,.85); color: #E8EFE9; font: 700 12px Barlow, sans-serif; box-shadow: 0 1px 6px rgba(0,0,0,.3); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+#chips .statpill.warn { box-shadow: 0 0 0 1.5px #F59E0B, 0 1px 6px rgba(0,0,0,.3); }
+#chips .statpill b { color: #F59E0B; font-size: 13px; margin-left: 2px; }
+.sd { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #6B7280; flex: none; }
+.sd.ok { background: #4ADE80; } .sd.warn { background: #F59E0B; } .sd.bad { background: #EF4444; } .sd.off { background: #6B7280; }
+.sd.rec { background: #EF4444; animation: recblink 1.2s ease-in-out infinite; }
+.strow { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.strow b { min-width: 90px; } .strow span { color: var(--quiet); font-size: 14px; }
+/* Map sheet tabs */
+.seg.mapseg { margin: 0 0 12px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.seg.mapseg button { min-height: 38px; font-size: 13px; padding: 0 4px; }
+/* Scale only while zooming */
+.maplibregl-ctrl-scale { transition: opacity .4s; opacity: 0; }
+#mapwrap.zooming .maplibregl-ctrl-scale { opacity: 1; }
+/* Smaller SOS and Report, and the bars between them get the room back */
+#btn-sos { width: 62px; height: 62px; border-width: 3px; left: 12px; bottom: 36px; }
+#btn-sos span { font-size: 20px; } #btn-sos small { font-size: 9px; }
+#btn-report { width: 56px; height: 56px; border-width: 3px; right: 12px; bottom: 39px; }
+#btn-report small { display: none; }
+#chatpill { left: 84px; right: 78px; }
+#mapstrips { left: 84px; right: 78px; }
+#mapwrap.chatopen #btn-sos { width: 56px; height: 56px; }
+@media (orientation: landscape) and (max-height: 520px) {
+  #mapstrips, #chatpill { left: calc(84px + var(--sl)); }
+  #btn-sos { left: calc(12px + var(--sl)); }
+  #radar { bottom: 108px; }
+}
+.pincluster { width: 38px; height: 38px; border-radius: 50%; border: 3px solid #fff; background: #1F4D3A; color: #fff; font: 800 15px/1 Barlow, sans-serif; display: grid; place-items: center; padding: 0; min-height: 0; box-shadow: 0 2px 8px rgba(0,0,0,.4); cursor: pointer; }

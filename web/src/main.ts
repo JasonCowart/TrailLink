@@ -68,7 +68,7 @@ const state = {
   signin: null as null | { email: string; sent: boolean; busy: boolean; error?: string },
   admin: { riders: null as AdminRider[] | null, busy: false, error: '', invited: '' },
   rigMarks: store.get('rigMarks', true),
-  panel: null as null | 'layers' | 'basemap' | 'legend' | 'riders',
+  panel: null as null | 'layers' | 'basemap' | 'legend' | 'riders' | 'hud',
   openVehicles: new Set<string>(),
   groupBusy: false,
   groupError: '',
@@ -203,7 +203,8 @@ function addOverlays() {
   if (!map.getLayer('riders-label')) map.addLayer({ id: 'riders-label', type: 'symbol', source: 'riders',
     layout: { 'text-field': ['get', 'initials'], 'text-size': 12, 'text-font': ['Noto Sans Regular'], 'text-allow-overlap': true, 'text-ignore-placement': true },
     paint: { 'text-color': '#fff' } });
-  if (!map.getLayer('riders-name')) map.addLayer({ id: 'riders-name', type: 'symbol', source: 'riders',
+  // Names only when zoomed right in (initials are in the dots; tap a dot for who and when).
+  if (!map.getLayer('riders-name')) map.addLayer({ id: 'riders-name', type: 'symbol', source: 'riders', minzoom: 16,
     layout: { 'text-field': ['get', 'label'], 'text-size': 13, 'text-font': ['Noto Sans Regular'], 'text-offset': [0, 1.9], 'text-anchor': 'top', 'text-allow-overlap': true },
     paint: { 'text-color': '#1E3A8A', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
 }
@@ -377,11 +378,6 @@ function layersPanelHtml(): string {
     : state.colorBy === 'community' ? 'The riders\' rating. Grey trails aren\'t rated yet.' : 'Who may legally ride each route.';
   return `<h3>Trails</h3>
       <label class="tg">OHV trails and roads <input type="checkbox" data-set="trails" ${state.trails ? 'checked' : ''}></label>
-      <label class="tg">Compass bar <input type="checkbox" data-set="compass" ${state.compass ? 'checked' : ''}></label>
-      <label class="tg">My recorded rides <input type="checkbox" data-set="myRides" ${state.myRides ? 'checked' : ''}></label>
-      <label class="tg">Radar (riders around you) <input type="checkbox" data-set="radar" ${state.radar ? 'checked' : ''}></label>
-      <label class="tg">Elevation strip (ride you're recording or picked) <input type="checkbox" data-set="elevLine" ${state.elevLine ? 'checked' : ''}></label>
-      <label class="tg">Group line (who's falling behind) <input type="checkbox" data-set="groupLine" ${state.groupLine ? 'checked' : ''}></label>
       <label class="tg">Forest Service map image (official MVUM drawing) <input type="checkbox" data-set="mvum" ${state.mvum ? 'checked' : ''}></label>
       <p class="quiet" style="margin:12px 0 4px"><b>Color trails by</b></p>
       <div class="seg seg4" role="group" aria-label="Color trails by">
@@ -394,7 +390,7 @@ function layersPanelHtml(): string {
       <label class="tg"><span><span class="mk harder">▲</span><span class="mk easier">▼</span> Mark trails that are harder or easier for my rig</span> <input type="checkbox" data-set="rigMarks" ${state.rigMarks ? 'checked' : ''}></label>
       ${state.rigMarks && !v ? '<p class="quiet">Markers appear once you add a vehicle in the Garage tab.</p>' : ''}
       <details class="about"><summary>${inl(ICONS.info, 16)} About the trail data</summary><p class="quiet">Tap any trail for details and to rate it. Sources: Forest Service Motor Vehicle Use Maps and BLM travel plans (legal designations), plus OpenStreetMap (community data, not a legal designation). Covers ${state.trailMeta ? `${state.trailMeta.counts ? Object.values(state.trailMeta.counts).reduce((a, b) => a + b, 0).toLocaleString() : ''} routes in Colorado and Utah, updated ${new Date(state.trailMeta.built).toLocaleDateString()}` : 'Colorado and Utah'}. Always follow posted signs.</p></details>
-      <div class="btns"><button data-panel="legend">Legend</button><button class="primary" data-close>Done</button></div>`;
+`;
 }
 function legendPanelHtml(): string {
   const mode = { access: 'Who can ride', community: 'Difficulty: riders', rig: 'Difficulty: my rig', mine: 'Difficulty: mine' }[state.colorBy];
@@ -437,8 +433,32 @@ function basemapPanelHtml(): string {
       ${areas.length ? '<div class="btns"><button data-act="clear-tiles">Delete all saved maps</button></div>' : ''}
       <div class="btns"><button data-close>Done</button></div>`;
 }
-function panelHtml() { return state.panel === 'layers' ? layersPanelHtml() : state.panel === 'legend' ? legendPanelHtml() : state.panel === 'riders' ? groupHtml(true) : basemapPanelHtml(); }
-function openPanel(p: 'layers' | 'basemap' | 'legend' | 'riders') { sheet('', 'panel'); state.panel = p; refreshPanel(); }
+/** The Map sheet: one place for the base map, trail data, what shows on screen, and the legend. */
+type MapPanel = 'basemap' | 'layers' | 'hud' | 'legend';
+let lastMapPanel: MapPanel = store.get('mapPanel', 'basemap') as MapPanel;
+function mapSeg(on: MapPanel) {
+  const b = (k: MapPanel, label: string) => `<button data-panel="${k}" aria-pressed="${on === k}">${label}</button>`;
+  return `<div class="seg mapseg" role="group" aria-label="Map settings">${b('basemap', 'Base map')}${b('layers', 'Trails')}${b('hud', 'On screen')}${b('legend', 'Legend')}</div>`;
+}
+function panelHtml() {
+  if (state.panel === 'riders') return groupHtml(true);
+  const k = (state.panel ?? 'basemap') as MapPanel;
+  return mapSeg(k) + (k === 'layers' ? layersPanelHtml() : k === 'legend' ? legendPanelHtml() : k === 'hud' ? hudPanelHtml() : basemapPanelHtml());
+}
+function openPanel(p: 'layers' | 'basemap' | 'legend' | 'riders' | 'hud') {
+  if (p !== 'riders') { lastMapPanel = p; store.set('mapPanel', p); }
+  if ($('#sheet').hidden || state.panel === null) sheet('', 'panel');
+  state.panel = p; refreshPanel();
+}
+function hudPanelHtml(): string {
+  return `<h3>On screen</h3>
+      <p class="quiet">What floats over the map. Turn off what you don't use.</p>
+      <label class="tg">Compass bar <input type="checkbox" data-set="compass" ${state.compass ? 'checked' : ''}></label>
+      <label class="tg">Radar (riders around you) <input type="checkbox" data-set="radar" ${state.radar ? 'checked' : ''}></label>
+      <label class="tg">Group line (who's falling behind) <input type="checkbox" data-set="groupLine" ${state.groupLine ? 'checked' : ''}></label>
+      <label class="tg">Elevation strip (ride you're recording or picked) <input type="checkbox" data-set="elevLine" ${state.elevLine ? 'checked' : ''}></label>
+      <label class="tg">My recorded rides (purple lines) <input type="checkbox" data-set="myRides" ${state.myRides ? 'checked' : ''}></label>`;
+}
 /** Keep an open panel current (download progress, toggles). */
 function refreshPanel() {
   if (!state.panel || $('#sheet').hidden || typingIn('#sheet')) return;
@@ -1608,6 +1628,12 @@ new ResizeObserver(() => {
   app.style.setProperty('--rib-w', beside && !below ? `${r.width}px` : '0px');
   map.resize();
 }).observe($('#panel'));
+$('#chips').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-status]')) statusSheet(); });
+setInterval(() => { if (state.recording) renderChips(); }, 30000);
+// The scale shows only while zooming, then fades.
+let scaleTimer = 0;
+map.on('zoomstart', () => { clearTimeout(scaleTimer); $('#mapwrap').classList.add('zooming'); });
+map.on('zoomend', () => { clearTimeout(scaleTimer); scaleTimer = window.setTimeout(() => $('#mapwrap').classList.remove('zooming'), 3000); });
 phoneCompass.onChange = drawHeading;
 map.on('rotate', drawHeading);
 map.on('rotatestart', e => { if ((e as { originalEvent?: Event }).originalEvent && headingUp) { headingUp = false; store.set('headingUp', false); drawHeading(); } });
@@ -1683,6 +1709,7 @@ let sosStrobing = false;
 function sosOkAll() { let n = 0; for (const p of state.pins) if (p.sos && !p.sosOk) { p.sosOk = true; n++; } if (n) { store.savePins(state.pins); drawPins(); } }
 function drawPins() {
   drawHeading(); // regroup points and campsites on the compass and radar
+  setTimeout(clusterPins, 0);
   for (const [id, m] of pinMarkers) if (!state.pins.find(p => p.id === id)) { m.remove(); pinMarkers.delete(id); }
   for (const p of state.pins) {
     if (isCleared(p)) { pinMarkers.get(p.id)?.remove(); pinMarkers.delete(p.id); continue; }
@@ -1788,6 +1815,7 @@ function remotePinSheet(id: string) {
 }
 const remoteMarkers = new Map<string, maplibregl.Marker>();
 function drawRemotePins() {
+  setTimeout(clusterPins, 0);
   const show = othersPins().filter(p => p.status === 'active');
   for (const [id, m] of remoteMarkers) if (!show.some(p => p.id === id)) { m.remove(); remoteMarkers.delete(id); }
   for (const p of show) {
@@ -1857,7 +1885,7 @@ function reportGridHtml(act: string) {
 }
 function openReport() {
   sheet(`<h3>Report on the trail</h3>
-    <p class="quiet">${state.pos ? 'Tap one to pin it where you are.' : 'Waiting for GPS: you can place it on the map.'}</p>
+    <p class="quiet">${state.pos ? 'Tap one to pin it where you are.' : 'Waiting for GPS: you can place it on the map.'} Tip: press and hold the Report button to drop your most-used one instantly.</p>
     ${reportGridHtml('report')}
     <div class="btns"><button data-act2="reportplace">Place on map instead</button><button data-close>Cancel</button></div>`, 'report');
 }
@@ -2210,18 +2238,27 @@ function sheet(html: string, cls = '') {
 function closeSheet() { $('#sheet').hidden = true; state.panel = null; }
 $('#sheet').addEventListener('click', e => { const t = e.target as HTMLElement; if (t.id === 'sheet' || t.closest('[data-close]')) closeSheet(); });
 
+/** One status pill: a dot each for signal, GPS and recording, plus the one thing worth reading. Tap for details. */
 function renderChips() {
-  const p = state.pos;
-  $('#chips').innerHTML = [
-    `<span class="chip ${state.online ? 'on' : 'off'}">${state.online ? 'Online' : 'Offline'}</span>`,
-    `<span class="chip on">${p ? `GPS ±${p.acc} m` : 'GPS…'}</span>`,
-    state.recording ? '<span class="chip rec"><i class="recdot"></i>Recording</span>' : '',
-    // Warn if the screen could sleep mid-ride (that pauses GPS and recording).
-    state.recording && state.keepAwake && !awake.held ? '<span class="chip off">Screen may sleep · tap map</span>' : '',
-    state.recording && !state.keepAwake ? '<span class="chip off">Screen can sleep</span>' : '',
-  ].join('');
+  const p = state.pos, gps = !p ? 'bad' : p.acc <= 15 ? 'ok' : p.acc <= 50 ? 'warn' : 'bad';
+  const sleepy = state.recording && (!state.keepAwake || !awake.held);
+  const mins = state.recording ? Math.floor((Date.now() - state.recording.startedAt) / 60000) : 0;
+  const text = state.recording ? `REC ${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}` : !state.online ? 'Offline' : p ? `GPS ±${p.acc} m` : 'GPS…';
+  $('#chips').innerHTML = `<button class="statpill${sleepy ? ' warn' : ''}" data-status aria-label="Status: ${state.online ? 'online' : 'offline'}, GPS ${p ? `±${p.acc} m` : 'searching'}${state.recording ? ', recording' : ''}${sleepy ? ', screen may sleep' : ''}. Tap for details.">
+    <i class="sd ${state.online ? 'ok' : 'warn'}"></i><i class="sd ${gps}"></i>${state.recording ? '<i class="sd rec"></i>' : ''}<span>${text}</span>${sleepy ? '<b>!</b>' : ''}</button>`;
 }
-
+function statusSheet() {
+  const p = state.pos, r = state.recording, st = r ? stats(r.points) : null;
+  const row = (dot: string, name: string, val: string) => `<div class="strow"><i class="sd ${dot}"></i><b>${name}</b><span>${val}</span></div>`;
+  const when = backup.lastAt ? new Date(backup.lastAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'not yet';
+  sheet(`<h3>Status</h3>
+    ${row(state.online ? 'ok' : 'warn', 'Connection', state.online ? 'Online' : 'Offline: everything saves on the phone and sends later')}
+    ${row(!p ? 'bad' : p.acc <= 15 ? 'ok' : p.acc <= 50 ? 'warn' : 'bad', 'GPS', p ? `±${p.acc} m${p.alt != null ? ` · ${Math.round(p.alt * 3.28084).toLocaleString()} ft` : ''}` : 'Searching. Step into open sky.')}
+    ${row(r ? 'rec' : 'off', 'Recording', r && st ? `${st.miles.toFixed(1)} mi · ${Math.round((Date.now() - r.startedAt) / 60000)} min · ▲${st.gainFt.toLocaleString()} ft` : 'Not recording')}
+    ${row(!state.keepAwake ? 'warn' : awake.held ? 'ok' : 'warn', 'Screen', !state.keepAwake ? 'Can sleep (Keep screen on is off)' : awake.held ? 'Kept on' : 'May sleep: tap the map once')}
+    ${row(backup.lastAt ? 'ok' : 'off', 'Backup', `Last backed up ${when}`)}
+    <div class="btns">${r ? '<button class="danger" data-act2="statstop">Stop recording</button>' : '<button class="primary" data-act2="statrec">Start recording</button>'}</div>`);
+}
 const views: Record<Tab, () => string> = {
   ride() {
     const p = state.pos;
@@ -2410,7 +2447,7 @@ $('#tabs').addEventListener('click', e => { const b = (e.target as HTMLElement).
 
 function paneClick(e: Event) {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button'); if (!b) return;
-  if (b.dataset.panel) { openPanel(b.dataset.panel as 'layers' | 'legend'); return; }
+  if (b.dataset.panel) { openPanel(b.dataset.panel as MapPanel); return; }
   const act = b.dataset.act;
   if (act === 'record') startRecording();
   else if (act === 'stop') stopRecording();
@@ -2601,13 +2638,15 @@ $('#sheet').addEventListener('click', e => {
   }
   if (b.dataset.act2 === 'gotoshared' && b.dataset.id) { const p = community.sharedPins.find(x => x.id === b.dataset.id); if (p) { state.follow = false; closeSheet(); map.flyTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 15) }); } return; }
   if (b.dataset.act2 === 'removeshared' && b.dataset.id) { community.unsharePin(b.dataset.id); closeSheet(); drawRemotePins(); renderPane(); toast('Removed for everyone.'); return; }
+  if (b.dataset.act2 === 'statrec') { closeSheet(); startRecording(); return; }
+  if (b.dataset.act2 === 'statstop') { closeSheet(); stopRecording(); return; }
   if (b.dataset.act2 === 'sosok') {
     const mine = chat.activeHelps(community.group?.id).filter(h => h.riderId === community.uid);
     for (const h of mine) { try { chat.send('helpclear', "I'm OK", undefined, h.id); } catch { /* offline group */ } }
     sosOkAll(); closeSheet(); toast(mine.length ? 'SOS cleared for everyone.' : 'SOS cleared.'); return;
   }
-  if (b.dataset.act2 === 'report' && b.dataset.pinkind) { const k = b.dataset.pinkind as 'regroup' | 'camp'; if (!state.pos) { startPlacing({ mode: 'new', kind: k }); return; } closeSheet(); reported(addPin(k)); return; }
-  if (b.dataset.act2 === 'report' && b.dataset.report) { if (!state.pos) { startPlacing({ mode: 'new', report: b.dataset.report as ReportType }); return; } closeSheet(); reported(addPin('report', undefined, undefined, undefined, b.dataset.report as ReportType)); return; }
+  if (b.dataset.act2 === 'report' && b.dataset.pinkind) { const k = b.dataset.pinkind as 'regroup' | 'camp'; countReportUse(`pin:${k}`); if (!state.pos) { startPlacing({ mode: 'new', kind: k }); return; } closeSheet(); reported(addPin(k)); return; }
+  if (b.dataset.act2 === 'report' && b.dataset.report) { countReportUse(`report:${b.dataset.report}`); if (!state.pos) { startPlacing({ mode: 'new', report: b.dataset.report as ReportType }); return; } closeSheet(); reported(addPin('report', undefined, undefined, undefined, b.dataset.report as ReportType)); return; }
   if (b.dataset.act2 === 'reportplace') { startPlacing({ mode: 'new' }); return; }
   if (b.dataset.act2 === 'pinat' && pendingAt) {
     const at = pendingAt; pendingAt = null; closeSheet();
@@ -2637,10 +2676,24 @@ $('#sheet').addEventListener('click', e => {
   if (b.dataset.act2 === 'sos-copy' && state.pos) { void navigator.clipboard?.writeText(`${state.pos.lat.toFixed(5)}, ${state.pos.lon.toFixed(5)}`).then(() => toast('Coordinates copied.'), () => {}); }
 });
 
-$('#btn-layers').addEventListener('click', () => openPanel('layers'));
-$('#btn-base').addEventListener('click', () => openPanel('basemap'));
-$('#btn-legend').addEventListener('click', () => openPanel('legend'));
-$('#btn-report').addEventListener('click', openReport);
+$('#btn-layers').addEventListener('click', () => openPanel(lastMapPanel));
+// Report: tap for the full picker; press and hold to drop the spot you use most, right where you are.
+let reportHold = 0, reportHeld = false;
+const reportUse = (): Record<string, number> => store.get('reportUse', {} as Record<string, number>);
+function countReportUse(key: string) { const u = reportUse(); u[key] = (u[key] ?? 0) + 1; store.set('reportUse', u); }
+function favoriteReport(): string { const u = reportUse(); return Object.keys(u).sort((a, b) => u[b] - u[a])[0] ?? 'pin:regroup'; }
+$('#btn-report').addEventListener('pointerdown', () => {
+  reportHeld = false; clearTimeout(reportHold);
+  reportHold = window.setTimeout(() => {
+    reportHeld = true; navigator.vibrate?.(40);
+    if (!state.pos) { toast('No GPS fix yet: tap Report to place it on the map.'); return; }
+    const fav = favoriteReport();
+    if (fav.startsWith('pin:')) reported(addPin(fav.slice(4) as 'regroup' | 'camp'));
+    else reported(addPin('report', undefined, undefined, undefined, fav.slice(7) as ReportType));
+  }, 600);
+});
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave'] as const) $('#btn-report').addEventListener(ev, () => clearTimeout(reportHold));
+$('#btn-report').addEventListener('click', () => { if (reportHeld) { reportHeld = false; return; } openReport(); });
 $('#btn-riders').addEventListener('click', () => { openPanel('riders'); void community.refreshGroup(); });
 $('#btn-center').addEventListener('click', () => {
   state.follow = true; $('#btn-center').classList.add('active');
@@ -3031,3 +3084,40 @@ async function saveSections(f: HTMLFormElement) {
   closeSheet(); stopRideEdit(); refreshRiderTrails(); renderPane(); checkBadges();
   toast(names.length > 1 ? `Saved ${names.length} trails.` : `Saved "${names[0]}".`);
 }
+
+// ---------------------------------------------------------------- pin clusters
+// Zoomed out (below 14), pins close together on screen fold into one numbered bubble; tap it to zoom in.
+const clusterMarkers: maplibregl.Marker[] = [];
+let clusterFrame = 0;
+function clusterPins() {
+  if (clusterFrame) return;
+  clusterFrame = requestAnimationFrame(() => {
+    clusterFrame = 0;
+    for (const m of clusterMarkers) m.remove();
+    clusterMarkers.length = 0;
+    const all = [...pinMarkers.values(), ...remoteMarkers.values()];
+    for (const m of all) m.getElement().style.visibility = '';
+    if (map.getZoom() >= 14 || all.length < 2) return;
+    const cell = 56, groups = new Map<string, maplibregl.Marker[]>();
+    for (const m of all) {
+      const p = map.project(m.getLngLat()), key = `${Math.floor(p.x / cell)}:${Math.floor(p.y / cell)}`;
+      (groups.get(key) ?? groups.set(key, []).get(key)!).push(m);
+    }
+    for (const g of groups.values()) {
+      if (g.length < 2) continue;
+      for (const m of g) m.getElement().style.visibility = 'hidden';
+      const lng = g.reduce((a, m) => a + m.getLngLat().lng, 0) / g.length, lat = g.reduce((a, m) => a + m.getLngLat().lat, 0) / g.length;
+      const el = document.createElement('button');
+      el.className = 'pincluster'; el.textContent = String(g.length);
+      el.setAttribute('aria-label', `${g.length} pins here. Tap to zoom in.`);
+      el.addEventListener('click', ev => {
+        ev.stopPropagation(); state.follow = false; $('#btn-center').classList.remove('active');
+        const ls = g.map(m => m.getLngLat());
+        map.fitBounds([[Math.min(...ls.map(l => l.lng)), Math.min(...ls.map(l => l.lat))], [Math.max(...ls.map(l => l.lng)), Math.max(...ls.map(l => l.lat))]], { padding: viewPad(60), maxZoom: 16 });
+      });
+      clusterMarkers.push(new maplibregl.Marker({ element: el }).setLngLat([lng, lat]).addTo(map));
+    }
+  });
+}
+map.on('zoomend', clusterPins);
+map.on('moveend', clusterPins);

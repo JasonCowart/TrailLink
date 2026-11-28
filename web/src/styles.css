@@ -1011,3 +1011,5 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
   #tabs { touch-action: none; }
   #panel-toggle { display: none; }
 }
+/* Sheet pulled all the way up: the map strip above it is just map (its buttons come back when you lower the sheet). */
+@media (max-width: 899px), (orientation: portrait) { #app.full #mapwrap > :not(#map) { visibility: hidden; } }

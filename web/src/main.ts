@@ -939,7 +939,7 @@ function updateRideMode() {
   if (v > 2.2) { slowSince = 0; if (!fastSince) fastSince = now; if (!rideMode && now - fastSince > 20000) setRideMode(true); }
   else { fastSince = 0; if (rideMode) { if (!slowSince) slowSince = now; else if (now - slowSince > 30000) setRideMode(false); } }
 }
-function setModeLock(m: ModeLock) { modeLock = m; store.set('modeLock', m); fastSince = slowSince = 0; if (m !== 'auto') setRideMode(m === 'riding'); else updateRideMode(); }
+function setModeLock(m: ModeLock) { modeLock = m; store.set('modeLock', m); fastSince = slowSince = 0; if (m !== 'auto') setRideMode(m === 'riding'); else setRideMode((state.pos?.speed ?? 0) > 2.2); }
 const headsUpEl = Object.assign(document.createElement('div'), { id: 'headsup', hidden: true });
 $('#mapwrap').append(headsUpEl);
 let headsUpTimer = 0;

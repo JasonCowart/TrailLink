@@ -77,6 +77,27 @@ try {
   await rest(maria, 'hazard_votes', { pin_id: pinId, rider_id: maria.uid, vote: 'cleared' });
   const cleared = await rest(kim, `shared_pins?select=status&id=eq.${pinId}`);
   check(Array.isArray(cleared) && cleared[0]?.status === 'cleared', 'the reporter can mark it Cleared');
+  // Pin photos: a group pin's photo is visible to the group, not to an outsider; only the pin's rider can add one.
+  const gpin = randomUUID();
+  const gins = await api(maria, 'POST', 'shared_pins', { id: gpin, created_at: new Date().toISOString(), audience: 'group', group_id: group.id, kind: 'note', note: 'Test photo pin', lat: 30.3, lon: -95.4 });
+  check(gins.ok, `group pin shared (HTTP ${gins.status})`);
+  const jpeg = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=', 'base64');
+  const store = (u, method, path, body) => fetch(`${URL}/storage/v1/object/${path}`, { method, headers: { apikey: KEY, Authorization: `Bearer ${u.token}`, ...(body ? { 'content-type': 'image/jpeg' } : {}) }, body });
+  const upPhoto = await store(maria, 'POST', `pin-photos/${gpin}/p1.jpg`, jpeg);
+  check(upPhoto.ok, `the pin's rider adds a photo (HTTP ${upPhoto.status})`);
+  const listed = await api(maria, 'PATCH', `shared_pins?id=eq.${gpin}`, { photos: ['p1'] });
+  check(listed.ok, `photo listed on the shared pin (HTTP ${listed.status})`);
+  const kimSees = await store(kim, 'GET', `pin-photos/${gpin}/p1.jpg`);
+  check(kimSees.ok && (await kimSees.arrayBuffer()).byteLength === jpeg.length, `a group rider sees the photo (HTTP ${kimSees.status})`);
+  const deanSees = await store(outsider, 'GET', `pin-photos/${gpin}/p1.jpg`);
+  check(!deanSees.ok, `a rider outside the group can't see it (HTTP ${deanSees.status})`);
+  const kimAdds = await store(kim, 'POST', `pin-photos/${gpin}/k1.jpg`, jpeg);
+  check(!kimAdds.ok, `another rider can't add photos to someone else's pin (HTTP ${kimAdds.status})`);
+  const kimPins = await rest(kim, `shared_pins?select=photos&id=eq.${gpin}`);
+  check(Array.isArray(kimPins) && kimPins[0]?.photos?.[0] === 'p1', 'the group sees which photos the pin has');
+  const rm = await fetch(`${URL}/storage/v1/object/pin-photos`, { method: 'DELETE', headers: { apikey: KEY, Authorization: `Bearer ${maria.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ prefixes: [`${gpin}/p1.jpg`] }) });
+  check(rm.ok, `the pin's rider can remove the photo (HTTP ${rm.status})`);
+  await sql(`delete from public.shared_pins where id = '${gpin}'`);
   await sql(`delete from public.shared_pins where id = '${pinId}'`);
 
   // Maria writes two messages with no signal: they wait on her phone.

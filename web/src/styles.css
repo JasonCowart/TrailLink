@@ -1044,3 +1044,5 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 .tspeed { margin: 6px 0; line-height: 1.45; } .tspeed svg { vertical-align: -3px; }
 .landkey { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; margin: 6px 0; font-size: 13px; }
 .landkey span { display: flex; align-items: center; gap: 6px; } .landkey i { width: 16px; height: 12px; border-radius: 3px; border: 1px solid rgba(0,0,0,.25); flex: none; }
+/* Get me out guidance bar showing: the status pill moves below it. */
+#mapwrap.guideon:not(.helpon) .chips, #mapwrap.guideon:not(.helpon) #toast { top: calc(var(--map-top) + 78px + 62px); }

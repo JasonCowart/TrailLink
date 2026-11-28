@@ -430,7 +430,6 @@ export class OnlineCommunity implements Community {
     }
     let res =
       op.k === 'speeds' ? await this.sb.from('trail_speeds').insert(op.rows.map(r => ({ rider_id: uid, ride_id: op.ride, tid: r.tid, fwd: r.fwd, meters: r.m, secs: r.s, rode_at: op.at })))
-      : op.k === 'delspeeds' ? ({ error: null } as unknown as Awaited<ReturnType<typeof rating>>)
       : op.k === 'rate' ? await rating(op.v ?? null)
       : op.k === 'vehicle' ? await this.sb.from('vehicles').upsert({
           id: op.v.id, nickname: op.v.nickname, make: op.v.make || null, model: op.v.model || null, year: op.v.year ?? null, width_in: op.v.widthIn,

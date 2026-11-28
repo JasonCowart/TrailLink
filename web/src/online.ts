@@ -433,7 +433,7 @@ export class OnlineCommunity implements Community {
         if (!blob) continue; // not on this phone (yet)
         const up = await this.sb.storage.from('pin-photos').upload(`${key}.jpg`, blob, { contentType: 'image/jpeg', upsert: false });
         if (up.error && !/exists|duplicate|409/i.test(`${up.error.message} ${(up.error as { statusCode?: string }).statusCode ?? ''}`)) {
-          return { error: { message: `photo upload: ${up.error.message}`, code: /fetch|network/i.test(up.error.message) ? undefined : 'photo' } } as typeof res;
+          return { error: { message: `photo upload: ${up.error.message}`, code: /fetch|network/i.test(up.error.message) ? undefined : 'photo' } } as unknown as typeof res;
         }
         sent.add(key); write('traillink.pinPhotosUp', [...sent]);
       }

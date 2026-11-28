@@ -56,7 +56,16 @@ import { BADGE_COLORS as BADGE_TRAIL_COLORS, BADGE_ICONS, MILESTONES, badgeSvg, 
 import { bearingDeg, compass, distanceM } from '../../src/core/geo.ts';
 
 // ---------------------------------------------------------------- state
-type Tab = 'ride' | 'trails' | 'garage' | 'badges' | 'pins' | 'group';
+type Tab = 'ride' | 'trails' | 'garage' | 'badges' | 'pins' | 'group' | 'stats' | 'account';
+/** Four tabs; Explore and Me each hold several views (a segmented switch at the top). */
+const TAB_GROUPS: Record<string, Tab[]> = { ride: ['ride'], group: ['group'], explore: ['trails', 'pins'], me: ['stats', 'badges', 'garage', 'account'] };
+const groupOf = (t: Tab) => Object.keys(TAB_GROUPS).find(g => TAB_GROUPS[g].includes(t)) ?? 'ride';
+const lastSub: Record<string, Tab> = { ride: 'ride', group: 'group', explore: store.get('sub.explore', 'trails') as Tab, me: store.get('sub.me', 'stats') as Tab };
+function subSeg(t: Tab) {
+  const g = groupOf(t), subs = TAB_GROUPS[g]; if (subs.length < 2) return '';
+  const name: Record<string, string> = { trails: 'Trails', pins: 'Pins', stats: 'Stats', badges: 'Badges', garage: 'Garage', account: 'Account' };
+  return `<div class="seg subseg" role="group" aria-label="Views" style="grid-template-columns:repeat(${subs.length},minmax(0,1fr))">${subs.map(k => `<button data-sub="${k}" aria-pressed="${k === t}">${name[k]}</button>`).join('')}</div>`;
+}
 const state = {
   tab: 'ride' as Tab,
   base: store.get<BaseMapId>('base', 'topo'),
@@ -884,15 +893,25 @@ function speakMessage(m: ChatMessage) {
 
 // ---- Ride mode: while moving, the chat drawer becomes a few big buttons and new messages show large for a few
 // seconds. The full chat comes back when you stop (or tap "Full chat").
-let rideMode = false, fullChat = false, slowSince = 0;
-function updateRideMode() {
-  const v = state.pos?.speed ?? 0;
-  if (v > 2.2) { slowSince = 0; if (!rideMode) { rideMode = true; fullChat = false; renderMapChat(); } }
-  else if (rideMode) {
-    if (!slowSince) slowSince = Date.now();
-    else if (Date.now() - slowSince > 20000) { rideMode = false; renderMapChat(); }
-  }
+// Riding / Planning: moving faster than ~5 mph for 20 s → Riding (big compass, radar and SOS; chat as big buttons;
+// extras hidden). Stopped or slow for 30 s → Planning (everything back). The rider can lock either from the status pill.
+let rideMode = false, fullChat = false, slowSince = 0, fastSince = 0;
+type ModeLock = 'auto' | 'riding' | 'planning';
+let modeLock: ModeLock = store.get('modeLock', 'auto') as ModeLock;
+function setRideMode(on: boolean) {
+  if (on === rideMode) return;
+  rideMode = on; if (on) fullChat = false;
+  $('#mapwrap').classList.toggle('riding', on);
+  renderMapChat(); renderChips(); drawHeading();
+  if (on) toast('Riding mode: extras hidden. Stop for 30 s to bring them back.');
 }
+function updateRideMode() {
+  if (modeLock !== 'auto') { setRideMode(modeLock === 'riding'); return; }
+  const v = state.pos?.speed ?? 0, now = Date.now();
+  if (v > 2.2) { slowSince = 0; if (!fastSince) fastSince = now; if (!rideMode && now - fastSince > 20000) setRideMode(true); }
+  else { fastSince = 0; if (rideMode) { if (!slowSince) slowSince = now; else if (now - slowSince > 30000) setRideMode(false); } }
+}
+function setModeLock(m: ModeLock) { modeLock = m; store.set('modeLock', m); fastSince = slowSince = 0; if (m !== 'auto') setRideMode(m === 'riding'); else updateRideMode(); }
 const headsUpEl = Object.assign(document.createElement('div'), { id: 'headsup', hidden: true });
 $('#mapwrap').append(headsUpEl);
 let headsUpTimer = 0;
@@ -1636,6 +1655,7 @@ setInterval(() => { if (state.recording) renderChips(); }, 30000);
 let scaleTimer = 0;
 map.on('zoomstart', () => { clearTimeout(scaleTimer); $('#mapwrap').classList.add('zooming'); });
 map.on('zoomend', () => { clearTimeout(scaleTimer); scaleTimer = window.setTimeout(() => $('#mapwrap').classList.remove('zooming'), 3000); });
+if (modeLock !== 'auto') setTimeout(() => setRideMode(modeLock === 'riding'), 0);
 phoneCompass.onChange = drawHeading;
 map.on('rotate', drawHeading);
 map.on('rotatestart', e => { if ((e as { originalEvent?: Event }).originalEvent && headingUp) { headingUp = false; store.set('headingUp', false); drawHeading(); } });
@@ -2245,7 +2265,8 @@ function renderChips() {
   const p = state.pos, gps = !p ? 'bad' : p.acc <= 15 ? 'ok' : p.acc <= 50 ? 'warn' : 'bad';
   const sleepy = state.recording && (!state.keepAwake || !awake.held);
   const mins = state.recording ? Math.floor((Date.now() - state.recording.startedAt) / 60000) : 0;
-  const text = state.recording ? `REC ${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}` : !state.online ? 'Offline' : p ? `GPS ±${p.acc} m` : 'GPS…';
+  const mph = Math.round((p?.speed ?? 0) * 2.23694);
+  const text = rideMode && p?.speed != null ? `${mph} mph${state.recording ? ' · REC' : ''}` : state.recording ? `REC ${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}` : !state.online ? 'Offline' : p ? `GPS ±${p.acc} m` : 'GPS…';
   $('#chips').innerHTML = `<button class="statpill${sleepy ? ' warn' : ''}" data-status aria-label="Status: ${state.online ? 'online' : 'offline'}, GPS ${p ? `±${p.acc} m` : 'searching'}${state.recording ? ', recording' : ''}${sleepy ? ', screen may sleep' : ''}. Tap for details.">
     <i class="sd ${state.online ? 'ok' : 'warn'}"></i><i class="sd ${gps}"></i>${state.recording ? '<i class="sd rec"></i>' : ''}<span>${text}</span>${sleepy ? '<b>!</b>' : ''}</button>`;
 }
@@ -2259,6 +2280,9 @@ function statusSheet() {
     ${row(r ? 'rec' : 'off', 'Recording', r && st ? `${st.miles.toFixed(1)} mi · ${Math.round((Date.now() - r.startedAt) / 60000)} min · ▲${st.gainFt.toLocaleString()} ft` : 'Not recording')}
     ${row(!state.keepAwake ? 'warn' : awake.held ? 'ok' : 'warn', 'Screen', !state.keepAwake ? 'Can sleep (Keep screen on is off)' : awake.held ? 'Kept on' : 'May sleep: tap the map once')}
     ${row(backup.lastAt ? 'ok' : 'off', 'Backup', `Last backed up ${when}`)}
+    <p class="quiet" style="margin:14px 0 6px"><b>Screen mode</b> · now ${rideMode ? 'Riding' : 'Planning'}</p>
+    <div class="seg" role="group" aria-label="Screen mode" style="grid-template-columns:repeat(3,minmax(0,1fr))">${(['auto', 'riding', 'planning'] as const).map(m => `<button data-act2="mode" data-m="${m}" aria-pressed="${modeLock === m}">${m === 'auto' ? 'Automatic' : m === 'riding' ? 'Riding' : 'Planning'}</button>`).join('')}</div>
+    <p class="quiet">Automatic switches to Riding after 20 s above 5 mph, and back after 30 s stopped.</p>
     <div class="btns">${r ? '<button class="danger" data-act2="statstop">Stop recording</button>' : '<button class="primary" data-act2="statrec">Start recording</button>'}</div>`);
 }
 const views: Record<Tab, () => string> = {
@@ -2300,9 +2324,10 @@ const views: Record<Tab, () => string> = {
       ${mine.length ? mine.map(t => { const l = levelOf(t.difficulty); return `<div class="row"><span class="dchip" style="--c:${l.color}">${t.difficulty}</span><div class="grow"><b>${esc(t.name)}</b><div class="quiet">${lengthMiles(t.coords).toFixed(1)} mi · by ${esc(t.createdBy)} · ${new Date(t.createdAt).toLocaleDateString()}</div></div>
         <button class="ibtn" data-showtrail="${t.id}" aria-label="Show ${esc(t.name)} on map">${ICONS.target}</button><button data-deltrail="${t.id}" aria-label="Delete ${esc(t.name)}" class="ibtn">${ICONS.x}</button></div>`; }).join('') : '<p class="quiet">None yet.</p>'}
       <h2>Your ratings</h2>
-      <p class="quiet">${rated ? `You've rated ${rated} trail${rated === 1 ? '' : 's'}.` : 'Tap any trail on the map and choose "Rate difficulty".'}</p>
-      ${accountHtml()}`;
+      <p class="quiet">${rated ? `You've rated ${rated} trail${rated === 1 ? '' : 's'}.` : 'Tap any trail on the map and choose "Rate difficulty".'}</p>`;
   },
+  account() { return accountHtml(); },
+  stats() { return statsHtml(); },
   badges() { return badgesHtml(); },
   garage() {
     return `${garageHtml()}
@@ -2429,7 +2454,7 @@ function renderPane() {
   // Keep folded sections (Cleared hazards, Ride log, …) open or closed as the rider left them when the tab redraws.
   const dkey = (d: Element) => `${state.tab}:${(d.querySelector('summary')?.textContent ?? '').replace(/[\d/()]+/g, '').trim()}`;
   pane.querySelectorAll('details').forEach(d => detailsOpen.set(dkey(d), (d as HTMLDetailsElement).open));
-  pane.innerHTML = views[state.tab]();
+  pane.innerHTML = subSeg(state.tab) + views[state.tab]();
   pane.querySelectorAll('details').forEach(d => { const o = detailsOpen.get(dkey(d)); if (o != null) (d as HTMLDetailsElement).open = o; });
   pane.scrollTop = scroll;
   hydratePhotos(pane);
@@ -2438,17 +2463,19 @@ function renderPane() {
   afterChat();
 }
 function render() {
-  document.querySelectorAll<HTMLButtonElement>('#tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === state.tab)));
+  document.querySelectorAll<HTMLButtonElement>('#tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === groupOf(state.tab))));
   renderChips(); renderPane();
 }
 
 $('#tabs').addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-tab]'); if (b) {
   // Tapping the open tab hides the panel; any other tab opens it.
-  if (b.dataset.tab === state.tab && !panelCollapsed() && !state.detail) { setPanel(false); return; }
-  setPanel(true); state.tab = b.dataset.tab as Tab; if (state.tab === 'pins') void community.fetchSharedPins().then(() => community.onChange()); if (state.detail) { state.detail = false; tapMarker.remove(); } render(); } });
+  const g = b.dataset.tab!;
+  if (g === groupOf(state.tab) && !panelCollapsed() && !state.detail) { setPanel(false); return; }
+  setPanel(true); state.tab = lastSub[g] ?? (g as Tab); if (state.tab === 'pins') void community.fetchSharedPins().then(() => community.onChange()); if (state.detail) { state.detail = false; tapMarker.remove(); } render(); } });
 
 function paneClick(e: Event) {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button'); if (!b) return;
+  if (b.dataset.sub) { const t = b.dataset.sub as Tab, g = groupOf(t); lastSub[g] = t; store.set(`sub.${g}`, t); state.tab = t; if (t === 'pins') void community.fetchSharedPins().then(() => community.onChange()); $('#pane').scrollTop = 0; render(); return; }
   if (b.dataset.panel) { openPanel(b.dataset.panel as MapPanel); return; }
   const act = b.dataset.act;
   if (act === 'record') startRecording();
@@ -2640,6 +2667,7 @@ $('#sheet').addEventListener('click', e => {
   }
   if (b.dataset.act2 === 'gotoshared' && b.dataset.id) { const p = community.sharedPins.find(x => x.id === b.dataset.id); if (p) { state.follow = false; closeSheet(); map.flyTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 15) }); } return; }
   if (b.dataset.act2 === 'removeshared' && b.dataset.id) { community.unsharePin(b.dataset.id); closeSheet(); drawRemotePins(); renderPane(); toast('Removed for everyone.'); return; }
+  if (b.dataset.act2 === 'mode') { setModeLock(b.dataset.m as ModeLock); statusSheet(); return; }
   if (b.dataset.act2 === 'statrec') { closeSheet(); startRecording(); return; }
   if (b.dataset.act2 === 'statstop') { closeSheet(); stopRecording(); return; }
   if (b.dataset.act2 === 'sosok') {
@@ -2799,7 +2827,7 @@ const backup = new Backup(community, {
   },
 });
 store.onSave = k => { if (!applyingBackup && (k === 'pins' || k === 'tracks' || SYNCED_SETTINGS.includes(k))) backup.schedule(); };
-backup.onStatus = () => { if (state.tab === 'trails' && !state.detail && !typingIn('#pane')) renderPane(); };
+backup.onStatus = () => { if (state.tab === 'account' && !state.detail && !typingIn('#pane')) renderPane(); };
 function backupHtml(): string {
   const when = backup.lastAt ? new Date(backup.lastAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
   const status = backup.state === 'syncing' ? 'Backing up…' : backup.state === 'error' ? "Backup couldn't finish. It will try again." : !navigator.onLine ? 'Offline: backs up when you have signal.' : when ? `Last backed up ${when}.` : 'Not backed up yet.';
@@ -2824,7 +2852,7 @@ for (const ev of ['pointerup', 'pointercancel'] as const) document.addEventListe
   if (!paneTouch) return; paneTouch = false;
   if (paneRedraw) { paneRedraw = false; setTimeout(() => { if (!state.detail && !typingIn('#pane')) renderPane(); }, 350); }
 });
-community.onChange = () => { repairHazards(); updateGate(); backupOnSignIn(); renderMapChat(); updateUnread(); drawHelp(); refreshRiderTrails(); applyRigMarks(); drawRiders(); drawRemotePins(); drawPins(); refreshPopup(); if (['trails', 'garage', 'group', 'pins'].includes(state.tab) && !state.detail && !typingIn('#pane')) { if (paneTouch) paneRedraw = true; else renderPane(); } };
+community.onChange = () => { repairHazards(); updateGate(); backupOnSignIn(); renderMapChat(); updateUnread(); drawHelp(); refreshRiderTrails(); applyRigMarks(); drawRiders(); drawRemotePins(); drawPins(); refreshPopup(); if (['trails', 'garage', 'group', 'pins', 'account', 'stats'].includes(state.tab) && !state.detail && !typingIn('#pane')) { if (paneTouch) paneRedraw = true; else renderPane(); } };
 updateGate();
 // Sign-in by emailed code: typed into this TrailLink, so it never jumps to another browser.
 let gateEmail = '';
@@ -3123,3 +3151,29 @@ function clusterPins() {
 }
 map.on('zoomend', clusterPins);
 map.on('moveend', clusterPins);
+
+// ---------------------------------------------------------------- Me › Stats
+// Totals from your recorded rides (all on the phone, works offline): this month, this year, lifetime, a bar per
+// month for the last 12 months, and your records.
+function statsHtml(): string {
+  const rides = state.tracks.filter(t => t.endedAt && t.points.length > 1).map(t => ({ t, s: stats(t.points), hi: Math.max(...t.points.map(p => p.alt ?? -1e9)) }));
+  if (!rides.length) return '<h2>Your stats</h2><p class="quiet">Record a ride (Ride tab) and your miles, climbing and records show up here.</p>';
+  const now = new Date(), y = now.getFullYear(), m = now.getMonth();
+  const sum = (list: typeof rides) => ({ n: list.length, mi: list.reduce((a, r) => a + r.s.miles, 0), min: list.reduce((a, r) => a + r.s.movingMin, 0), ft: list.reduce((a, r) => a + r.s.gainFt, 0) });
+  const inMonth = (r: typeof rides[number], yy: number, mm: number) => { const d = new Date(r.t.startedAt); return d.getFullYear() === yy && d.getMonth() === mm; };
+  const month = sum(rides.filter(r => inMonth(r, y, m))), last = sum(rides.filter(r => inMonth(r, m ? y : y - 1, m ? m - 1 : 11)));
+  const year = sum(rides.filter(r => new Date(r.t.startedAt).getFullYear() === y)), life = sum(rides);
+  const card = (label: string, v: ReturnType<typeof sum>, cmp?: ReturnType<typeof sum>) => `<div class="stcard"><span class="quiet">${label}</span><b>${v.mi.toFixed(1)} mi</b>
+    <span>${v.n} ride${v.n === 1 ? '' : 's'} · ${Math.floor(v.min / 60)}h ${v.min % 60}m · ▲${v.ft.toLocaleString()} ft</span>${cmp && cmp.mi ? `<span class="quiet">${v.mi >= cmp.mi ? '▲' : '▼'} ${Math.abs(v.mi - cmp.mi).toFixed(1)} mi vs last month</span>` : ''}</div>`;
+  const months = Array.from({ length: 12 }, (_, i) => { const d = new Date(y, m - 11 + i, 1); return { label: d.toLocaleDateString([], { month: 'narrow' }), mi: sum(rides.filter(r => inMonth(r, d.getFullYear(), d.getMonth()))).mi }; });
+  const top = Math.max(1, ...months.map(x => x.mi));
+  const longest = rides.reduce((a, r) => (r.s.miles > a.s.miles ? r : a)), climb = rides.reduce((a, r) => (r.s.gainFt > a.s.gainFt ? r : a)), high = rides.reduce((a, r) => (r.hi > a.hi ? r : a));
+  return `<h2>Your stats</h2>
+    <div class="stcards">${card('This month', month, last)}${card(String(y), year)}${card('Lifetime', life)}</div>
+    <h2>Miles by month</h2>
+    <div class="stbars" role="img" aria-label="Miles ridden each month, last 12 months">${months.map(x => `<div class="stbar"><i style="height:${Math.round((x.mi / top) * 100)}%"></i><span>${x.mi ? x.mi.toFixed(0) : ''}</span><em>${x.label}</em></div>`).join('')}</div>
+    <h2>Records</h2>
+    <div class="row"><div class="grow"><b>Longest ride</b><div class="quiet">${longest.s.miles.toFixed(1)} mi · ${esc(longest.t.name)}</div></div><button class="ibtn" data-viewride="${longest.t.id}" aria-label="Show it">${ICONS.target}</button></div>
+    <div class="row"><div class="grow"><b>Most climbing</b><div class="quiet">▲${climb.s.gainFt.toLocaleString()} ft · ${esc(climb.t.name)}</div></div><button class="ibtn" data-viewride="${climb.t.id}" aria-label="Show it">${ICONS.target}</button></div>
+    ${high.hi > -1e8 ? `<div class="row"><div class="grow"><b>Highest point</b><div class="quiet">${Math.round(high.hi * 3.28084).toLocaleString()} ft · ${esc(high.t.name)}</div></div><button class="ibtn" data-viewride="${high.t.id}" aria-label="Show it">${ICONS.target}</button></div>` : ''}`;
+}

@@ -951,3 +951,24 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 #chatdrawer .cdhead b { background: rgba(26,31,27,.88); }
 #chatdrawer .cdhead .ibtn:not(.on) { background: rgba(26,31,27,.85); color: #E8EFE9; }
 #mapwrap.lighthud #chatdrawer .msg .msgtext { box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+/* Riding mode: bigger compass, radar and SOS; map tools and extras step aside until you stop. */
+#mapwrap.riding #btn-layers, #mapwrap.riding #btn-riders, #mapwrap.riding #elevline, #mapwrap.riding .maplibregl-ctrl-top-left { display: none; }
+#mapwrap.riding #radar { width: 168px; height: 168px; }
+#mapwrap.riding #radar .rd-blip { width: 18px; height: 18px; margin: -9px 0 0 -9px; font-size: 8px; }
+#mapwrap.riding #btn-sos { width: 74px; height: 74px; } #mapwrap.riding #btn-sos span { font-size: 23px; }
+#mapwrap.riding #compass .cl { font-size: 13px; } #mapwrap.riding #compass .cl.card { font-size: 15px; }
+#mapwrap.riding #compass .cn { font-size: 10px; } #mapwrap.riding #compass .cdist { font-size: 11px; }
+#mapwrap.riding #compass .creadout { font-size: 13px; }
+#mapwrap.riding #chips .statpill { font-size: 14px; min-height: 34px; }
+#mapwrap.riding #chatpill, #mapwrap.riding #mapstrips { left: 96px; }
+/* Explore / Me view switch, and Me › Stats */
+.seg.subseg { margin: 0 0 12px; }
+.seg.subseg button { min-height: 38px; font-size: 14px; }
+.stcards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.stcard { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; }
+.stcard b { font: 800 26px/1.1 'Barlow Condensed', sans-serif; } .stcard span { font-size: 13px; }
+.stbars { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; height: 120px; align-items: end; padding-bottom: 32px; }
+.stbar { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
+.stbar i { display: block; background: var(--pine); border-radius: 4px 4px 0 0; min-height: 2px; }
+.stbar span { text-align: center; font-size: 10px; color: var(--quiet); order: -1; }
+.stbar em { position: absolute; top: calc(100% + 4px); left: 0; right: 0; text-align: center; font-style: normal; font-size: 11px; color: var(--quiet); }

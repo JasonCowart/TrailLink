@@ -13,4 +13,4 @@ alter table public.trail_matches enable row level security;
 drop policy if exists "matches readable" on public.trail_matches;
 create policy "matches readable" on public.trail_matches for select to authenticated using (true);
 grant select on public.trail_matches to authenticated;
-grant all on public.trail_matches to service_role;
+do $$ begin if exists (select 1 from pg_roles where rolname = 'service_role') then grant all on public.trail_matches to service_role; end if; end $$;

@@ -735,7 +735,9 @@ svg.profile .scrubdot { fill: #0EA5E9; stroke: #fff; stroke-width: 2.2; }
 /* Phone sideways: keep everything clear of the Dynamic Island / notch side (and the far edge), a shorter help banner,
    and the chat column starts below the banner. */
 @media (orientation: landscape) and (max-height: 520px) {
-  #app { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); box-sizing: border-box; background: var(--paper); }
+  /* The map runs under the Dynamic Island side (no blank band); controls are inset past it instead. */
+  #mapwrap { --sl: env(safe-area-inset-left, 0px); }
+  #panel { padding-right: env(safe-area-inset-right, 0px); }
   #helpbanner { right: auto; width: min(520px, 62%); }
   #mapwrap.helpon #chatdrawer { top: calc(var(--map-top) + 78px + var(--hb-h, 56px) + 14px); }
 }
@@ -846,3 +848,12 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 }
 #mapwrap.helpon .maplibregl-ctrl-top-left { top: calc(var(--map-top) + 78px + var(--hb-h, 56px) + 34px); }
 #mapwrap.helpon.guideon .maplibregl-ctrl-top-left { top: calc(var(--map-top) + 78px + var(--hb-h, 56px) + 92px); }
+@media (orientation: landscape) and (max-height: 520px) {
+  .chips, #helpbanner, #guide, #headsup, #radar { margin-left: var(--sl); }
+  .maplibregl-ctrl-top-left { left: var(--sl); }
+  #btn-sos { left: calc(14px + var(--sl)); }
+  #chatdrawer { left: calc(8px + var(--sl)); }
+  #mapwrap.chatopen #btn-sos { left: calc(min(52%, 480px) + 22px + var(--sl)); }
+  #mapstrips, #chatpill { left: calc(104px + var(--sl)); }
+  #compass { left: calc(8px + var(--sl)); }
+}

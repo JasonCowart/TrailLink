@@ -1725,13 +1725,40 @@ meEl.innerHTML = '<div class="arrow" hidden></div>';
 meEl.setAttribute('aria-label', 'Your position');
 const meMarker = new maplibregl.Marker({ element: meEl });
 
+// Smooth movement, like car navigation: GPS fixes arrive about once a second, so instead of jumping the dot to each
+// fix and then easing the map after it (which looked like an inchworm), the dot glides from where it is to the new
+// fix over the time between fixes, and while following, the map moves with it every frame (the dot stays put on
+// screen and the map scrolls under it). Big jumps (first fix, GPS catching up after a gap) snap.
+const glide = { from: null as LL | null, to: null as LL | null, t0: 0, dur: 1000, lastFix: 0, raf: 0 };
+function shownLL(): LL | null {
+  const { from, to, t0, dur } = glide;
+  if (!to) return null; if (!from) return to;
+  const k = Math.min(1, (performance.now() - t0) / dur);
+  return { lat: from.lat + (to.lat - from.lat) * k, lon: from.lon + (to.lon - from.lon) * k };
+}
+function glideFrame() {
+  glide.raf = 0;
+  const at = shownLL(); if (!at) return;
+  meMarker.setLngLat([at.lon, at.lat]);
+  if (!meMarker.getElement().isConnected) meMarker.addTo(map);
+  if (state.follow && !map.isEasing()) map.jumpTo({ center: [at.lon, at.lat] });
+  if (performance.now() - glide.t0 < glide.dur) glide.raf = requestAnimationFrame(glideFrame);
+}
+function glideTo(to: LL) {
+  const now = performance.now(), cur = shownLL();
+  const gap = glide.lastFix ? now - glide.lastFix : 0; glide.lastFix = now;
+  const snap = !cur || !gap || gap > 5000 || distanceM(cur, to) > 300 || document.visibilityState !== 'visible';
+  glide.from = snap ? null : cur; glide.to = to; glide.t0 = now;
+  glide.dur = Math.min(Math.max(gap, 300), 2000); // end about when the next fix is due
+  if (!glide.raf) glide.raf = requestAnimationFrame(glideFrame);
+}
 function onPosition(p: GeolocationPosition) {
   const c = p.coords;
+  const wasFollowingFar = state.follow && map.getZoom() < 13;
   state.pos = { lat: c.latitude, lon: c.longitude, acc: Math.round(c.accuracy), alt: c.altitude ?? undefined, speed: c.speed ?? undefined, heading: c.heading ?? undefined, t: p.timestamp };
-  meMarker.setLngLat([c.longitude, c.latitude]);
-  if (!meMarker.getElement().isConnected) meMarker.addTo(map);
+  glideTo({ lat: c.latitude, lon: c.longitude });
   drawHeading(); updateRideMode(); updateGuide(); drawGroupLine();
-  if (state.follow) map.easeTo({ center: [c.longitude, c.latitude], zoom: Math.max(map.getZoom(), 13), duration: 600 });
+  if (wasFollowingFar) map.easeTo({ center: [c.longitude, c.latitude], zoom: 13, duration: 600 });
   if (state.recording) {
     const pt: Pt = { lat: c.latitude, lon: c.longitude, t: p.timestamp, alt: c.altitude ?? undefined };
     const last = state.recording.points[state.recording.points.length - 1];
@@ -2816,7 +2843,8 @@ $('#btn-report').addEventListener('click', () => { if (reportHeld) { reportHeld 
 $('#btn-riders').addEventListener('click', () => { openPanel('riders'); void community.refreshGroup(); });
 $('#btn-center').addEventListener('click', () => {
   state.follow = true; $('#btn-center').classList.add('active');
-  if (state.pos) map.easeTo({ center: [state.pos.lon, state.pos.lat], zoom: Math.max(map.getZoom(), 14) });
+  const at = shownLL() ?? state.pos;
+  if (at) map.easeTo({ center: [at.lon, at.lat], zoom: Math.max(map.getZoom(), 14) });
   else toast('Waiting for a GPS fix.');
 });
 

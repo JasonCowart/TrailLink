@@ -1,0 +1,21 @@
+name: Tools
+# Small one-off jobs that need the internet (run by hand). Output is public: never print riders' data here.
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: 'geocode-parks = look up the OHV park list'
+        type: choice
+        options: [geocode-parks]
+        default: geocode-parks
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Look up parks
+        if: github.event.inputs.job == 'geocode-parks'
+        run: node scripts/geocode-parks.mjs data/tx-ohv-parks.json

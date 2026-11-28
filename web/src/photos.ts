@@ -62,10 +62,14 @@ export async function localPhoto(id: string): Promise<Blob | null> {
 let remote: ((id: string) => Promise<Blob | null>) | null = null;
 const fetching = new Map<string, Promise<Blob | null>>();
 export function setRemotePhotos(fn: (id: string) => Promise<Blob | null>) { remote = fn; }
+// Photos on other riders' shared pins ("sp:<pin id>/<photo id>"), from the shared pin-photos store.
+let shared: ((path: string) => Promise<Blob | null>) | null = null;
+export function setSharedPhotos(fn: (path: string) => Promise<Blob | null>) { shared = fn; }
 export async function photoBlob(id: string): Promise<Blob | null> {
   const b = await localPhoto(id);
-  if (b || !remote) return b;
-  if (!fetching.has(id)) fetching.set(id, remote(id).catch(() => null).then(async r => {
+  const from = id.startsWith('sp:') ? (shared ? (x: string) => shared!(x.slice(3)) : null) : remote;
+  if (b || !from) return b;
+  if (!fetching.has(id)) fetching.set(id, from(id).catch(() => null).then(async r => {
     fetching.delete(id);
     if (r) { await tx('readwrite', s => s.put(r, id)).catch(() => {}); blobs.set(id, r); }
     return r;

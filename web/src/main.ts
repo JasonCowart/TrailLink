@@ -1910,7 +1910,7 @@ function shareOwnPin(pin: Pin, to: 'all' | 'group') {
 /** Upload the pin's current spot and note (after sharing, moving or editing). Queued until there's signal. */
 function pushPin(pin: Pin) {
   if (!pin.sid || !pin.share) return;
-  community.sharePin({ id: pin.sid, audience: pin.share, groupId: pin.groupId ?? null, kind: pin.kind, report: pin.report, note: pin.note, lat: pin.lat, lon: pin.lon, createdAt: new Date(pin.t).toISOString() });
+  community.sharePin({ id: pin.sid, audience: pin.share, groupId: pin.groupId ?? null, kind: pin.kind, report: pin.report, note: pin.note, lat: pin.lat, lon: pin.lon, createdAt: new Date(pin.t).toISOString(), photos: pin.photos ?? [] });
 }
 function unshareOwnPin(pin: Pin) { if (pin.sid) community.unsharePin(pin.sid); pin.sid = undefined; pin.share = undefined; pin.groupId = undefined; }
 /** The shared copy of one of my pins (to show "cleared by ..." etc.). */
@@ -1963,8 +1963,10 @@ function remotePinSheet(id: string) {
   const hazard = REPORT_KINDS.has(p.kind);
   sheet(`<h3 class="withicon">${pinIcon(p.kind, p.report, 36)}${esc(sharedTitle(p))}</h3>
     <p class="quiet">${hazard ? hazardStatus(p) : `Shared with your group by ${esc(p.by)} ${ago(p.createdAt)}`}${state.pos ? ` · ${(distanceM(state.pos, p) / 1609.344).toFixed(1)} mi ${compass(bearingDeg(state.pos, p))}` : ''}</p>
+    ${(p.photos ?? []).map(ph => `<figure class="pinphoto"><img data-photo="sp:${p.id}/${ph}" alt="Photo from ${esc(p.by)}"></figure>`).join('')}
     ${hazard ? `<p class="quiet">Rode past it? Let other riders know.</p>${voteButtons(p)}` : ''}
     <div class="btns"><button data-act2="gotoshared" data-id="${p.id}">Show on map</button>${community.isReviewer ? `<button class="danger" data-act2="removeshared" data-id="${p.id}">Remove for everyone</button>` : ''}<button class="primary" data-close>Done</button></div>`);
+  hydratePhotos($('#sheet-body'));
 }
 const remoteMarkers = new Map<string, maplibregl.Marker>();
 function drawRemotePins() {
@@ -1972,7 +1974,7 @@ function drawRemotePins() {
   const show = othersPins().filter(p => p.status === 'active');
   for (const [id, m] of remoteMarkers) if (!show.some(p => p.id === id)) { m.remove(); remoteMarkers.delete(id); }
   for (const p of show) {
-    const key = `${p.kind}:${p.report ?? ''}`;
+    const key = `${p.kind}:${p.report ?? ''}:${p.photos?.length ? 1 : 0}`;
     const old = remoteMarkers.get(p.id);
     if (old) { old.setLngLat([p.lon, p.lat]); if (old.getElement().dataset.key === key) continue; old.remove(); }
     const el = document.createElement('button');
@@ -1980,7 +1982,7 @@ function drawRemotePins() {
     el.className = `mpin ${p.kind} shared${strobe ? ' strobe' : ''}`;
     el.dataset.key = key;
     el.setAttribute('aria-label', `${sharedTitle(p)}, from ${p.by}`);
-    el.innerHTML = `${strobe ? '<i class="flash" aria-hidden="true"></i>' : ''}${pinIcon(p.kind, p.report, 34)}`;
+    el.innerHTML = `${strobe ? '<i class="flash" aria-hidden="true"></i>' : ''}${pinIcon(p.kind, p.report, 34)}${p.photos?.length ? `<i class="hasphoto" aria-hidden="true">${ICONS.camera}</i>` : ''}`;
     el.addEventListener('click', ev => { ev.stopPropagation(); remotePinSheet(p.id); });
     remoteMarkers.set(p.id, new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([p.lon, p.lat]).addTo(map));
   }
@@ -2103,7 +2105,7 @@ async function addPhotosTo(pinId: string, files: FileList | null) {
   const pin = state.pins.find(p => p.id === pinId);
   if (!pin || !ids.length) return;
   pin.photos = [...(pin.photos ?? []), ...ids];
-  store.savePins(state.pins); drawPins(); renderPane();
+  store.savePins(state.pins); drawPins(); renderPane(); pushPin(pin); // shared pins: the group sees the new photos too
   if (wasViewing && !pendingLibrary.length) pinSheet(pinId);
   toast(`${ids.length} photo${ids.length === 1 ? '' : 's'} added.`);
 }
@@ -2118,7 +2120,7 @@ function keepLoose(pin: Pin, ids: string[]) {
 function unpinPhoto(pinId: string, photoId: string) {
   const pin = state.pins.find(p => p.id === pinId); if (!pin) return;
   pin.photos = (pin.photos ?? []).filter(x => x !== photoId);
-  keepLoose(pin, [photoId]);
+  keepLoose(pin, [photoId]); pushPin(pin);
   store.savePins(state.pins); drawPins(); renderPane(); pinSheet(pinId);
   toast('Photo taken off the pin. It\'s kept under "Photos from deleted pins".');
 }

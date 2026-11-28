@@ -6,6 +6,7 @@ import { LocalCommunity, type Community, type CommunityScore, type RiderTrail } 
 import { SUPABASE_KEY, SUPABASE_URL } from './config.ts';
 import { effectiveSlope, rigScore, type Vehicle } from './garage.ts';
 import type { BadgeTrail } from './badges.ts';
+import { localPhoto, setSharedPhotos } from './photos.ts';
 
 type Op =
   | { k: 'rate'; tid: string; n: number; v?: string | null; s?: number | null }
@@ -41,7 +42,7 @@ export interface AdminRider {
 
 export interface Group { id: string; name: string; code: string }
 /** A pin as uploaded: hazard reports go to all riders; other pins only to the rider's group, if they choose. */
-export interface PinUpload { id: string; audience: 'all' | 'group'; groupId: string | null; kind: string; report?: string; note?: string; lat: number; lon: number; createdAt: string }
+export interface PinUpload { id: string; audience: 'all' | 'group'; groupId: string | null; kind: string; report?: string; note?: string; lat: number; lon: number; createdAt: string; photos?: string[] }
 export interface SharedPin extends PinUpload {
   riderId: string; by: string; status: 'active' | 'cleared'; clearedBy: string | null; clearedAt: string | null; lastConfirmed: string; confirmations: number;
 }
@@ -86,6 +87,11 @@ export class OnlineCommunity implements Community {
   onChange: () => void = () => {};
 
   constructor() {
+    setSharedPhotos(async path => {
+      if (!this.session || !navigator.onLine) return null;
+      const { data, error } = await this.sb.storage.from('pin-photos').download(`${path}.jpg`);
+      return error || !data ? null : data;
+    });
     this.sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'traillink.auth' },
     });
@@ -328,7 +334,7 @@ export class OnlineCommunity implements Community {
         report: (r.report as string) ?? undefined, note: (r.note as string) ?? undefined, lat: Number(r.lat), lon: Number(r.lon), createdAt: String(r.created_at),
         riderId: String(r.rider_id), by: (r.profiles as { display_name?: string } | null)?.display_name ?? 'Rider',
         status: r.status as SharedPin['status'], clearedBy: (r.cleared_by as string) ?? null, clearedAt: (r.cleared_at as string) ?? null,
-        lastConfirmed: String(r.last_confirmed_at), confirmations: Number(r.confirmations),
+        lastConfirmed: String(r.last_confirmed_at), confirmations: Number(r.confirmations), photos: Array.isArray(r.photos) ? (r.photos as string[]) : [],
       };
       // A vote still waiting to upload keeps showing its effect.
       const o = old.get(sp.id);
@@ -414,9 +420,26 @@ export class OnlineCommunity implements Community {
    * (An upsert would also try to overwrite id and created_at, which riders aren't allowed to update, so it was refused.) */
   private async putPin(p: PinUpload) {
     const row = { audience: p.audience, group_id: p.groupId, kind: p.kind, report: p.report ?? null, note: p.note ?? null, lat: p.lat, lon: p.lon, updated_at: new Date().toISOString() };
-    const ins = await this.sb.from('shared_pins').insert({ id: p.id, created_at: p.createdAt, ...row });
-    if (ins.error?.code === '23505') return await this.sb.from('shared_pins').update(row).eq('id', p.id);
-    return ins;
+    let res = await this.sb.from('shared_pins').insert({ id: p.id, created_at: p.createdAt, ...row });
+    if (res.error?.code === '23505') res = await this.sb.from('shared_pins').update(row).eq('id', p.id);
+    if (res.error || !p.photos) return res;
+    // Copy the pin's photos to the shared store (once each), then list the ones that made it.
+    const sent = new Set(read<string[]>('traillink.pinPhotosUp', []));
+    const listed: string[] = [];
+    for (const ph of p.photos.slice(0, 8)) {
+      const key = `${p.id}/${ph}`;
+      if (!sent.has(key)) {
+        const blob = await localPhoto(ph);
+        if (!blob) continue; // not on this phone (yet)
+        const up = await this.sb.storage.from('pin-photos').upload(`${key}.jpg`, blob, { contentType: 'image/jpeg', upsert: false });
+        if (up.error && !/exists|duplicate|409/i.test(`${up.error.message} ${(up.error as { statusCode?: string }).statusCode ?? ''}`)) {
+          return { error: { message: `photo upload: ${up.error.message}`, code: /fetch|network/i.test(up.error.message) ? undefined : 'photo' } } as typeof res;
+        }
+        sent.add(key); write('traillink.pinPhotosUp', [...sent]);
+      }
+      listed.push(ph);
+    }
+    return await this.sb.from('shared_pins').update({ photos: listed }).eq('id', p.id);
   }
   private async run(op: Op): Promise<'done' | 'retry' | 'drop'> {
     const uid = this.session!.user.id;

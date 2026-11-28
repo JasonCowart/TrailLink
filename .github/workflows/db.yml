@@ -45,6 +45,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -q -f supabase/019-trail-matches.sql
           psql -v ON_ERROR_STOP=1 -q -f supabase/020-trail-speeds.sql
           psql -v ON_ERROR_STOP=1 -q -f supabase/021-pin-photos.sql
+          psql -v ON_ERROR_STOP=1 -q -f supabase/022-voice-clips.sql
           psql -v ON_ERROR_STOP=1 -f supabase/test.sql
           psql -v ON_ERROR_STOP=1 -f supabase/test-admin.sql
           psql -v ON_ERROR_STOP=1 -f supabase/test-garage.sql

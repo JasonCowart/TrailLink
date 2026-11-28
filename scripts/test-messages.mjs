@@ -98,6 +98,20 @@ try {
   const rm = await fetch(`${URL}/storage/v1/object/pin-photos`, { method: 'DELETE', headers: { apikey: KEY, Authorization: `Bearer ${maria.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ prefixes: [`${gpin}/p1.jpg`] }) });
   check(rm.ok, `the pin's rider can remove the photo (HTTP ${rm.status})`);
   await sql(`delete from public.shared_pins where id = '${gpin}'`);
+  // Voice clips: a group rider posts one (clip, then a 'voice' message); the group can play it, an outsider can't.
+  const vid = randomUUID(), clipBytes = Buffer.alloc(2048, 7);
+  const vUp = await fetch(`${URL}/storage/v1/object/voice-clips/${group.id}/${vid}`, { method: 'POST', headers: { apikey: KEY, Authorization: `Bearer ${maria.token}`, 'content-type': 'audio/mp4' }, body: clipBytes });
+  check(vUp.ok, `a group rider uploads a voice clip (HTTP ${vUp.status})`);
+  const vMsg = await api(maria, 'POST', 'group_messages', { id: vid, group_id: group.id, kind: 'voice', body: 'Voice message · 3 s', sent_at: new Date().toISOString() });
+  check(vMsg.ok, `the voice message is posted (HTTP ${vMsg.status})`);
+  const vKim = await fetch(`${URL}/storage/v1/object/voice-clips/${group.id}/${vid}`, { headers: { apikey: KEY, Authorization: `Bearer ${kim.token}` } });
+  check(vKim.ok && (await vKim.arrayBuffer()).byteLength === clipBytes.length, `another group rider can play it (HTTP ${vKim.status})`);
+  const vDean = await fetch(`${URL}/storage/v1/object/voice-clips/${group.id}/${vid}`, { headers: { apikey: KEY, Authorization: `Bearer ${outsider.token}` } });
+  check(!vDean.ok, `a rider outside the group can't (HTTP ${vDean.status})`);
+  const vDeanUp = await fetch(`${URL}/storage/v1/object/voice-clips/${group.id}/x${vid.slice(1)}`, { method: 'POST', headers: { apikey: KEY, Authorization: `Bearer ${outsider.token}`, 'content-type': 'audio/mp4' }, body: clipBytes });
+  check(!vDeanUp.ok, `and can't post a clip into the group (HTTP ${vDeanUp.status})`);
+  await sql(`delete from public.group_messages where id = '${vid}'`);
+  try { await sql(`delete from storage.objects where bucket_id = 'voice-clips' and name = '${group.id}/${vid}'`); } catch { /* storage may refuse direct deletes; a 2 KB test clip is harmless */ }
   await sql(`delete from public.shared_pins where id = '${pinId}'`);
 
   // Maria writes two messages with no signal: they wait on her phone.

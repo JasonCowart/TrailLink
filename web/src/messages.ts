@@ -4,10 +4,11 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import type { OnlineCommunity } from './online.ts';
 import { SUPABASE_URL } from './config.ts';
+import { getClip, saveClip } from './voice.ts';
 
 export interface ChatMessage {
   id: string; groupId: string; riderId: string; by: string;
-  kind: 'text' | 'quick' | 'location' | 'help' | 'helpclear' | 'spotclear'; body: string; lat?: number; lon?: number;
+  kind: 'text' | 'quick' | 'location' | 'help' | 'helpclear' | 'spotclear' | 'voice'; body: string; lat?: number; lon?: number;
   sentAt: string; createdAt?: string; pending?: boolean;
   /** The message this one answers (tap a message to reply to it). */
   replyTo?: string;
@@ -106,12 +107,40 @@ export class GroupChat {
     this.save(); this.onChange();
     void this.flush();
   }
+  /** Push-to-talk: keep the clip on the phone, then send it (clip first, then the message) when there's signal. */
+  async sendVoice(blob: Blob, secs: number, replyTo?: string) {
+    const g = this.c.group, me = this.c.uid;
+    if (!g || !me) throw new Error('Join a ride group first.');
+    const id = uuid();
+    await saveClip(id, blob);
+    this.waiting.push({ id, groupId: g.id, riderId: me, by: 'You', kind: 'voice', body: `Voice message · ${secs} s`, sentAt: new Date().toISOString(), pending: true, replyTo });
+    this.save(); this.onChange();
+    void this.flush();
+  }
+  /** A voice clip: from the phone, else downloaded once and kept. */
+  async clip(m: ChatMessage): Promise<Blob | null> {
+    const local = await getClip(m.id); if (local) return local;
+    if (!navigator.onLine || !this.c.uid) return null;
+    const { data, error } = await this.c.client.storage.from('voice-clips').download(`${m.groupId}/${m.id}`);
+    if (error || !data) return null;
+    await saveClip(m.id, data).catch(() => {});
+    return data;
+  }
   /** Upload waiting messages (in order). A message the database already has counts as sent. */
   async flush() {
     if (this.flushing || !navigator.onLine || !this.c.uid || !this.waiting.length) return;
     this.flushing = true;
     try {
       for (const m of [...this.waiting]) {
+        if (m.kind === 'voice') {
+          const blob = await getClip(m.id);
+          if (!blob) { this.waiting = this.waiting.filter(w => w.id !== m.id); continue; } // clip lost: nothing to send
+          const up = await this.c.client.storage.from('voice-clips').upload(`${m.groupId}/${m.id}`, blob, { contentType: blob.type || 'audio/mp4', upsert: false });
+          if (up.error && !/exists|duplicate/i.test(up.error.message)) {
+            if (/row-level security|not allowed|unauthorized|403/i.test(up.error.message)) { this.waiting = this.waiting.filter(w => w.id !== m.id); continue; }
+            break; // network trouble
+          }
+        }
         const { data, error } = await this.c.client.from('group_messages').insert({
           id: m.id, group_id: m.groupId, kind: m.kind, body: m.body, lat: m.lat ?? null, lon: m.lon ?? null, sent_at: m.sentAt, ...(m.replyTo ? { reply_to: m.replyTo } : {}),
         }).select('id,group_id,rider_id,kind,body,lat,lon,sent_at,created_at,reply_to').maybeSingle();

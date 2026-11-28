@@ -1,7 +1,7 @@
 // TrailLink web app.
 import maplibregl, { type GeoJSONSource, type Map as MLMap } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import type { FeatureCollection, Point } from 'geojson';
+import type { FeatureCollection, Geometry, Point } from 'geojson';
 import './styles.css';
 import { BASE_MAPS, MVUM_TILES, STREET_STYLE_URL, TRAIL_MAXZOOM, TRAIL_TILES, rasterStyle, type BaseMapId } from './maps.ts';
 import { COLORED_LAYERS, OVERVIEW_LAYERS, TRAIL_LAYERS, difficultyLegendHtml, legendHtml, rateSheetHtml, ratingHtml, rigMarkerImage, rigMarkerLayers, trailColor, trailPopupHtml, type ColorBy, type RatingInfo } from './trails.ts';
@@ -236,7 +236,20 @@ function popupHtml(p: Record<string, string>) {
     const t = community.trails().find(x => `RIDER:${x.id}` === p.tid);
     if (t) return badgeRowHtml(p.tid) + riderTrailHtml(t);
   }
-  return badgeRowHtml(p.tid) + trailPopupHtml(p, ratingInfo(p.tid));
+  return badgeRowHtml(p.tid) + trailPopupHtml(p, ratingInfo(p.tid)) + trailExtrasHtml();
+}
+// The tapped trail's shape on screen (for its length, reports along it, Navigate here and Save offline).
+let popupGeom: [number, number][][] = [];
+function trailExtrasHtml(): string {
+  if (!popupGeom.length) return '';
+  const len = popupGeom.reduce((a, l) => a + lengthMiles(l), 0);
+  const pts = popupGeom.flat();
+  const near = (lat: number, lon: number) => pts.some(([x, y]) => distanceM({ lat, lon }, { lat: y, lon: x }) < 60);
+  const reports = community.sharedPins.filter(sp => REPORT_KINDS.has(sp.kind) && sp.status === 'active' && near(sp.lat, sp.lon));
+  return `<div class="trailx">
+    <p class="quiet">${len >= 0.05 ? `About ${len.toFixed(1)} mi of it on screen` : ''}${state.pos ? ` · nearest point ${(Math.min(...pts.map(([x, y]) => distanceM(state.pos!, { lat: y, lon: x }))) / 1609.344).toFixed(1)} mi away` : ''}</p>
+    ${reports.length ? `<p><b>${reports.length} open report${reports.length > 1 ? 's' : ''} on this trail</b></p>${reports.slice(0, 4).map(r => `<div class="row">${pinIcon(r.kind, r.report, 26)}<div class="grow">${esc(sharedTitle(r))}<div class="quiet">${ago(r.createdAt)}</div></div></div>`).join('')}` : '<p class="quiet">No open hazard reports on it.</p>'}
+    <div class="btns"><button data-trailnav>${inl(ICONS.exit)} Navigate here</button><button data-trailsave>${inl(ICONS.download)} Save offline</button></div></div>`;
 }
 // Phones: details go in the bottom panel (more room); tablets and desktops: a popup on the map.
 const useSheetDetails = () => window.matchMedia('(max-width: 899px), (orientation: portrait)').matches;
@@ -282,6 +295,7 @@ map.on('click', e => {
   const best = hits.sort((a, b) => rank(a) - rank(b))[0];
   state.follow = false;
   popupProps = { ...(best.properties as Record<string, string>) };
+  { const g = best.geometry as Geometry; popupGeom = g.type === 'LineString' ? [g.coordinates as [number, number][]] : g.type === 'MultiLineString' ? (g.coordinates as [number, number][][]) : []; }
   if (useSheetDetails()) {
     state.detail = true; setPanel(true);
     tapMarker.setLngLat(e.lngLat).addTo(map);
@@ -293,7 +307,21 @@ map.on('click', e => {
 });
 // Buttons inside the popup.
 for (const el of ['#map', '#pane']) $(el).addEventListener('click', e => {
-  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-rate], button[data-closedetail], button[data-confirm], button[data-act="garage"], button[data-makebadge], button[data-badgeinfo]'); if (!b) return;
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-rate], button[data-closedetail], button[data-confirm], button[data-act="garage"], button[data-makebadge], button[data-badgeinfo], button[data-trailnav], button[data-trailsave]'); if (!b) return;
+  if (b.dataset.trailnav !== undefined && popupGeom.length) {
+    const pts = popupGeom.flat(), me = state.pos;
+    const best = me ? pts.reduce((a, c) => (distanceM(me, { lat: c[1], lon: c[0] }) < distanceM(me, { lat: a[1], lon: a[0] }) ? c : a)) : pts[Math.floor(pts.length / 2)];
+    if (state.detail) { state.detail = false; tapMarker.remove(); } popup.remove(); setPanel(false);
+    void startGetOut({ name: popupProps?.name || popupProps?.num || 'Trail', at: { lat: best[1], lon: best[0] }, kind: 'pin' });
+    return;
+  }
+  if (b.dataset.trailsave !== undefined && popupGeom.length) {
+    const pts = popupGeom.flat();
+    if (state.detail) { state.detail = false; tapMarker.remove(); } popup.remove();
+    map.fitBounds([[Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1]))], [Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))]], { padding: viewPad(40), maxZoom: 14, duration: 0 });
+    map.once('idle', () => { void saveVisibleArea(); });
+    return;
+  }
   if (b.dataset.makebadge) { badgeTrailForm(b.dataset.makebadge); return; }
   if (b.dataset.badgeinfo) { badgeSheet(b.dataset.badgeinfo); return; }
   if (b.dataset.act === 'garage') { popup.remove(); if (state.detail) { state.detail = false; tapMarker.remove(); } state.tab = 'garage'; setPanel(true); render(); $('#pane').scrollTop = 0; return; }
@@ -2317,6 +2345,8 @@ const views: Record<Tab, () => string> = {
     const rides = state.tracks.filter(t => t.endedAt && t.points.length > 1);
     const rated = community.myRatings().size;
     return `
+      <div class="searchbox"><input id="trailsearch" type="search" placeholder="Search trails and roads by name" aria-label="Search trails by name" autocomplete="off" value="${esc(trailQuery)}"></div>
+      <div id="searchres">${searchResultsHtml()}</div>
       <h2>Add a trail</h2>
       <div class="btns"><button class="primary" data-act="draw">Draw on the map</button>
         ${rides.length ? `<select id="fromride" aria-label="Pick a recorded ride" style="flex:1 1 140px;min-height:44px;border-radius:12px;border:1px solid var(--line);padding:0 10px;background:var(--paper)"><option value="">From a recorded ride…</option>${rides.slice(0, 30).map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select>` : ''}</div>
@@ -3177,3 +3207,54 @@ function statsHtml(): string {
     <div class="row"><div class="grow"><b>Most climbing</b><div class="quiet">▲${climb.s.gainFt.toLocaleString()} ft · ${esc(climb.t.name)}</div></div><button class="ibtn" data-viewride="${climb.t.id}" aria-label="Show it">${ICONS.target}</button></div>
     ${high.hi > -1e8 ? `<div class="row"><div class="grow"><b>Highest point</b><div class="quiet">${Math.round(high.hi * 3.28084).toLocaleString()} ft · ${esc(high.t.name)}</div></div><button class="ibtn" data-viewride="${high.t.id}" aria-label="Show it">${ICONS.target}</button></div>` : ''}`;
 }
+
+// ---------------------------------------------------------------- trail search
+// Names come from a small index built with the trail data (names.json, cached for offline use) plus rider trails.
+type NameRow = [string, number, number, number, number, string, string]; // name, w, s, e, n, tid, access
+let trailQuery = '', nameIndex: Promise<NameRow[]> | null = null, searchRows: NameRow[] = [];
+function loadNames() {
+  nameIndex ??= fetch(TRAIL_TILES.replace('{z}/{x}/{y}.pbf', 'names.json')).then(r => (r.ok ? r.json() as Promise<NameRow[]> : [])).catch(() => []);
+  return nameIndex;
+}
+function searchResultsHtml(): string {
+  if (trailQuery.trim().length < 2) return '';
+  if (!searchRows.length) return '<p class="quiet">No trails by that name in the trail data yet.</p>';
+  const me = state.pos;
+  return searchRows.map((r, i) => {
+    const c = { lat: (r[2] + r[4]) / 2, lon: (r[1] + r[3]) / 2 };
+    return `<button class="row searchrow" data-searchhit="${i}"><span class="grow"><b>${esc(r[0])}</b><span class="quiet">${r[5].startsWith('RIDER:') ? 'Rider trail' : r[5].split(':')[0] || 'Trail'}${r[6] && r[6] !== 'unknown' ? ` · ${esc(r[6])}` : ''}</span></span><span class="quiet">${me ? `${(distanceM(me, c) / 1609.344).toFixed(0)} mi` : ''}</span></button>`;
+  }).join('');
+}
+async function runSearch() {
+  const q = trailQuery.trim().toLowerCase();
+  const box = document.getElementById('searchres');
+  if (q.length < 2) { searchRows = []; if (box) box.innerHTML = ''; return; }
+  if (box && !searchRows.length) box.innerHTML = '<p class="quiet">Searching…</p>';
+  const rows = await loadNames();
+  if (trailQuery.trim().toLowerCase() !== q) return; // typed on
+  const riders: NameRow[] = community.trails().map(t => { const xs = t.coords.map(c => c[0]), ys = t.coords.map(c => c[1]); return [t.name, Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), `RIDER:${t.id}`, '']; });
+  const me = state.pos, dist = (r: NameRow) => (me ? distanceM(me, { lat: (r[2] + r[4]) / 2, lon: (r[1] + r[3]) / 2 }) : 0);
+  const starts = (r: NameRow) => (r[0].toLowerCase().startsWith(q) ? 0 : 1);
+  searchRows = [...riders, ...rows].filter(r => r[0].toLowerCase().includes(q)).sort((a, b) => starts(a) - starts(b) || dist(a) - dist(b)).slice(0, 25);
+  const el = document.getElementById('searchres'); if (el) el.innerHTML = searchResultsHtml();
+}
+$('#pane').addEventListener('input', e => { const t = e.target as HTMLInputElement; if (t.id !== 'trailsearch') return; trailQuery = t.value; void runSearch(); });
+$('#pane').addEventListener('click', e => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-searchhit]'); if (!b) return;
+  const r = searchRows[Number(b.dataset.searchhit)]; if (!r) return;
+  state.follow = false; $('#btn-center').classList.remove('active');
+  setPanel(false);
+  const pad = r[3] - r[1] < 0.002 && r[4] - r[2] < 0.002 ? 0.004 : 0;
+  map.fitBounds([[r[1] - pad, r[2] - pad], [r[3] + pad, r[4] + pad]], { padding: viewPad(50), maxZoom: 15, duration: 600 });
+  // Highlight it: open its trail page once the map has drawn it.
+  map.once('idle', () => {
+    const layers = [...(state.trails ? TRAIL_LAYERS.map(l => l.id) : []), 'rider-trails'].filter(id => map.getLayer(id) && id !== 'trails-labels' && id !== 'trails-casing');
+    const f = map.queryRenderedFeatures({ layers }).find(x => x.properties.tid === r[5]) ?? map.queryRenderedFeatures({ layers }).find(x => (x.properties.name ?? '') && r[0].startsWith(String(x.properties.name)));
+    if (!f) { toast(r[0]); return; }
+    popupProps = { ...(f.properties as Record<string, string>) };
+    const g = f.geometry as Geometry; popupGeom = g.type === 'LineString' ? [g.coordinates as [number, number][]] : g.type === 'MultiLineString' ? (g.coordinates as [number, number][][]) : [];
+    const mid = popupGeom.flat()[Math.floor(popupGeom.flat().length / 2)];
+    if (useSheetDetails()) { state.detail = true; setPanel(true); if (mid) tapMarker.setLngLat(mid).addTo(map); renderPane(); $('#pane').scrollTop = 0; }
+    else if (mid) popup.setLngLat(mid).setHTML(popupHtml(popupProps)).addTo(map);
+  });
+});

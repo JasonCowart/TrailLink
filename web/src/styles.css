@@ -972,3 +972,7 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 .stbar i { display: block; background: var(--pine); border-radius: 4px 4px 0 0; min-height: 2px; }
 .stbar span { text-align: center; font-size: 10px; color: var(--quiet); order: -1; }
 .stbar em { position: absolute; top: calc(100% + 4px); left: 0; right: 0; text-align: center; font-style: normal; font-size: 11px; color: var(--quiet); }
+.searchbox input { width: 100%; box-sizing: border-box; min-height: 44px; border-radius: 12px; border: 1px solid var(--line); padding: 0 12px; font-size: 16px; background: var(--paper); color: var(--ink); }
+.searchrow { width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 8px 2px; display: flex; gap: 10px; align-items: center; color: var(--ink); }
+.searchrow .grow { display: flex; flex-direction: column; } .searchrow .quiet { font-size: 12.5px; }
+.trailx { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }

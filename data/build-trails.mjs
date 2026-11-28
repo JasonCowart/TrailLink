@@ -149,8 +149,23 @@ function midpoint(geometry) {
   const line = geometry.type === 'MultiLineString' ? geometry.coordinates.reduce((a, b) => (b.length > a.length ? b : a), []) : geometry.coordinates;
   return line?.length ? line[Math.floor(line.length / 2)] : null;
 }
+// Search index: named routes grouped by name within ~0.5° (so a long road split into many pieces is one result).
+const names = new Map();
+function bboxOf(geometry) {
+  const lines = geometry.type === 'MultiLineString' ? geometry.coordinates : [geometry.coordinates];
+  let w = 180, s = 90, e = -180, n = -90;
+  for (const l of lines) for (const [x, y] of l) { if (x < w) w = x; if (x > e) e = x; if (y < s) s = y; if (y > n) n = y; }
+  return [w, s, e, n];
+}
 const emit = (geometry, props) => {
   for (const k of Object.keys(props)) if (props[k] === undefined || props[k] === false) delete props[k];
+  const label = props.name || props.num;
+  if (label && geometry?.coordinates?.length) {
+    const b = bboxOf(geometry), key = `${String(label).toLowerCase()}|${Math.floor(b[0] * 2)}:${Math.floor(b[1] * 2)}`;
+    const r = names.get(key);
+    if (r) { r[1] = Math.min(r[1], b[0]); r[2] = Math.min(r[2], b[1]); r[3] = Math.max(r[3], b[2]); r[4] = Math.max(r[4], b[3]); }
+    else names.set(key, [props.name && props.num && !String(props.name).includes(props.num) ? `${props.name} (${props.num})` : label, ...b, props.tid ?? '', props.utv ?? '']);
+  }
   out.write(JSON.stringify({ type: 'Feature', geometry, properties: props }) + '\n');
   counts[props.src] = (counts[props.src] ?? 0) + 1;
   const m = midpoint(geometry);
@@ -200,6 +215,8 @@ writeFileSync(`${OUT}overview.geojson`, JSON.stringify({
   })),
 }));
 console.log(`overview: ${cells.size} dots`);
+writeFileSync(`${OUT}names.json`, JSON.stringify([...names.values()].map(r => [r[0], ...r.slice(1, 5).map(v => +v.toFixed(4)), r[5], r[6]])));
+console.log(`search index: ${names.size} named routes`);
 const meta = { built: new Date().toISOString(), states: STATES, counts, sources: {
   USFS: 'USDA Forest Service Motor Vehicle Use Map (EDW_MVUM_01)',
   BLM: 'BLM National GTLF Public Display (routes managed for public motorized use)',

@@ -54,6 +54,10 @@ export class OnlineCommunity implements Community {
   session: Session | null = null;
   private profileName: string | null = read('traillink.profileName', null);
   private outbox: Op[] = read('traillink.outbox', []);
+  /** Rider trails that a data update found in the official trail data (rider trail id → official trail). */
+  matches: Record<string, { tid: string; name: string | null; overlap: number }> = read('traillink.trailMatches', {});
+  /** The rider trail first mapped where this official trail runs, if any. */
+  firstMapped(tid: string) { const id = Object.keys(this.matches).find(k => this.matches[k].tid === tid); return id ? this.trails().find(t => t.id === id) ?? null : null; }
   private cachedScores = new Map<string, CommunityScore>(Object.entries(read<Record<string, CommunityScore>>('traillink.scores', {})));
   private remote: RiderTrail[] = read('traillink.remoteTrails', []);
   private confirmed = new Set<string>(read<string[]>('traillink.confirmed', []));
@@ -170,6 +174,12 @@ export class OnlineCommunity implements Community {
     // Until the database has counted it, a fresh local vote stands in for the community score.
     for (const [tid, n] of this.local.myRatings()) if (!m.has(tid)) m.set(tid, { avg: n, count: 1 });
     for (const t of this.trails()) if (!m.has(`RIDER:${t.id}`)) m.set(`RIDER:${t.id}`, { avg: t.difficulty, count: 1 });
+    // A rider trail now in the official data: its ratings count toward the official trail too.
+    for (const [id, mt] of Object.entries(this.matches)) {
+      const r = m.get(`RIDER:${id}`); if (!r) continue;
+      const o = m.get(mt.tid);
+      m.set(mt.tid, o ? { avg: (o.avg * o.count + r.avg * r.count) / (o.count + r.count), count: o.count + r.count, rig: o.rig ?? r.rig } : { ...r });
+    }
     return m;
   }
   trails() {
@@ -474,6 +484,8 @@ export class OnlineCommunity implements Community {
         this.sb.from('rig_model').select('pairs,slope').maybeSingle(),
         this.sb.from('vehicles').select('*').eq('owner_id', this.session.user.id),
       ]);
+      const matches = await this.sb.from('trail_matches').select('rider_trail_id,tid,name,overlap');
+      if (!matches.error) { this.matches = Object.fromEntries((matches.data as { rider_trail_id: string; tid: string; name: string | null; overlap: number }[]).map(r => [r.rider_trail_id, { tid: r.tid, name: r.name, overlap: Number(r.overlap) }])); write('traillink.trailMatches', this.matches); }
       if (scores.error || trails.error) throw new Error((scores.error ?? trails.error)!.message);
       this.cachedScores = new Map((scores.data as { tid: string; avg: number; count: number; rig_avg: number | null }[])
         .map(s => [s.tid, { avg: Number(s.avg), count: s.count, rig: s.rig_avg == null ? null : Number(s.rig_avg) }]));

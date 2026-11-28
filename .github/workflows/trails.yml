@@ -87,6 +87,12 @@ jobs:
       - name: Forest Service and BLM routes
         run: node data/build-trails.mjs --states "$STATES" --osm data/out/osm.geojsonseq
 
+      - name: Match rider-mapped trails to the new data
+        continue-on-error: true
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: node data/match-rider-trails.mjs data/out/trails.geojsonseq
+
       - name: Package as map tiles
         run: |
           tippecanoe -q -f -e data/out/tiles -l trails -Z5 -z12 \

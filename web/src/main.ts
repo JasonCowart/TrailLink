@@ -236,7 +236,9 @@ function popupHtml(p: Record<string, string>) {
     const t = community.trails().find(x => `RIDER:${x.id}` === p.tid);
     if (t) return badgeRowHtml(p.tid) + riderTrailHtml(t);
   }
-  return badgeRowHtml(p.tid) + trailPopupHtml(p, ratingInfo(p.tid)) + trailExtrasHtml();
+  const first = community.firstMapped(p.tid);
+  const credit = first ? `<p class="quiet">${inl(ICONS.pin, 14)} First mapped by <b>${esc(first.createdBy)}</b> on ${new Date(first.createdAt).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })} as "${esc(first.name)}". Ratings from both are combined.</p>` : '';
+  return badgeRowHtml(p.tid) + trailPopupHtml(p, ratingInfo(p.tid)) + credit + trailExtrasHtml();
 }
 // The tapped trail's shape on screen (for its length, reports along it, Navigate here and Save offline).
 let popupGeom: [number, number][][] = [];
@@ -1514,7 +1516,8 @@ async function sendInvite(email: string) {
 
 // ---------------------------------------------------------------- rider-created trails
 function riderTrailsGeo(): FeatureCollection {
-  return { type: 'FeatureCollection', features: community.trails().map(t => ({ type: 'Feature', properties: { tid: `RIDER:${t.id}`, src: 'RIDER', name: t.name, difficulty: t.difficulty }, geometry: { type: 'LineString', coordinates: t.coords } })) };
+  // Rider trails that are now in the official data are hidden (the official line carries their ratings and credit).
+  return { type: 'FeatureCollection', features: community.trails().filter(t => !community.matches[t.id]).map(t => ({ type: 'Feature', properties: { tid: `RIDER:${t.id}`, src: 'RIDER', name: t.name, difficulty: t.difficulty }, geometry: { type: 'LineString', coordinates: t.coords } })) };
 }
 function refreshRiderTrails() { (map.getSource('rider-trails') as GeoJSONSource | undefined)?.setData(riderTrailsGeo()); applyRatingStates(); }
 function riderTrailHtml(t: RiderTrail) {
@@ -2357,7 +2360,7 @@ const views: Record<Tab, () => string> = {
       <div class="btns"><button class="primary" data-act="draw">Draw on the map</button>
         ${rides.length ? `<select id="fromride" aria-label="Pick a recorded ride" style="flex:1 1 140px;min-height:44px;border-radius:12px;border:1px solid var(--line);padding:0 10px;background:var(--paper)"><option value="">From a recorded ride…</option>${rides.slice(0, 30).map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select>` : ''}</div>
       <h2>Your trails</h2>
-      ${mine.length ? mine.map(t => { const l = levelOf(t.difficulty); return `<div class="row"><span class="dchip" style="--c:${l.color}">${t.difficulty}</span><div class="grow"><b>${esc(t.name)}</b><div class="quiet">${lengthMiles(t.coords).toFixed(1)} mi · by ${esc(t.createdBy)} · ${new Date(t.createdAt).toLocaleDateString()}</div></div>
+      ${mine.length ? mine.map(t => { const l = levelOf(t.difficulty); return `<div class="row"><span class="dchip" style="--c:${l.color}">${t.difficulty}</span><div class="grow"><b>${esc(t.name)}</b><div class="quiet">${lengthMiles(t.coords).toFixed(1)} mi · by ${esc(t.createdBy)} · ${new Date(t.createdAt).toLocaleDateString()}${community.matches[t.id] ? ` · now in the official data${community.matches[t.id].name ? ` as ${esc(community.matches[t.id].name!)}` : ''}` : ''}</div></div>
         <button class="ibtn" data-showtrail="${t.id}" aria-label="Show ${esc(t.name)} on map">${ICONS.target}</button><button data-deltrail="${t.id}" aria-label="Delete ${esc(t.name)}" class="ibtn">${ICONS.x}</button></div>`; }).join('') : '<p class="quiet">None yet.</p>'}
       <h2>Your ratings</h2>
       <p class="quiet">${rated ? `You've rated ${rated} trail${rated === 1 ? '' : 's'}.` : 'Tap any trail on the map and choose "Rate difficulty".'}</p>`;

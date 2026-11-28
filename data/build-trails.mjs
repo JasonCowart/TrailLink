@@ -11,7 +11,7 @@ import { createInterface } from 'node:readline';
 import { createReadStream } from 'node:fs';
 
 const arg = (name, d) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : d; };
-const STATES = arg('states', 'CO,UT').split(',');
+const STATES = arg('states', 'CO,UT,TX').split(',');
 const OSM_FILE = arg('osm', '');
 const OUT = new URL('./out/', import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
@@ -25,6 +25,7 @@ const BBOX = {
   NM: [-109.06, 31.33, -103.0, 37.01],
   WY: [-111.06, 40.99, -104.05, 45.01],
   ID: [-117.25, 41.99, -111.04, 49.01],
+  TX: [-106.65, 25.83, -93.5, 36.51],
 };
 
 const MVUM = 'https://apps.fs.usda.gov/arcx/rest/services/EDW/EDW_MVUM_01/MapServer';

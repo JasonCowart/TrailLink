@@ -6,7 +6,7 @@ on:
     inputs:
       states:
         description: 'States (comma separated)'
-        default: 'CO,UT'
+        default: 'CO,UT,TX'
   schedule:
     - cron: '17 9 * * 1' # Mondays 09:17 UTC
 
@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
-      STATES: ${{ github.event.inputs.states || 'CO,UT' }}
+      STATES: ${{ github.event.inputs.states || 'CO,UT,TX' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -51,7 +51,7 @@ jobs:
           ok=1
           for st in ${STATES//,/ }; do
             case "$st" in
-              CO) name=colorado ;; UT) name=utah ;; AZ) name=arizona ;; NV) name=nevada ;; NM) name=new-mexico ;; WY) name=wyoming ;; ID) name=idaho ;; *) echo "unknown state $st"; exit 1 ;;
+              CO) name=colorado ;; UT) name=utah ;; AZ) name=arizona ;; NV) name=nevada ;; NM) name=new-mexico ;; WY) name=wyoming ;; ID) name=idaho ;; TX) name=texas ;; *) echo "unknown state $st"; exit 1 ;;
             esac
             got=0
             # Geofabrik first, then the openstreetmap.fr mirror of the same state extracts.

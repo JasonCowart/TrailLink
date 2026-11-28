@@ -84,7 +84,7 @@ const state = {
   openVehicles: new Set<string>(),
   groupBusy: false,
   groupError: '',
-  trailMeta: null as null | { built: string; counts: Record<string, number> },
+  trailMeta: null as null | { built: string; counts: Record<string, number>; states?: string[] },
   follow: true,
   pos: null as null | { lat: number; lon: number; acc: number; alt?: number; speed?: number; heading?: number; t: number },
   recording: null as Track | null,
@@ -281,6 +281,11 @@ function trailSpeedHtml(meters: number): string {
     : `<b>About ${est.mph} mph</b> <span class="quiet">· estimate (${esc(est.why.join(', '))}); measured once 2+ riders record it</span>`;
   return `<p class="tspeed">${inl(ICONS.gauge)} ${main}${rides ? `<br><span class="quiet">Your rides: ${Math.round(mph(m / sec))} mph (${rides})</span>` : ''}${meters >= 80 ? `<br><span class="quiet">About ${timeFor(meters, mps)} for the ${(meters / 1609.344).toFixed(1)} mi on screen, moving</span>` : ''}</p>`;
 }
+const STATE_NAMES: Record<string, string> = { CO: 'Colorado', UT: 'Utah', TX: 'Texas', AZ: 'Arizona', NV: 'Nevada', NM: 'New Mexico', WY: 'Wyoming', ID: 'Idaho' };
+function stateList(st?: string[]) {
+  const n = (st ?? ['CO', 'UT']).map(s => STATE_NAMES[s] ?? s);
+  return n.length < 3 ? n.join(' and ') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`;
+}
 function trailExtrasHtml(): string {
   if (!popupGeom.length) return '';
   const len = popupGeom.reduce((a, l) => a + lengthMiles(l), 0);
@@ -470,7 +475,7 @@ function layersPanelHtml(): string {
       <p class="quiet">${modeNote}</p>
       <label class="tg"><span><span class="mk harder">▲</span><span class="mk easier">▼</span> Mark trails that are harder or easier for my rig</span> <input type="checkbox" data-set="rigMarks" ${state.rigMarks ? 'checked' : ''}></label>
       ${state.rigMarks && !v ? '<p class="quiet">Markers appear once you add a vehicle in Me › Garage.</p>' : ''}
-      <details class="about"><summary>${inl(ICONS.info, 16)} About the trail data</summary><p class="quiet">Tap any trail for details and to rate it. Sources: Forest Service Motor Vehicle Use Maps and BLM travel plans (legal designations), plus OpenStreetMap (community data, not a legal designation). Covers ${state.trailMeta ? `${state.trailMeta.counts ? Object.values(state.trailMeta.counts).reduce((a, b) => a + b, 0).toLocaleString() : ''} routes in Colorado and Utah, updated ${new Date(state.trailMeta.built).toLocaleDateString()}` : 'Colorado and Utah'}. Always follow posted signs.</p></details>
+      <details class="about"><summary>${inl(ICONS.info, 16)} About the trail data</summary><p class="quiet">Tap any trail for details and to rate it. Sources: Forest Service Motor Vehicle Use Maps and BLM travel plans (legal designations), plus OpenStreetMap (community data, not a legal designation). Covers ${state.trailMeta ? `${state.trailMeta.counts ? Object.values(state.trailMeta.counts).reduce((a, b) => a + b, 0).toLocaleString() : ''} routes in ${stateList(state.trailMeta.states)}, updated ${new Date(state.trailMeta.built).toLocaleDateString()}` : 'the states loaded so far'}. Always follow posted signs.</p></details>
 `;
 }
 function legendPanelHtml(): string {
@@ -1391,7 +1396,7 @@ function riderStats(): RiderStats {
     reports: state.pins.filter(p => p.kind === 'report' || p.kind === 'hazard').length,
     clears: Object.values(community.myVotes).filter(v => v === 'cleared').length,
     groupRides: store.get('groupRides', 0),
-    inColorado: rodeIn(rides, 'CO'), inUtah: rodeIn(rides, 'UT'),
+    inColorado: rodeIn(rides, 'CO'), inUtah: rodeIn(rides, 'UT'), inTexas: rodeIn(rides, 'TX'),
     badgeTrails: Object.keys(community.awards).filter(k => k.startsWith('trail:')).length,
   };
 }

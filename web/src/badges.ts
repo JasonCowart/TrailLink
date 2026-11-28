@@ -64,7 +64,7 @@ export function earnedOnRide(trails: BadgeTrail[], ride: Track) {
 // ---------------------------------------------------------------- milestones
 export interface RiderStats {
   rides: number; miles: number; climbFt: number; maxRated: number; trailsAdded: number;
-  reports: number; clears: number; groupRides: number; inColorado: boolean; inUtah: boolean; badgeTrails: number;
+  reports: number; clears: number; groupRides: number; inColorado: boolean; inUtah: boolean; inTexas?: boolean; badgeTrails: number;
 }
 export interface Milestone { key: string; name: string; how: string; icon: BadgeIcon; color: string; goal: number; value: (s: RiderStats) => number; unit?: string }
 const BRONZE = '#B4723B', SILVER = '#7B8794', GOLD = '#C99A06';
@@ -83,12 +83,15 @@ export const MILESTONES: Milestone[] = [
   { key: 'pack', name: 'Pack Ride', how: 'Share your location on a group ride', icon: 'flag', color: '#1D4ED8', goal: 1, value: s => s.groupRides },
   { key: 'colorado', name: 'Colorado', how: 'Ride in Colorado', icon: 'snow', color: '#1D4ED8', goal: 1, value: s => (s.inColorado ? 1 : 0) },
   { key: 'utah', name: 'Utah', how: 'Ride in Utah', icon: 'canyon', color: '#B5482A', goal: 1, value: s => (s.inUtah ? 1 : 0) },
+  { key: 'texas', name: 'Texas', how: 'Ride in Texas', icon: 'star', color: '#B91C1C', goal: 1, value: s => (s.inTexas ? 1 : 0) },
   { key: 'collector', name: 'Badge Hunter', how: 'Earn 3 badge trails', icon: 'star', color: '#7C3AED', goal: 3, value: s => s.badgeTrails },
 ];
 // Rough state boxes (good enough for "rode in this state").
 const CO = { w: -109.06, e: -102.04, s: 36.99, n: 41.0 }, UT = { w: -114.05, e: -109.04, s: 36.99, n: 42.0 };
 export const inBox = (p: { lat: number; lon: number }, b: typeof CO) => p.lon >= b.w && p.lon <= b.e && p.lat >= b.s && p.lat <= b.n;
-export const rodeIn = (tracks: Track[], st: 'CO' | 'UT') => tracks.some(t => t.points.some(p => inBox(p, st === 'CO' ? CO : UT)));
+// Texas in three boxes (west of the Pecos, the main body, the panhandle), so New Mexico, Oklahoma and Louisiana don't count.
+const TX = [{ w: -106.65, e: -103.05, s: 25.83, n: 32.0 }, { w: -103.05, e: -94.0, s: 25.83, n: 33.9 }, { w: -103.05, e: -100.0, s: 33.9, n: 36.5 }];
+export const rodeIn = (tracks: Track[], st: 'CO' | 'UT' | 'TX') => tracks.some(t => t.points.some(p => (st === 'TX' ? TX : [st === 'CO' ? CO : UT]).some(b => inBox(p, b))));
 
 // ---------------------------------------------------------------- badge art (drawn, so it works offline and prints later)
 const ICON_PATHS: Record<BadgeIcon, string> = {

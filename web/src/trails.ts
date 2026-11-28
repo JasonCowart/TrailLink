@@ -153,7 +153,7 @@ export function trailPopupHtml(p: Record<string, string>, r: RatingInfo = { onli
     <dl>${rows.filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
     ${r.rig && r.rig.widthIn > 50 && p.utv === 'narrow' ? `<p class="warn">Your ${esc(r.rig.name)} is too wide for this trail (50" and under only).</p>` : ''}
     ${ratingHtml(p.tid, r)}
-    <div class="tp-src">Source: ${esc(SRC_TEXT[p.src] ?? p.src)}. ${p.src === 'OSM' ? 'Not an official designation.' : 'Follow posted signs; they take priority.'}</div>`;
+    <div class="tp-src">Source: ${esc(SRC_TEXT[p.src] ?? p.src)}. ${p.src === 'OSM' ? 'Not an official designation, and it may cross private land: ride only where you have the right or permission.' : 'Follow posted signs; they take priority.'}</div>`;
 }
 
 export function difficultyLegendHtml(): string {

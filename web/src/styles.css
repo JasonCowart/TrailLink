@@ -1118,3 +1118,4 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 #peek .pkwxrow { gap: 7px; column-gap: 7px; }
 #peek .pkday { gap: 2px; padding-left: 7px; font-size: 12px; }
 #peek .pkday .dn { margin-right: 1px; }
+#peek .pkday .lo { opacity: .6; font-size: 11.5px; margin-left: -1px; }

@@ -582,7 +582,7 @@ function hudPanelHtml(): string {
   return `<h3>On screen</h3>
       <p class="quiet">What floats over the map. Turn off what you don't use.</p>
       <label class="tg">Compass bar <input type="checkbox" data-set="compass" ${state.compass ? 'checked' : ''}></label>
-      <label class="tg">Radar (riders around you) <input type="checkbox" data-set="rainradar" ${state.rainRadar ? 'checked' : ''}></label>
+      <label class="tg">Radar (riders around you) <input type="checkbox" data-set="radar" ${state.radar ? 'checked' : ''}></label>
       <label class="tg">Group line (who's falling behind) <input type="checkbox" data-set="groupLine" ${state.groupLine ? 'checked' : ''}></label>
       <label class="tg">Elevation strip (ride you're recording or picked) <input type="checkbox" data-set="elevLine" ${state.elevLine ? 'checked' : ''}></label>
       <label class="tg">My recorded rides (purple lines) <input type="checkbox" data-set="myRides" ${state.myRides ? 'checked' : ''}></label>`;

@@ -18,6 +18,7 @@ import { buildGraph, loadRoadLines, loadTrailLines, progress, trackRoute, trailR
 import qrcode from 'qrcode-generator';
 import { Breadcrumbs } from './groupline.ts';
 import { KeepAwake } from './nosleep.ts';
+import { RainRadar } from './rain.ts';
 import { MAX_SECS, Recorder, canRecord, playClip, playingNow, stopClip } from './voice.ts';
 import { alertLevel, fetchAlerts, fetchForecast, hourNow, nextSun, rank, stormSoon, weekDays, wxKind, type Wx, type WxAlert } from './weather.ts';
 import { estimateMph, loadTrailFeatures, matchRide, mph, timeFor } from './speeds.ts';
@@ -200,14 +201,14 @@ const wxSpoken = new Set(store.get<string[]>('wxSpoken', []));
 let wxBusy = false;
 const wxIcon = (short: string, day = true, size = 18) => inl(ICONS[`wx_${wxKind(short, day)}` as keyof typeof ICONS] ?? ICONS.wx_sun, size);
 function untilText(ms: number) { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`; }
-const RADAR_TILES = () => `https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png?t=${Math.floor(Date.now() / 300000)}`;
+// Rain radar sits under the trails (and over the base map and public land).
+const rain = new RainRadar(map, () => TRAIL_LAYERS.map(l => l.id).find(id => map.getLayer(id)));
 function addOverlays() {
   // Public land underneath everything of ours (who manages it; private land stays clear).
   if (!map.getSource('publand')) map.addSource('publand', { type: 'raster', tiles: [PUBLAND_TILES], tileSize: 256, minzoom: 4, maxzoom: PUBLAND_MAXZOOM, attribution: 'BLM Surface Management Agency' });
   if (!map.getLayer('publand')) map.addLayer({ id: 'publand', type: 'raster', source: 'publand', paint: { 'raster-opacity': 0.5 }, layout: { visibility: state.publand ? 'visible' : 'none' } });
-  // Rain radar (NWS NEXRAD composite via Iowa State's tile cache; refreshed every 5 min while on; online only).
-  if (!map.getSource('rainradar')) map.addSource('rainradar', { type: 'raster', tiles: [RADAR_TILES()], tileSize: 256, maxzoom: 10, attribution: 'NWS NEXRAD via Iowa Environmental Mesonet' });
-  if (!map.getLayer('rainradar')) map.addLayer({ id: 'rainradar', type: 'raster', source: 'rainradar', paint: { 'raster-opacity': 0.62, 'raster-fade-duration': 0 }, layout: { visibility: state.rainRadar ? 'visible' : 'none' } });
+  // Rain radar (RainViewer, smoothed): re-added after a map style change.
+  if (state.rainRadar && rain.frames.length) rain.install();
   if (!map.getSource('trails')) map.addSource('trails', { type: 'vector', tiles: [TRAIL_TILES], minzoom: 5, maxzoom: TRAIL_MAXZOOM, promoteId: 'tid', attribution: 'USDA Forest Service MVUM, BLM GTLF, © OpenStreetMap contributors' });
   for (const l of TRAIL_LAYERS) if (!map.getLayer(l.id)) map.addLayer({ ...l, layout: { ...(l.layout ?? {}), visibility: state.trails ? 'visible' : 'none' } } as maplibregl.LayerSpecification);
   // Zoomed-out overview: dots where trails are.
@@ -512,7 +513,7 @@ function layersPanelHtml(): string {
       <label class="tg">OHV trails and roads <input type="checkbox" data-set="trails" ${state.trails ? 'checked' : ''}></label>
       <label class="tg">Forest Service map image (official MVUM drawing) <input type="checkbox" data-set="mvum" ${state.mvum ? 'checked' : ''}></label>
       <label class="tg">Public land (who manages it) <input type="checkbox" data-set="publand" ${state.publand ? 'checked' : ''}></label>
-      <label class="tg">Rain radar (live, needs signal) <input type="checkbox" data-set="rainradar" ${state.rainRadar ? 'checked' : ''}></label>
+      <label class="tg">Rain radar (last 2 hours, needs signal) <input type="checkbox" data-set="rainradar" ${state.rainRadar ? 'checked' : ''}></label>
       ${state.publand ? `<div class="landkey">${PUBLAND_LEGEND.map(([c, n]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}</div><p class="quiet">Uncoloured land is private or unknown. Public land isn't always open to vehicles: ride only on routes open to you. Saved with offline areas when on.</p>` : ''}
       <p class="quiet" style="margin:12px 0 4px"><b>Color trails by</b></p>
       <div class="seg seg4" role="group" aria-label="Color trails by">
@@ -1882,7 +1883,10 @@ new ResizeObserver(() => requestAnimationFrame(() => {
   app.style.setProperty('--rib-w', beside && !below ? `${r.width}px` : '0px');
   map.resize();
 })).observe($('#panel'));
-$('#chips').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-status]')) statusSheet(); });
+$('#chips').addEventListener('click', e => {
+  if ((e.target as HTMLElement).closest('[data-rainplay]')) { if (rain.playing) rain.stop(); else rain.play(); return; }
+  if ((e.target as HTMLElement).closest('[data-status]')) statusSheet();
+});
 setInterval(() => { if (state.recording) renderChips(); }, 30000);
 // The scale shows only while zooming, then fades.
 let scaleTimer = 0;
@@ -2563,7 +2567,7 @@ function renderChips() {
   const mph = Math.round((p?.speed ?? 0) * 2.23694);
   const text = rideMode && p?.speed != null ? `${mph} mph${state.recording ? ' · REC' : ''}` : state.recording ? `REC ${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}` : !state.online ? 'Offline' : p ? `GPS ±${p.acc} m` : 'GPS…';
   $('#chips').innerHTML = `<button class="statpill${sleepy ? ' warn' : ''}" data-status aria-label="Status: ${state.online ? 'online' : 'offline'}, GPS ${p ? `±${p.acc} m` : 'searching'}${state.recording ? ', recording' : ''}${sleepy ? ', screen may sleep' : ''}. Tap for details.">
-    <i class="sd ${state.online ? 'ok' : 'warn'}"></i><i class="sd ${gps}"></i>${state.recording ? '<i class="sd rec"></i>' : ''}<span>${text}</span>${sleepy ? '<b>!</b>' : ''}</button>`;
+    <i class="sd ${state.online ? 'ok' : 'warn'}"></i><i class="sd ${gps}"></i>${state.recording ? '<i class="sd rec"></i>' : ''}<span>${text}</span>${sleepy ? '<b>!</b>' : ''}</button>${state.rainRadar && rain.frames.length ? `<button class="statpill rainchip" data-rainplay aria-label="${rain.playing ? 'Stop the radar loop' : 'Play the last 2 hours of radar'}">${rain.playing ? ICONS.pause : ICONS.play}<span>Radar ${new Date(rain.time * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${rain.at === rain.frames.length - 1 ? ` · ${Math.max(0, Math.round((Date.now() / 1000 - rain.time) / 60))} min ago` : ''}</span></button>` : ''}`;
 }
 function statusSheet() {
   const p = state.pos, r = state.recording, st = r ? stats(r.points) : null;
@@ -2887,7 +2891,7 @@ function paneChange(e: Event) {
 $('#pane').addEventListener('change', paneChange);
 $('#sheet').addEventListener('change', e => {
   const t = e.target as HTMLInputElement;
-  if (t.dataset.set === 'rainradar') { setRadar(t.checked); if (t.checked) toast('Rain radar on. Rain shows in green, yellow and red.'); return; } // from the weather sheet
+  if (t.dataset.set === 'rainradar') { setRadar(t.checked); if (t.checked) toast('Rain radar on. Tap ▶ Radar (top left) to play the last 2 hours.'); return; } // from the weather sheet
   if (state.panel) paneChange(e);
 });
 $('#pane').addEventListener('submit', e => {
@@ -3797,11 +3801,14 @@ function updateWx() {
 }
 function setRadar(on: boolean) {
   state.rainRadar = on; store.set('rainRadar', on);
-  if (map.getLayer('rainradar')) map.setLayoutProperty('rainradar', 'visibility', on ? 'visible' : 'none');
-  if (on && !navigator.onLine) toast('Radar shows once there\'s signal.');
+  if (on) { if (!navigator.onLine) toast('Radar shows once there\'s signal.'); void rain.refresh(true).then(() => rain.show(rain.frames.length - 1)); }
+  else rain.hide();
+  renderChips();
 }
 // Fresh radar every 5 minutes while it's on.
-setInterval(() => { if (state.rainRadar && navigator.onLine) (map.getSource('rainradar') as maplibregl.RasterTileSource | undefined)?.setTiles([RADAR_TILES()]); }, 300000);
+setInterval(() => { if (state.rainRadar) void rain.refresh(); }, 300000);
+rain.onChange = () => renderChips();
+map.once('load', () => { if (state.rainRadar) void rain.refresh(true); });
 setInterval(() => { void refreshWx(); updateWx(); }, 60000);
 window.addEventListener('online', () => void refreshWx());
 function wxSheet() {

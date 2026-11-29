@@ -44,12 +44,12 @@ Project "UTV Application", doc `claude/traillink-decisions.md` (ask Jason to pas
 - Supabase project: https://yxcyqbxzggpejldkmdqe.supabase.co (publishable key is in `web/src/config.ts`).
 
 ## State at hand-off (2026-11-29)
-- Live app (built 2026-11-28 8:07 PM CT) = branch `main` up to "Weather line: high/low for each day".
-- Branch `wx-charts` (NOT live, NOT pushed): Weather Underground-style hourly charts in the weather sheet
-  (`web/src/wxcharts.ts` + wiring in `main.ts` `wxSheet()/loadGrid()/drawWxCharts()` + CSS at the end of
-  `styles.css`). The chart module was checked visually with sample data; still needs: a full local build
-  (`npm run build`), an in-app check on the weather sheet with real NWS data, then merge to `main`.
-  Note: `main` also has small unpublished commits (tools/radar checks) — harmless.
+- Live app (built 2026-11-28 8:07 PM CT) = commit "Weather line: high/low for each day (65/40°)".
+- `main` here also has commits that are NOT live yet: the Weather Underground-style hourly charts in the weather
+  sheet (`web/src/wxcharts.ts` + wiring in `main.ts` `wxSheet()/loadGrid()/drawWxCharts()` + CSS at the end of
+  `styles.css`), this file, and two harmless tool-check commits. The chart module was checked visually with sample
+  data; still needs a full local build (`npm run build`) and an in-app check on the weather sheet with real NWS data
+  before Jason publishes it.
 - Next ideas Jason has approved or is weighing: trail speeds phase 2 (fastest Get me out, color trails by speed),
   real group test ride, App Store version (Capacitor), Meshtastic mesh radios, OHV parks still to place (Creekside
   Edge in Splendora, Escondido Draw, Rosita Flats, Trees Ranch, River Run, 281 Country Club).

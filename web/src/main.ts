@@ -3793,7 +3793,7 @@ async function shareAlert(a: WxAlert, until: string) {
 function updateWx() {
   updatePeek(); drawHelp();
   const r = document.querySelector<HTMLElement>('#wxrail');
-  if (r) { const w = wxLine(true); r.innerHTML = w; r.hidden = !w; }
+  if (r) { const w = wxLine(); r.innerHTML = w; r.hidden = !w; }
 }
 function setRadar(on: boolean) {
   state.rainRadar = on; store.set('rainRadar', on);

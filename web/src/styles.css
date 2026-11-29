@@ -1115,3 +1115,6 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 #peek .pkrow { display: flex; gap: 6px; align-items: center; font-size: 12.5px; white-space: nowrap; overflow: hidden; max-width: 100%; }
 #radar.squeezed { display: none !important; }
 .pkstorm { display: inline-flex; align-items: center; gap: 2px; }
+#peek .pkwxrow { gap: 7px; column-gap: 7px; }
+#peek .pkday { gap: 2px; padding-left: 7px; font-size: 12px; }
+#peek .pkday .dn { margin-right: 1px; }

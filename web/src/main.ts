@@ -19,6 +19,7 @@ import qrcode from 'qrcode-generator';
 import { Breadcrumbs } from './groupline.ts';
 import { KeepAwake } from './nosleep.ts';
 import { MAX_SECS, Recorder, canRecord, playClip, playingNow, stopClip } from './voice.ts';
+import { alertLevel, fetchAlerts, fetchForecast, hourNow, nextSun, rank, stormSoon, wxKind, type Wx, type WxAlert } from './weather.ts';
 import { estimateMph, loadTrailFeatures, matchRide, mph, timeFor } from './speeds.ts';
 import { PULSE_MS, radarFrame, radarMarks } from './radar.ts';
 const awake = new KeepAwake();
@@ -40,6 +41,19 @@ const ICONS = {
   speaker: ico('<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>'),
   chat: ico('<path d="M4 5h16v11H9l-5 4z"/>'),
   send: ico('<path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/>'),
+  wx_sun: ico('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
+  wx_moon: ico('<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>'),
+  wx_cloud: ico('<path d="M7 18h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.4 1.5A3.3 3.3 0 0 0 7 18z"/>'),
+  wx_partly: ico('<path d="M8 4v1M3.5 6.5l.7.7M2 11h1M12.5 6.5l-.7.7"/><path d="M5.3 12.2A3.5 3.5 0 0 1 11 8.5"/><path d="M9 20h8a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.5 1.3A2.9 2.9 0 0 0 9 20z"/>'),
+  wx_partlyn: ico('<path d="M10.5 6.5A4.5 4.5 0 0 0 5 12a4.5 4.5 0 0 0 1 .8"/><path d="M9 20h8a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.5 1.3A2.9 2.9 0 0 0 9 20z"/>'),
+  wx_rain: ico('<path d="M7 15h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.4 1.5A3.3 3.3 0 0 0 7 15z"/><path d="M8 18l-1 3M12 18l-1 3M16 18l-1 3"/>'),
+  wx_storm: ico('<path d="M7 15h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.4 1.5A3.3 3.3 0 0 0 7 15z"/><path d="M12.5 14l-2.5 4h3.5l-2.5 4"/>'),
+  wx_snow: ico('<path d="M7 15h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.4 1.5A3.3 3.3 0 0 0 7 15z"/><path d="M8 19h.01M12 18h.01M16 19h.01M10 22h.01M14 22h.01"/>'),
+  wx_fog: ico('<path d="M4 9h16M3 13h18M5 17h14M8 21h8"/>'),
+  wx_wind: ico('<path d="M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7"/>'),
+  warn: ico('<path d="M12 3L2 20h20z"/><path d="M12 10v4M12 17h.01"/>'),
+  sunset: ico('<path d="M5 18a7 7 0 0 1 14 0M2 18h20M12 3v5M9 6l3 3 3-3M4.5 11.5l1.4 1M19.5 11.5l-1.4 1M3 22h18"/>'),
+  radar: ico('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12L19 5"/>'),
   mic: ico('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),
   play: ico('<path d="M8 5v14l11-7z"/>'),
   pause: ico('<path d="M8 5v14M16 5v14"/>'),
@@ -78,6 +92,8 @@ const state = {
   base: store.get<BaseMapId>('base', 'topo'),
   mvum: store.get('mvumImage', false),
   publand: store.get('publand', false),
+  rainRadar: store.get('rainRadar', false),
+  wx: store.get<Wx | null>('wx', null),
   trails: store.get('trails', true),
   colorBy: store.get<ColorBy>('colorBy', 'access'),
   draw: null as null | { coords: [number, number][] },
@@ -177,10 +193,20 @@ function applyTheme(restyleMap = true) {
 darkQuery.addEventListener('change', () => { if (state.theme === 'auto') applyTheme(); });
 
 /** Our overlays (MVUM, ride track) are re-added after every style change. */
+// Weather settings and helpers (used from startup on, so they're set up first).
+const wxHidden = new Set(store.get<string[]>('wxHidden', []));
+const wxSpoken = new Set(store.get<string[]>('wxSpoken', []));
+let wxBusy = false;
+const wxIcon = (short: string, day = true, size = 18) => inl(ICONS[`wx_${wxKind(short, day)}` as keyof typeof ICONS] ?? ICONS.wx_sun, size);
+function untilText(ms: number) { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`; }
+const RADAR_TILES = () => `https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png?t=${Math.floor(Date.now() / 300000)}`;
 function addOverlays() {
   // Public land underneath everything of ours (who manages it; private land stays clear).
   if (!map.getSource('publand')) map.addSource('publand', { type: 'raster', tiles: [PUBLAND_TILES], tileSize: 256, minzoom: 4, maxzoom: PUBLAND_MAXZOOM, attribution: 'BLM Surface Management Agency' });
   if (!map.getLayer('publand')) map.addLayer({ id: 'publand', type: 'raster', source: 'publand', paint: { 'raster-opacity': 0.5 }, layout: { visibility: state.publand ? 'visible' : 'none' } });
+  // Rain radar (NWS NEXRAD composite via Iowa State's tile cache; refreshed every 5 min while on; online only).
+  if (!map.getSource('rainradar')) map.addSource('rainradar', { type: 'raster', tiles: [RADAR_TILES()], tileSize: 256, maxzoom: 10, attribution: 'NWS NEXRAD via Iowa Environmental Mesonet' });
+  if (!map.getLayer('rainradar')) map.addLayer({ id: 'rainradar', type: 'raster', source: 'rainradar', paint: { 'raster-opacity': 0.62, 'raster-fade-duration': 0 }, layout: { visibility: state.rainRadar ? 'visible' : 'none' } });
   if (!map.getSource('trails')) map.addSource('trails', { type: 'vector', tiles: [TRAIL_TILES], minzoom: 5, maxzoom: TRAIL_MAXZOOM, promoteId: 'tid', attribution: 'USDA Forest Service MVUM, BLM GTLF, © OpenStreetMap contributors' });
   for (const l of TRAIL_LAYERS) if (!map.getLayer(l.id)) map.addLayer({ ...l, layout: { ...(l.layout ?? {}), visibility: state.trails ? 'visible' : 'none' } } as maplibregl.LayerSpecification);
   // Zoomed-out overview: dots where trails are.
@@ -485,6 +511,7 @@ function layersPanelHtml(): string {
       <label class="tg">OHV trails and roads <input type="checkbox" data-set="trails" ${state.trails ? 'checked' : ''}></label>
       <label class="tg">Forest Service map image (official MVUM drawing) <input type="checkbox" data-set="mvum" ${state.mvum ? 'checked' : ''}></label>
       <label class="tg">Public land (who manages it) <input type="checkbox" data-set="publand" ${state.publand ? 'checked' : ''}></label>
+      <label class="tg">Rain radar (live, needs signal) <input type="checkbox" data-set="rainradar" ${state.rainRadar ? 'checked' : ''}></label>
       ${state.publand ? `<div class="landkey">${PUBLAND_LEGEND.map(([c, n]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}</div><p class="quiet">Uncoloured land is private or unknown. Public land isn't always open to vehicles: ride only on routes open to you. Saved with offline areas when on.</p>` : ''}
       <p class="quiet" style="margin:12px 0 4px"><b>Color trails by</b></p>
       <div class="seg seg4" role="group" aria-label="Color trails by">
@@ -937,11 +964,19 @@ new ResizeObserver(() => { if (helpBanner.offsetHeight) $('#mapwrap').style.setP
 const helpMarkers = new Map<string, maplibregl.Marker>();
 function drawHelp() {
   const helps = community.signedIn ? chat.activeHelps(community.group?.id) : [];
-  $('#mapwrap').classList.toggle('helpon', helps.length > 0);
+  const wa = helps.length ? null : bannerAlert();
+  $('#mapwrap').classList.toggle('helpon', helps.length > 0 || !!wa);
+  helpBanner.classList.toggle('wx', !!wa);
+  helpBanner.classList.remove('warn', 'watch', 'advisory');
+  if (wa) {
+    helpBanner.hidden = false; helpBanner.classList.remove('mine'); helpBanner.classList.add(alertLevel(wa));
+    helpBanner.innerHTML = `<span class="hbbeacon wxb" aria-hidden="true">${ICONS.warn}</span><span class="hbtext"><b>${esc(wa.event)}</b><small>${wa.ends ? `until ${timeOf(new Date(wa.ends).toISOString())}` : 'in effect'} · tap for details</small></span>
+      <button class="hbgo" data-wxclose="${esc(wa.id)}" aria-label="Hide this alert">${ICONS.x}</button>`;
+  }
   // My alert was cleared (I'm OK, maybe on another phone): my SOS pins stop strobing.
   if (sosStrobing && !myHelpActive()) sosOkAll();
   sosStrobing = myHelpActive();
-  helpBanner.hidden = !helps.length;
+  if (!wa) helpBanner.hidden = !helps.length;
   if (helps.length) {
     const h = helps[0], mine = h.riderId === community.uid, at = helpSpot(h);
     const where = !mine && at && state.pos ? ` · ${(distanceM(state.pos, at) / 1609.344).toFixed(1)} mi ${compass(bearingDeg(state.pos, at))}` : '';
@@ -967,6 +1002,11 @@ function drawHelp() {
 }
 helpBanner.addEventListener('click', e => {
   const t = e.target as HTMLElement;
+  if (helpBanner.classList.contains('wx')) {
+    const x = t.closest<HTMLElement>('[data-wxclose]');
+    if (x) { wxHidden.add(x.dataset.wxclose!); store.set('wxHidden', [...wxHidden].slice(-30)); drawHelp(); return; }
+    wxSheet(); return;
+  }
   const ok = t.closest<HTMLElement>('[data-helpok]');
   if (ok) { try { chat.send('helpclear', "I'm OK", undefined, ok.dataset.helpok); toast('Help alert cleared for everyone.'); } catch (err) { toast((err as Error).message); } sosOkAll(); return; }
   const id = t.closest<HTMLElement>('[data-helpgo]')?.dataset.helpgo ?? chat.activeHelps(community.group?.id)[0]?.id;
@@ -1911,6 +1951,7 @@ function onPosition(p: GeolocationPosition) {
   const wasFollowingFar = state.follow && map.getZoom() < 13;
   state.pos = { lat: c.latitude, lon: c.longitude, acc: Math.round(c.accuracy), alt: c.altitude ?? undefined, speed: c.speed ?? undefined, heading: c.heading ?? undefined, t: p.timestamp };
   glideTo({ lat: c.latitude, lon: c.longitude });
+  if (!state.wx || Date.now() - state.wx.alertsAt > 5 * 60000) void refreshWx();
   drawHeading(); updateRideMode(); updateGuide(); drawGroupLine();
   if (wasFollowingFar) map.easeTo({ center: [c.longitude, c.latitude], zoom: 13, duration: 600 });
   if (state.recording) {
@@ -2832,6 +2873,7 @@ function paneChange(e: Event) {
   if (t.id === 'fromride' && t.value) { const ride = state.tracks.find(r => r.id === t.value); if (ride) startRideEdit(ride.id); t.value = ''; }
   if (t.dataset.set === 'trails') { state.trails = t.checked; store.set('trails', t.checked); for (const l of [...TRAIL_LAYERS, ...OVERVIEW_LAYERS, { id: 'parks-dot' }, { id: 'parks-label' }]) if (map.getLayer(l.id)) map.setLayoutProperty(l.id, 'visibility', t.checked ? 'visible' : 'none'); if (!t.checked) popup.remove(); applyRigMarks(); }
   if (t.dataset.set === 'rigMarks') { state.rigMarks = t.checked; store.set('rigMarks', t.checked); applyRigMarks(); renderPane(); }
+  if (t.dataset.set === 'rainradar') setRadar(t.checked);
   if (t.dataset.set === 'publand') { state.publand = t.checked; store.set('publand', t.checked); if (map.getLayer('publand')) map.setLayoutProperty('publand', 'visibility', t.checked ? 'visible' : 'none'); refreshPanel(); }
   if (t.dataset.set === 'mvum') { state.mvum = t.checked; store.set('mvumImage', t.checked); if (map.getLayer('mvum')) map.setLayoutProperty('mvum', 'visibility', t.checked ? 'visible' : 'none'); }
   if (t.dataset.set === 'myRides') { state.myRides = t.checked; store.set('myRides', t.checked); applyMyRides(); }
@@ -3174,6 +3216,7 @@ map.on('load', drawPins);
 startGps();
 void applyWakeLock();
 updateRecBtn();
+updateWx(); // last saved forecast right away; a fresh one after the first GPS fix
 
 // ---------------------------------------------------------------- map buttons fit the map
 // When the panel is open the map gets short: shrink the side buttons, then drop the ones also reachable
@@ -3664,9 +3707,107 @@ updateStrips();
 // ---------------------------------------------------------------- pull-up sheet
 // Drag the grabber (or the tabs) up or down: it follows your finger and settles at peek, half or full height.
 // Tap the grabber to open or close. The peek line shows what matters now (recording, group).
+// ---------------------------------------------------------------- weather
+// Forecast and alerts from the National Weather Service for where you are: refreshed every 15 min (alerts every
+// 5 min) with signal, or after moving 15 km; the last forecast stays on the phone. Shown on the line under the
+// SOS / chat / Report row (upright) or in the side tab ribbon (sideways); tap for the full forecast. Alerts use the
+// help banner when no rider needs help, and are spoken once.
+function liveAlerts(): WxAlert[] {
+  const w = state.wx; if (!w) return [];
+  return w.alerts.filter(a => !a.ends || a.ends > Date.now());
+}
+/** The alert for the banner: warnings and watches (advisories only in the forecast sheet), not hidden by the rider. */
+function bannerAlert(): WxAlert | null {
+  return liveAlerts().filter(a => alertLevel(a) !== 'advisory' && !wxHidden.has(a.id)).sort((x, y) => rank(y) - rank(x))[0] ?? null;
+}
+/** "72° ☀ · NW 8 · 20% · ☼ 1h 40m" (short on a narrow line). */
+function wxLine(compact = false): string {
+  const w = state.wx, at = state.pos ?? (w ? { lat: w.lat, lon: w.lon } : null);
+  const parts: string[] = [];
+  if (w && Date.now() - w.at < 6 * 3600000) {
+    const h = hourNow(w);
+    if (h) {
+      parts.push(`${wxIcon(h.short, h.day, 16)}<b>${h.temp}°</b>`);
+      if (h.wind >= 5) parts.push(`${h.dir} ${h.wind}`);
+      const storm = stormSoon(w.hours);
+      if (storm) parts.push(`<span class="pkstorm">Storms ~${new Date(storm.t).toLocaleTimeString([], { hour: 'numeric' })}</span>`);
+      else if (h.pop >= 20 && !compact) parts.push(`${h.pop}% rain`);
+    }
+  }
+  if (at) {
+    const sun = nextSun(at.lat, at.lon);
+    if (!sun.dark && sun.set) parts.push(`${inl(ICONS.sunset, 15)}${untilText(sun.set - Date.now())}`);
+  }
+  return parts.join('<em>·</em>');
+}
+async function refreshWx(force = false) {
+  const p = state.pos; if (!p || !navigator.onLine || wxBusy) return;
+  const w = state.wx, moved = !w || distanceM(p, { lat: w.lat, lon: w.lon }) > 15000;
+  const needF = force || moved || Date.now() - w.at > 15 * 60000, needA = needF || Date.now() - (w?.alertsAt ?? 0) > 5 * 60000;
+  if (!needF && !needA) return;
+  wxBusy = true;
+  try {
+    const f = needF ? await fetchForecast(p.lat, p.lon) : w!;
+    const alerts = await fetchAlerts(p.lat, p.lon).catch(() => w?.alerts ?? []);
+    state.wx = { ...f, alerts, alertsAt: Date.now() };
+    store.set('wx', state.wx);
+    announceAlerts();
+  } catch { /* no signal or service busy: keep the last one */ }
+  finally { wxBusy = false; updateWx(); }
+}
+/** New warnings and watches: spoken once, a buzz and a toast. */
+function announceAlerts() {
+  for (const a of liveAlerts()) {
+    if (wxSpoken.has(a.id) || alertLevel(a) === 'advisory') continue;
+    wxSpoken.add(a.id);
+    const until = a.ends ? ` until ${new Date(a.ends).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : '';
+    speak(`Weather alert. ${a.event}${until}.`, alertLevel(a) === 'warn');
+    navigator.vibrate?.([200, 100, 200]);
+    toast(`${a.event}${until}`);
+  }
+  store.set('wxSpoken', [...wxSpoken].slice(-50));
+}
+function updateWx() {
+  updatePeek(); drawHelp();
+  const r = document.querySelector<HTMLElement>('#wxrail');
+  if (r) { const w = wxLine(true); r.innerHTML = w; r.hidden = !w; }
+}
+function setRadar(on: boolean) {
+  state.rainRadar = on; store.set('rainRadar', on);
+  if (map.getLayer('rainradar')) map.setLayoutProperty('rainradar', 'visibility', on ? 'visible' : 'none');
+  if (on && !navigator.onLine) toast('Radar shows once there\'s signal.');
+}
+// Fresh radar every 5 minutes while it's on.
+setInterval(() => { if (state.rainRadar && navigator.onLine) (map.getSource('rainradar') as maplibregl.RasterTileSource | undefined)?.setTiles([RADAR_TILES()]); }, 300000);
+setInterval(() => { void refreshWx(); updateWx(); }, 60000);
+window.addEventListener('online', () => void refreshWx());
+function wxSheet() {
+  const w = state.wx, at = state.pos ?? (w ? { lat: w.lat, lon: w.lon } : null);
+  const sun = at ? nextSun(at.lat, at.lon) : null;
+  const t = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const alerts = liveAlerts();
+  const h = w ? hourNow(w) : null, storm = w ? stormSoon(w.hours) : null;
+  sheet(`<h3>Weather${w?.place ? ` near ${esc(w.place)}` : ''}</h3>
+    ${w ? `<p class="quiet">National Weather Service · as of ${t(w.at)}${!navigator.onLine ? ' · no signal, showing the last forecast' : ''}</p>` : `<p class="quiet">${navigator.onLine ? 'Getting the forecast…' : 'No forecast saved yet: it loads once there\'s signal.'}</p>`}
+    ${alerts.map(a => `<details class="wxalert ${alertLevel(a)}"${alerts.length === 1 ? ' open' : ''}><summary>${inl(ICONS.warn, 16)} <b>${esc(a.event)}</b>${a.ends ? ` · until ${t(a.ends)}` : ''}</summary><p>${esc(a.headline)}</p>${a.instruction ? `<p><b>What to do:</b> ${esc(a.instruction)}</p>` : ''}<p class="quiet">${esc(a.description.slice(0, 900))}</p></details>`).join('')}
+    ${h ? `<div class="wxnow">${wxIcon(h.short, h.day, 40)}<div><b>${h.temp}°F</b> ${esc(h.short)}<br><span class="quiet">Wind ${h.dir} ${h.wind} mph · ${h.pop}% chance of rain</span></div></div>` : ''}
+    ${storm ? `<p class="wxstorm">${inl(ICONS.wx_storm, 18)} Thunderstorms likely around ${new Date(storm.t).toLocaleTimeString([], { hour: 'numeric' })}. Lightning: get off ridges and out of open ground.</p>` : ''}
+    ${sun ? `<p>${inl(ICONS.sunset, 18)} ${sun.dark ? `Dark now · sunrise ${sun.rise ? t(sun.rise) : '–'}` : `Sunset ${sun.set ? t(sun.set) : '–'} · ${sun.set ? untilText(sun.set - Date.now()) : ''} of daylight left`}</p>` : ''}
+    ${w ? `<div class="wxhours">${w.hours.filter(x => x.t + 3600000 > Date.now()).slice(0, 18).map(x => `<div><span>${new Date(x.t).toLocaleTimeString([], { hour: 'numeric' })}</span>${wxIcon(x.short, x.day, 22)}<b>${x.temp}°</b><small>${x.pop ? `${x.pop}%` : ''}</small><small>${x.wind}</small></div>`).join('')}</div>
+      <p class="quiet wxkey">Hour · temperature · rain chance · wind mph</p>
+      ${w.days.map(d => `<div class="row wxday">${wxIcon(d.short, d.day, 22)}<span class="grow"><b>${esc(d.name)}</b> ${d.day ? 'high' : 'low'} ${d.temp}°<br><span class="quiet">${esc(d.short)}${d.pop ? ` · ${d.pop}% rain` : ''}</span></span></div>`).join('')}` : ''}
+    <label class="tg">${inl(ICONS.radar, 18)} Rain radar on the map <input type="checkbox" data-set="rainradar" ${state.rainRadar ? 'checked' : ''}></label>`);
+  void refreshWx().then(() => { if (!$('#sheet').hidden && $('#sheet-body h3')?.textContent?.startsWith('Weather')) { /* refreshed: redraw once */ } });
+}
+document.addEventListener('click', e => {
+  const b = (e.target as HTMLElement).closest('[data-wx], #wxrail');
+  if (!b) return;
+  e.stopPropagation(); e.preventDefault(); wxSheet();
+}, true);
 function updatePeek() {
   const r = state.recording, g = community.group;
   const parts: string[] = [];
+  const w = wxLine(); if (w) parts.push(`<button class="pkwx" data-wx aria-label="Weather">${w}</button>`);
   if (r) { const st = stats(r.points), mins = Math.floor((Date.now() - r.startedAt) / 60000); parts.push(`<b class="pkrec">● ${st.miles.toFixed(1)} mi · ${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}</b>`); }
   if (g) parts.push(`<span>${esc(g.name)} · ${community.members.length} rider${community.members.length === 1 ? '' : 's'}</span>`);
   $('#peek').innerHTML = parts.join('<em>·</em>');

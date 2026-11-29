@@ -193,6 +193,12 @@ function applyTheme(restyleMap = true) {
 darkQuery.addEventListener('change', () => { if (state.theme === 'auto') applyTheme(); });
 
 /** Our overlays (MVUM, ride track) are re-added after every style change. */
+// Weather settings and helpers (used from startup on, so they're set up first).
+const wxHidden = new Set(store.get<string[]>('wxHidden', []));
+const wxSpoken = new Set(store.get<string[]>('wxSpoken', []));
+let wxBusy = false;
+const wxIcon = (short: string, day = true, size = 18) => inl(ICONS[`wx_${wxKind(short, day)}` as keyof typeof ICONS] ?? ICONS.wx_sun, size);
+function untilText(ms: number) { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`; }
 const RADAR_TILES = () => `https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png?t=${Math.floor(Date.now() / 300000)}`;
 function addOverlays() {
   // Public land underneath everything of ours (who manages it; private land stays clear).
@@ -3706,9 +3712,6 @@ updateStrips();
 // 5 min) with signal, or after moving 15 km; the last forecast stays on the phone. Shown on the line under the
 // SOS / chat / Report row (upright) or in the side tab ribbon (sideways); tap for the full forecast. Alerts use the
 // help banner when no rider needs help, and are spoken once.
-const wxHidden = new Set(store.get<string[]>('wxHidden', []));
-const wxSpoken = new Set(store.get<string[]>('wxSpoken', []));
-let wxBusy = false;
 function liveAlerts(): WxAlert[] {
   const w = state.wx; if (!w) return [];
   return w.alerts.filter(a => !a.ends || a.ends > Date.now());
@@ -3717,8 +3720,6 @@ function liveAlerts(): WxAlert[] {
 function bannerAlert(): WxAlert | null {
   return liveAlerts().filter(a => alertLevel(a) !== 'advisory' && !wxHidden.has(a.id)).sort((x, y) => rank(y) - rank(x))[0] ?? null;
 }
-const wxIcon = (short: string, day = true, size = 18) => inl(ICONS[`wx_${wxKind(short, day)}` as keyof typeof ICONS] ?? ICONS.wx_sun, size);
-function untilText(ms: number) { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`; }
 /** "72° ☀ · NW 8 · 20% · ☼ 1h 40m" (short on a narrow line). */
 function wxLine(compact = false): string {
   const w = state.wx, at = state.pos ?? (w ? { lat: w.lat, lon: w.lon } : null);

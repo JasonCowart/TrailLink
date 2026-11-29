@@ -3739,9 +3739,9 @@ function wxLine(compact = false): string {
     const h = hourNow(w);
     if (h) {
       parts.push(`${wxIcon(h.short, h.day, 16)}<b>${h.temp}°</b>`);
-      if (h.wind >= 5) parts.push(`${h.dir} ${h.wind}`);
+      if (h.wind >= 5 && !compact) parts.push(`${h.dir} ${h.wind}`);
       const storm = stormSoon(w.hours);
-      if (storm) parts.push(`<span class="pkstorm">Storms ~${new Date(storm.t).toLocaleTimeString([], { hour: 'numeric' })}</span>`);
+      if (storm) parts.push(`<span class="pkstorm">${inl(ICONS.wx_storm, 14)}${new Date(storm.t).toLocaleTimeString([], { hour: 'numeric' })}</span>`);
       else if (h.pop >= 20 && !compact) parts.push(`${h.pop}% rain`);
     }
   }
@@ -3831,7 +3831,7 @@ document.addEventListener('click', e => {
 function updatePeek() {
   const r = state.recording, g = community.group;
   const parts: string[] = [];
-  const w = wxLine(), week = wxWeekLine();
+  const week = wxWeekLine(), w = wxLine(!!week);
   const wxRow = w || week ? `<div class="pkwxrow" data-wx role="button" aria-label="Weather forecast">${w ? `<span class="pkwx">${w}</span>` : ''}${week}</div>` : '';
   if (r) { const st = stats(r.points), mins = Math.floor((Date.now() - r.startedAt) / 60000); parts.push(`<b class="pkrec">● ${st.miles.toFixed(1)} mi · ${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}</b>`); }
   if (g) parts.push(`<span>${esc(g.name)} · ${community.members.length} rider${community.members.length === 1 ? '' : 's'}</span>`);
@@ -3841,7 +3841,7 @@ function updatePeek() {
 function wxWeekLine(): string {
   const w = state.wx; if (!w || Date.now() - w.at > 24 * 3600000) return '';
   const days = weekDays(w.days).filter(d => d.label !== 'Today' && d.label !== 'Tonight');
-  return days.length ? `<span class="pkdays">${days.map(d => `<span class="pkday"><i>${esc(d.label)}</i>${wxIcon(d.short, true, 14)}<b>${d.hi ?? d.lo}°</b>${d.pop >= 30 ? `<small>${d.pop}%</small>` : ''}</span>`).join('')}</span>` : '';
+  return days.length ? `<span class="pkdays">${days.map(d => `<span class="pkday"><span class="dn">${esc(d.label)}</span>${wxIcon(d.short, true, 14)}<b>${d.hi ?? d.lo}°</b>${d.pop >= 30 ? `<small>${d.pop}%</small>` : ''}</span>`).join('')}</span>` : '';
 }
 setInterval(updatePeek, 15000);
 {

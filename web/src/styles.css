@@ -1109,8 +1109,9 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 #peek .pkwx { display: inline-flex; align-items: center; gap: 5px; height: 26px; }
 #peek .pkdays { display: contents; }
 #peek .pkday { display: inline-flex; align-items: center; gap: 3px; height: 26px; font-size: 12.5px; padding-left: 9px; border-left: 1px solid rgba(255,255,255,.14); }
-#peek .pkday i { font-style: normal; opacity: .75; } #peek .pkday b { font-weight: 700; }
+#peek .pkday .dn { opacity: .75; } #peek .pkday b { font-weight: 700; }
 #peek .pkday small { color: #38BDF8; font-size: 11px; }
 #peek .pkday svg { width: 14px; height: 14px; }
 #peek .pkrow { display: flex; gap: 6px; align-items: center; font-size: 12.5px; white-space: nowrap; overflow: hidden; max-width: 100%; }
 #radar.squeezed { display: none !important; }
+.pkstorm { display: inline-flex; align-items: center; gap: 2px; }

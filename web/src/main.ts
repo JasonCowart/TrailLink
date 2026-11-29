@@ -20,7 +20,8 @@ import { Breadcrumbs } from './groupline.ts';
 import { KeepAwake } from './nosleep.ts';
 import { RainRadar } from './rain.ts';
 import { MAX_SECS, Recorder, canRecord, playClip, playingNow, stopClip } from './voice.ts';
-import { alertLevel, fetchAlerts, fetchForecast, hourNow, nextSun, rank, stormSoon, weekDays, wxKind, type Wx, type WxAlert } from './weather.ts';
+import { alertLevel, fetchAlerts, fetchForecast, hourNow, nextSun, rank, stormSoon, sunTimes, weekDays, wxKind, type Wx, type WxAlert } from './weather.ts';
+import { attachCharts, fetchGrid, wxChartsHtml, type DayHead } from './wxcharts.ts';
 import { estimateMph, loadTrailFeatures, matchRide, mph, timeFor } from './speeds.ts';
 import { PULSE_MS, radarFrame, radarMarks } from './radar.ts';
 const awake = new KeepAwake();
@@ -3764,7 +3765,7 @@ async function refreshWx(force = false) {
   try {
     const f = needF ? await fetchForecast(p.lat, p.lon) : w!;
     const alerts = await fetchAlerts(p.lat, p.lon).catch(() => w?.alerts ?? []);
-    state.wx = { ...f, alerts, alertsAt: Date.now() };
+    state.wx = { ...f, alerts, alertsAt: Date.now(), grid: w?.grid && f.gridUrl === w.gridUrl ? w.grid : undefined };
     store.set('wx', state.wx);
     announceAlerts();
   } catch { /* no signal or service busy: keep the last one */ }
@@ -3826,9 +3827,38 @@ function wxSheet() {
     ${sun ? `<p>${inl(ICONS.sunset, 18)} ${sun.dark ? `Dark now · sunrise ${sun.rise ? t(sun.rise) : '–'}` : `Sunset ${sun.set ? t(sun.set) : '–'} · ${sun.set ? untilText(sun.set - Date.now()) : ''} of daylight left`}</p>` : ''}
     ${w ? `<div class="wxhours">${w.hours.filter(x => x.t + 3600000 > Date.now()).slice(0, 18).map(x => `<div><span>${new Date(x.t).toLocaleTimeString([], { hour: 'numeric' })}</span>${wxIcon(x.short, x.day, 22)}<b>${x.temp}°</b><small>${x.pop ? `${x.pop}%` : ''}</small><small>${x.wind}</small></div>`).join('')}</div>
       <p class="quiet wxkey">Hour · temperature · rain chance · wind mph</p>
-      ${w.days.slice(0, 6).map(d => `<div class="row wxday">${wxIcon(d.short, d.day, 22)}<span class="grow"><b>${esc(d.name)}</b> ${d.day ? 'high' : 'low'} ${d.temp}°<br><span class="quiet">${esc(d.short)}${d.pop ? ` · ${d.pop}% rain` : ''}</span></span></div>`).join('')}` : ''}
+      <div id="wxchartsbox">${w.grid ? '' : `<p class="quiet">${navigator.onLine ? 'Loading the hourly charts…' : 'Hourly charts load once there\'s signal.'}</p>`}</div>` : ''}
     <label class="tg">${inl(ICONS.radar, 18)} Rain radar on the map <input type="checkbox" data-set="rainradar" ${state.rainRadar ? 'checked' : ''}></label>`);
-  void refreshWx().then(() => { if (!$('#sheet').hidden && $('#sheet-body h3')?.textContent?.startsWith('Weather')) { /* refreshed: redraw once */ } });
+  drawWxCharts();
+  void loadGrid();
+}
+/** The hourly grid for the charts: loaded when the weather sheet opens, at most once an hour. */
+async function loadGrid() {
+  const w = state.wx; if (!w?.gridUrl || !navigator.onLine) return;
+  if (w.grid && Date.now() - w.grid.at < 3600000) return;
+  try { w.grid = await fetchGrid(w.gridUrl); store.set('wx', w); drawWxCharts(); }
+  catch { const b = document.querySelector('#wxchartsbox'); if (b && !w.grid) b.innerHTML = '<p class="quiet">Couldn\'t load the hourly charts. Try again in a bit.</p>'; }
+}
+function drawWxCharts() {
+  const box = document.querySelector<HTMLElement>('#wxchartsbox'), w = state.wx;
+  if (!box || !w?.grid) return;
+  // Night = sunset to sunrise at the forecast spot.
+  const nights = (t0: number, n: number): [number, number][] => {
+    const out: [number, number][] = [];
+    for (let k = -1; k <= Math.ceil(n / 24); k++) {
+      const a = sunTimes(w.lat, w.lon, new Date(t0 + k * 86400000 + 12 * 3600000)), b = sunTimes(w.lat, w.lon, new Date(t0 + (k + 1) * 86400000 + 12 * 3600000));
+      if (a.set && b.rise) out.push([a.set, b.rise]);
+    }
+    return out;
+  };
+  const heads: DayHead[] = [];
+  w.days.forEach((d, i) => {
+    if (!d.t) return;
+    if (d.day) heads.push({ t: d.t, hi: d.temp, lo: w.days[i + 1] && !w.days[i + 1].day ? w.days[i + 1].temp : null, icon: '', short: d.short });
+    else if (i === 0) heads.push({ t: d.t, hi: null, lo: d.temp, icon: '', short: d.short });
+  });
+  box.innerHTML = wxChartsHtml(w.grid, heads, nights, (sh, day, size) => wxIcon(sh, day, size));
+  attachCharts(box, w.grid);
 }
 document.addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('[data-wx], #wxrail');

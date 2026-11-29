@@ -4,7 +4,8 @@
 export interface Hour { t: number; temp: number; short: string; pop: number; wind: number; dir: string; day: boolean }
 export interface Day { name: string; t?: number; temp: number; short: string; pop: number; day: boolean; detail: string }
 export interface WxAlert { id: string; event: string; severity: string; urgency: string; headline: string; description: string; instruction: string; ends: number | null; sent: number }
-export interface Wx { at: number; lat: number; lon: number; place: string; hours: Hour[]; days: Day[]; alerts: WxAlert[]; alertsAt: number }
+export interface Wx { at: number; lat: number; lon: number; place: string; hours: Hour[]; days: Day[]; alerts: WxAlert[]; alertsAt: number;
+  /** NWS hourly grid URL, and the grid itself once loaded (for the charts). */ gridUrl?: string; grid?: import('./wxcharts.ts').Grid }
 
 const API = 'https://api.weather.gov';
 const get = async (url: string) => {
@@ -14,7 +15,7 @@ const get = async (url: string) => {
 };
 const n = (v: unknown) => (typeof v === 'object' && v ? Number((v as { value: number }).value ?? 0) : Number(v ?? 0));
 
-export async function fetchForecast(lat: number, lon: number): Promise<Omit<Wx, 'alerts' | 'alertsAt'>> {
+export async function fetchForecast(lat: number, lon: number): Promise<Omit<Wx, 'alerts' | 'alertsAt' | 'grid'>> {
   const pt = await get(`${API}/points/${lat.toFixed(4)},${lon.toFixed(4)}`);
   const p = pt.properties;
   const [hourly, daily] = await Promise.all([get(p.forecastHourly), get(p.forecast)]);
@@ -26,7 +27,7 @@ export async function fetchForecast(lat: number, lon: number): Promise<Omit<Wx, 
   const days: Day[] = (daily.properties.periods as Record<string, unknown>[]).slice(0, 14).map(d => ({
     name: String(d.name), t: Date.parse(String(d.startTime)), temp: Number(d.temperature), short: String(d.shortForecast), pop: n(d.probabilityOfPrecipitation), day: Boolean(d.isDaytime), detail: String(d.detailedForecast ?? ''),
   }));
-  return { at: Date.now(), lat, lon, place: rl ? `${rl.city}, ${rl.state}` : '', hours, days };
+  return { at: Date.now(), lat, lon, place: rl ? `${rl.city}, ${rl.state}` : '', hours, days, gridUrl: p.forecastGridData };
 }
 
 export async function fetchAlerts(lat: number, lon: number): Promise<WxAlert[]> {

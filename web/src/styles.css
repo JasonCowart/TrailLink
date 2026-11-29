@@ -1122,3 +1122,28 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 #peek .pkwxrow { column-gap: 6px; } #peek .pkday { padding-left: 6px; font-size: 11.5px; } #peek .pkday svg { margin: 0 1px; }
 .rainchip svg { width: 14px; height: 14px; fill: #38BDF8; stroke: #38BDF8; }
 .rainchip span { font-variant-numeric: tabular-nums; }
+/* Hourly weather charts (Weather Underground style): always on a dark card so the colours pop */
+.wxcharts { margin: 10px -6px 4px; background: #16191D; border-radius: 14px; padding: 8px 0 8px; color: #E5E7EB; }
+.wxread { min-height: 40px; padding: 2px 12px 6px; font-size: 13px; line-height: 1.4; color: #CBD5E1; }
+.wxread b { color: #fff; margin-right: 6px; } .wxread .r { color: #FB7185; font-weight: 800; font-size: 15px; } .wxread .b { color: #7DD3FC; font-weight: 700; } .wxread .q { color: #94A3B8; }
+.wxscroll { overflow-x: auto; overflow-y: hidden; padding: 0 0 4px 34px; scrollbar-width: none; -webkit-overflow-scrolling: touch; position: relative; }
+.wxscroll::-webkit-scrollbar { display: none; }
+.wxdays { display: flex; }
+.wxd { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px 6px; border-left: 1px solid rgba(255,255,255,.12); font-size: 12px; text-align: center; }
+.wxd b { font-size: 13px; color: #fff; } .wxd small { color: #CBD5E1; line-height: 1.15; min-height: 28px; font-size: 11.5px; }
+.wxhl .hi { color: #FB7185; font-style: normal; font-weight: 700; } .wxhl .lo { color: #60A5FA; font-style: normal; font-weight: 700; } .wxhl { color: #94A3B8; }
+.wxd svg { width: 40px; height: 40px; } .wxrain { color: #BAE6FD; font-size: 11.5px; } .wxrain svg { width: 10px; height: 12px; vertical-align: -1px; }
+.wxct { position: sticky; left: 0; margin: 8px 0 2px -30px; padding-left: 4px; font: 700 11px/1 Barlow, system-ui, sans-serif; letter-spacing: .4px; text-transform: uppercase; color: #94A3B8; width: max-content; }
+.wxc { position: relative; } .wxc svg { display: block; }
+.wxc .wxcur { stroke: #FDE68A; stroke-width: 1.6; }
+.wxcy { position: sticky; left: 0; width: 0; height: 0; } 
+.wxc .wxcy { position: absolute; left: 0; top: 0; }
+.wxcy span { position: absolute; transform: translateY(-50%); font-size: 10.5px; color: #94A3B8; right: 2px; text-align: right; white-space: nowrap; }
+.wxkeys { padding: 8px 12px 0; display: grid; gap: 4px; font-size: 12px; color: #CBD5E1; }
+.wxkeys > div { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.wxkeys span { display: inline-flex; align-items: center; gap: 5px; } .wxkeys i { width: 16px; height: 4px; border-radius: 2px; display: inline-block; }
+.wxsrc { padding: 6px 12px 0; margin: 0; font-size: 11px; }
+.wxc { display: flex; }
+.wxc .wxcy, .wxcy { position: sticky; left: 0; top: auto; width: 0; height: auto; flex: none; z-index: 1; }
+.wxcy span { background: #16191D; padding: 0 3px 0 4px; border-radius: 3px; }
+.wxc svg { flex: none; }

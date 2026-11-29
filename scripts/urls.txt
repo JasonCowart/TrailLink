@@ -1,5 +1,4 @@
-https://gis.blm.gov/arcgis/rest/services/lands/BLM_Natl_SMA_Cached_without_PriUnk/MapServer?f=json
-https://gis.blm.gov/arcgis/rest/services/lands/BLM_Natl_SMA_Cached_without_PriUnk/MapServer/tile/8/97/52
-https://gis.blm.gov/arcgis/rest/services/lands/BLM_Natl_SMA_Cached_with_PriUnk/MapServer?f=json
-https://gis.blm.gov/arcgis/rest/services/lands/BLM_Natl_SMA_Cached_with_PriUnk/MapServer/tile/8/97/52
-https://gis.blm.gov/arcgis/rest/services/lands/BLM_Natl_SMA_Cached_without_PriUnk/MapServer/legend?f=json
+https://api.weather.gov/points/30.3328,-95.4809
+https://api.weather.gov/gridpoints/HGX/52,108/forecast/hourly
+https://api.weather.gov/alerts/active?point=30.3328,-95.4809
+https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/7/29/53.png

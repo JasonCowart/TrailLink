@@ -6,7 +6,7 @@ on:
       job:
         description: 'geocode-parks = look up the OHV park list; check-urls = check map services in scripts/urls.txt'
         type: choice
-        options: [geocode-parks, check-urls, sma-legend]
+        options: [geocode-parks, check-urls, sma-legend, radar-check]
         default: geocode-parks
 jobs:
   run:
@@ -32,3 +32,6 @@ jobs:
       - name: Public land legend
         if: github.event.inputs.job == 'sma-legend'
         run: node scripts/sma-legend.mjs
+      - name: Radar check
+        if: github.event.inputs.job == 'radar-check'
+        run: node scripts/radar-check.mjs

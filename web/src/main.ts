@@ -3210,6 +3210,7 @@ map.on('load', drawPins);
 startGps();
 void applyWakeLock();
 updateRecBtn();
+updateWx(); // last saved forecast right away; a fresh one after the first GPS fix
 
 // ---------------------------------------------------------------- map buttons fit the map
 // When the panel is open the map gets short: shrink the side buttons, then drop the ones also reachable

@@ -3841,7 +3841,7 @@ function updatePeek() {
 function wxWeekLine(): string {
   const w = state.wx; if (!w || Date.now() - w.at > 24 * 3600000) return '';
   const days = weekDays(w.days).filter(d => d.label !== 'Today' && d.label !== 'Tonight');
-  return days.length ? `<span class="pkdays">${days.map(d => `<span class="pkday"><span class="dn">${esc(d.label)}</span>${wxIcon(d.short, true, 14)}<b>${d.hi ?? d.lo}°</b>${d.pop >= 30 ? `<small>${d.pop}%</small>` : ''}</span>`).join('')}</span>` : '';
+  return days.length ? `<span class="pkdays">${days.map(d => `<span class="pkday"><span class="dn">${esc(d.label)}</span>${wxIcon(d.short, true, 14)}${d.hi != null && d.lo != null ? `<b>${d.hi}</b><span class="lo">/${d.lo}°</span>` : `<b>${d.hi ?? d.lo}°</b>`}${d.pop >= 30 ? `<small>${d.pop}%</small>` : ''}</span>`).join('')}</span>` : '';
 }
 setInterval(updatePeek, 15000);
 {

@@ -19,7 +19,7 @@ import qrcode from 'qrcode-generator';
 import { Breadcrumbs } from './groupline.ts';
 import { KeepAwake } from './nosleep.ts';
 import { MAX_SECS, Recorder, canRecord, playClip, playingNow, stopClip } from './voice.ts';
-import { alertLevel, fetchAlerts, fetchForecast, hourNow, nextSun, rank, stormSoon, wxKind, type Wx, type WxAlert } from './weather.ts';
+import { alertLevel, fetchAlerts, fetchForecast, hourNow, nextSun, rank, stormSoon, weekDays, wxKind, type Wx, type WxAlert } from './weather.ts';
 import { estimateMph, loadTrailFeatures, matchRide, mph, timeFor } from './speeds.ts';
 import { PULSE_MS, radarFrame, radarMarks } from './radar.ts';
 const awake = new KeepAwake();
@@ -799,7 +799,7 @@ function groupHtml(compact: boolean): string {
 const chat = new GroupChat(community);
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const isSos = (m: ChatMessage) => m.kind === 'help' && /SOS/.test(m.body ?? '');
-const isUrgent = (m: ChatMessage) => m.kind === 'help' || (m.kind === 'quick' && m.body === 'Need help');
+const isUrgent = (m: ChatMessage) => m.kind === 'help' || (m.kind === 'quick' && m.body === 'Need help') || (m.kind === 'text' && m.body.startsWith('Weather alert:'));
 const snippet = (m: ChatMessage) => (m.kind === 'location' ? 'Location' : m.kind === 'voice' ? 'Voice message' : m.body.length > 50 ? `${m.body.slice(0, 47)}…` : m.body);
 /** My newest sent message carries the "Seen by" line. */
 let lastMineId: string | null = null;
@@ -2885,7 +2885,11 @@ function paneChange(e: Event) {
   if (t.dataset.set === 'keepAwake') { state.keepAwake = t.checked; store.set('keepAwake', t.checked); void applyWakeLock(); }
 }
 $('#pane').addEventListener('change', paneChange);
-$('#sheet').addEventListener('change', e => { if (state.panel) paneChange(e); });
+$('#sheet').addEventListener('change', e => {
+  const t = e.target as HTMLInputElement;
+  if (t.dataset.set === 'rainradar') { setRadar(t.checked); if (t.checked) toast('Rain radar on. Rain shows in green, yellow and red.'); return; } // from the weather sheet
+  if (state.panel) paneChange(e);
+});
 $('#pane').addEventListener('submit', e => {
   e.preventDefault();
   if (chatSubmit(e.target as HTMLFormElement)) return;
@@ -3765,8 +3769,20 @@ function announceAlerts() {
     speak(`Weather alert. ${a.event}${until}.`, alertLevel(a) === 'warn');
     navigator.vibrate?.([200, 100, 200]);
     toast(`${a.event}${until}`);
+    void shareAlert(a, until);
   }
   store.set('wxSpoken', [...wxSpoken].slice(-50));
+}
+/** Post a new warning or watch to the group chat (so riders get it as a notification even with the app closed),
+ *  unless a rider in the group already posted it in the last 3 hours. A short random wait keeps two phones that get
+ *  the same alert from both posting it. */
+async function shareAlert(a: WxAlert, until: string) {
+  const g = community.group; if (!g || !community.signedIn) return;
+  await new Promise(r => setTimeout(r, 2000 + Math.random() * 15000));
+  await chat.refresh().catch(() => {});
+  const since = Date.now() - 3 * 3600000;
+  if (chat.thread(g.id).some(m => m.body.startsWith('Weather alert:') && m.body.includes(a.event) && Date.parse(m.createdAt ?? m.sentAt) > since)) return;
+  try { chat.send('text', `Weather alert: ${a.event}${until} (National Weather Service)`); } catch { /* not in a group any more */ }
 }
 function updateWx() {
   updatePeek(); drawHelp();
@@ -3792,11 +3808,12 @@ function wxSheet() {
     ${w ? `<p class="quiet">National Weather Service · as of ${t(w.at)}${!navigator.onLine ? ' · no signal, showing the last forecast' : ''}</p>` : `<p class="quiet">${navigator.onLine ? 'Getting the forecast…' : 'No forecast saved yet: it loads once there\'s signal.'}</p>`}
     ${alerts.map(a => `<details class="wxalert ${alertLevel(a)}"${alerts.length === 1 ? ' open' : ''}><summary>${inl(ICONS.warn, 16)} <b>${esc(a.event)}</b>${a.ends ? ` · until ${t(a.ends)}` : ''}</summary><p>${esc(a.headline)}</p>${a.instruction ? `<p><b>What to do:</b> ${esc(a.instruction)}</p>` : ''}<p class="quiet">${esc(a.description.slice(0, 900))}</p></details>`).join('')}
     ${h ? `<div class="wxnow">${wxIcon(h.short, h.day, 40)}<div><b>${h.temp}°F</b> ${esc(h.short)}<br><span class="quiet">Wind ${h.dir} ${h.wind} mph · ${h.pop}% chance of rain</span></div></div>` : ''}
+    ${w?.days.length ? `<div class="wxweek">${weekDays(w.days).map(d => `<div><span>${esc(d.label)}</span>${wxIcon(d.short, d.day, 20)}<b>${d.hi ?? d.lo}°</b><small>${d.hi != null && d.lo != null ? `${d.lo}°` : ''}</small>${d.pop >= 20 ? `<i>${d.pop}%</i>` : '<i></i>'}</div>`).join('')}</div>` : ''}
     ${storm ? `<p class="wxstorm">${inl(ICONS.wx_storm, 18)} Thunderstorms likely around ${new Date(storm.t).toLocaleTimeString([], { hour: 'numeric' })}. Lightning: get off ridges and out of open ground.</p>` : ''}
     ${sun ? `<p>${inl(ICONS.sunset, 18)} ${sun.dark ? `Dark now · sunrise ${sun.rise ? t(sun.rise) : '–'}` : `Sunset ${sun.set ? t(sun.set) : '–'} · ${sun.set ? untilText(sun.set - Date.now()) : ''} of daylight left`}</p>` : ''}
     ${w ? `<div class="wxhours">${w.hours.filter(x => x.t + 3600000 > Date.now()).slice(0, 18).map(x => `<div><span>${new Date(x.t).toLocaleTimeString([], { hour: 'numeric' })}</span>${wxIcon(x.short, x.day, 22)}<b>${x.temp}°</b><small>${x.pop ? `${x.pop}%` : ''}</small><small>${x.wind}</small></div>`).join('')}</div>
       <p class="quiet wxkey">Hour · temperature · rain chance · wind mph</p>
-      ${w.days.map(d => `<div class="row wxday">${wxIcon(d.short, d.day, 22)}<span class="grow"><b>${esc(d.name)}</b> ${d.day ? 'high' : 'low'} ${d.temp}°<br><span class="quiet">${esc(d.short)}${d.pop ? ` · ${d.pop}% rain` : ''}</span></span></div>`).join('')}` : ''}
+      ${w.days.slice(0, 6).map(d => `<div class="row wxday">${wxIcon(d.short, d.day, 22)}<span class="grow"><b>${esc(d.name)}</b> ${d.day ? 'high' : 'low'} ${d.temp}°<br><span class="quiet">${esc(d.short)}${d.pop ? ` · ${d.pop}% rain` : ''}</span></span></div>`).join('')}` : ''}
     <label class="tg">${inl(ICONS.radar, 18)} Rain radar on the map <input type="checkbox" data-set="rainradar" ${state.rainRadar ? 'checked' : ''}></label>`);
   void refreshWx().then(() => { if (!$('#sheet').hidden && $('#sheet-body h3')?.textContent?.startsWith('Weather')) { /* refreshed: redraw once */ } });
 }

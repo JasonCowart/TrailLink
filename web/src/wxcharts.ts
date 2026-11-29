@@ -89,6 +89,8 @@ const nowLine = (fr: Frame, h: number) => fr.nowX >= 0 ? `<line x1="${fr.nowX}" 
 function yLabels(vals: number[], y: (v: number) => number, fmt = (v: number) => String(v)) {
   return `<div class="wxcy">${vals.map(v => `<span style="top:${y(v).toFixed(1)}px">${fmt(v)}</span>`).join('')}</div>`;
 }
+/** A chart's value→height scale as "y(0),slope", so the tap labels can find each line's height. */
+const lin = (y: (v: number) => number) => `${y(0).toFixed(3)},${(y(1) - y(0)).toFixed(5)}`;
 const ticks = (lo: number, hi: number, step: number) => { const out: number[] = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(4)); return out; };
 
 /** The whole block: day row + 4 charts in one sideways scroller, legends under it, a readout above it. */
@@ -116,7 +118,7 @@ export function wxChartsHtml(g: Grid, days: DayHead[], nightsOf: (t0: number, n:
   const tLo = Math.floor((Math.min(...T) - 3) / 10) * 10, tHi = Math.ceil((Math.max(...T) + 3) / 10) * 10, h1 = 150;
   const y1 = (v: number) => PAD_T + (h1 - PAD_T - PAD_B) * (1 - (v - tLo) / (tHi - tLo));
   const freeze = tLo <= 32 && tHi >= 32;
-  const c1 = `<div class="wxc">${yLabels(ticks(tLo, tHi, 10), y1)}<svg width="${W}" height="${h1}" viewBox="0 0 ${W} ${h1}">
+  const c1 = `<div class="wxc">${yLabels(ticks(tLo, tHi, 10), y1)}<svg width="${W}" height="${h1}" viewBox="0 0 ${W} ${h1}" data-y="${lin(y1)}">
     <defs><linearGradient id="gT" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#EF4444" stop-opacity=".45"/><stop offset="1" stop-color="#EF4444" stop-opacity="0"/></linearGradient>
     <filter id="glow"><feGaussianBlur stdDeviation="1.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
     ${backdrop(fr, h1, ticks(tLo, tHi, 10), y1)}
@@ -125,18 +127,18 @@ export function wxChartsHtml(g: Grid, days: DayHead[], nightsOf: (t0: number, n:
     <path d="${path(g.dew.slice(0, n), y1)}" fill="none" stroke="#22C55E" stroke-width="2"/>
     <path d="${path(g.feels.slice(0, n), y1)}" fill="none" stroke="#C084FC" stroke-width="2"/>
     <path d="${path(g.temp.slice(0, n), y1)}" fill="none" stroke="#F43F5E" stroke-width="2.6" filter="url(#glow)"/>
-    ${nowLine(fr, h1)}<line class="wxcur" x1="-9" x2="-9" y1="0" y2="${h1}"/></svg></div>`;
+    ${nowLine(fr, h1)}<line class="wxcur" x1="-9" x2="-9" y1="0" y2="${h1}"/><g class="wxtip"></g></svg></div>`;
 
   // 2. Sky & moisture: cloud cover (grey), chance of rain (blue), humidity (line)
   const h2 = 120, y2 = (v: number) => PAD_T + (h2 - PAD_T - PAD_B) * (1 - v / 100);
-  const c2 = `<div class="wxc">${yLabels([0, 20, 40, 60, 80, 100], y2)}<svg width="${W}" height="${h2}" viewBox="0 0 ${W} ${h2}">
+  const c2 = `<div class="wxc">${yLabels([0, 20, 40, 60, 80, 100], y2)}<svg width="${W}" height="${h2}" viewBox="0 0 ${W} ${h2}" data-y="${lin(y2)}">
     <defs><linearGradient id="gS" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E5E7EB" stop-opacity=".8"/><stop offset="1" stop-color="#9CA3AF" stop-opacity=".45"/></linearGradient>
     <linearGradient id="gP" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#38BDF8" stop-opacity=".95"/><stop offset="1" stop-color="#0284C7" stop-opacity=".6"/></linearGradient></defs>
     ${backdrop(fr, h2, [0, 20, 40, 60, 80, 100], y2)}
     <path d="${area(g.sky.slice(0, n), y2, h2 - PAD_B)}" fill="url(#gS)"/>
     <path d="${area(g.pop.slice(0, n), y2, h2 - PAD_B)}" fill="url(#gP)"/><path d="${path(g.pop.slice(0, n), y2)}" fill="none" stroke="#7DD3FC" stroke-width="1.5"/>
     <path d="${path(g.rh.slice(0, n), y2)}" fill="none" stroke="#D9D96A" stroke-width="2"/>
-    ${nowLine(fr, h2)}<line class="wxcur" x1="-9" x2="-9" y1="0" y2="${h2}"/></svg></div>`;
+    ${nowLine(fr, h2)}<line class="wxcur" x1="-9" x2="-9" y1="0" y2="${h2}"/><g class="wxtip"></g></svg></div>`;
 
   // 3. Rain amount per hour (bars) and the running total (line)
   const q = g.qpf.slice(0, n), s = g.snow.slice(0, n);
@@ -147,26 +149,26 @@ export function wxChartsHtml(g: Grid, days: DayHead[], nightsOf: (t0: number, n:
   const qMax = Math.max(0.04, ...q.filter(Number.isFinite), ...s.filter(Number.isFinite)), qStep = qMax > 0.5 ? 0.2 : qMax > 0.2 ? 0.1 : qMax > 0.08 ? 0.05 : 0.02;
   const qTop = Math.ceil(qMax / qStep) * qStep, h3 = 90, y3 = (v: number) => PAD_T + (h3 - PAD_T - PAD_B) * (1 - v / qTop);
   const tTop = Math.max(0.1, run), yT = (v: number) => PAD_T + 10 + (h3 - PAD_T - 10 - PAD_B) * (1 - v / tTop);
-  const c3 = `<div class="wxc">${yLabels(ticks(0, qTop, qStep), y3, v => v.toFixed(2))}<svg width="${W}" height="${h3}" viewBox="0 0 ${W} ${h3}">
+  const c3 = `<div class="wxc">${yLabels(ticks(0, qTop, qStep), y3, v => v.toFixed(2))}<svg width="${W}" height="${h3}" viewBox="0 0 ${W} ${h3}" data-y="${lin(y3)}" data-yt="${lin(yT)}">
     ${backdrop(fr, h3, ticks(0, qTop, qStep), y3)}
     ${s.map((v, i) => Number.isFinite(v) && v > 0.001 ? `<rect x="${i * PX + 0.4}" y="${y3(v).toFixed(1)}" width="${PX - 0.8}" height="${(h3 - PAD_B - y3(v)).toFixed(1)}" fill="#C084FC" opacity=".85" rx="1"/>` : '').join('')}
     ${q.map((v, i) => Number.isFinite(v) && v > 0.001 ? `<rect x="${i * PX + 0.4}" y="${y3(v).toFixed(1)}" width="${PX - 0.8}" height="${(h3 - PAD_B - y3(v)).toFixed(1)}" fill="#3B82F6" rx="1"/>` : '').join('')}
     <path d="${path(total, yT)}" fill="none" stroke="#4ADE80" stroke-width="2"/>
     ${run >= 0.01 || hasSnow ? `<text x="${W - 4}" y="${(Math.max(14, yT(run) - 4)).toFixed(1)}" text-anchor="end" font-size="11" font-weight="700" fill="#4ADE80">${run.toFixed(2)} in ${hasSnow ? 'water' : 'total'}${hasSnow ? `<tspan fill="#C084FC"> · ${snowAll.toFixed(1)} in snow</tspan>` : ''}</text>` : `<text x="${(fr.nowX > 0 ? fr.nowX : 0) + 8}" y="${h3 / 2}" font-size="11.5" fill="#94A3B8">No rain in the forecast</text>`}
-    ${nowLine(fr, h3)}<line class="wxcur" x1="-9" x2="-9" y1="0" y2="${h3}"/></svg></div>`;
+    ${nowLine(fr, h3)}<line class="wxcur" x1="-9" x2="-9" y1="0" y2="${h3}"/><g class="wxtip"></g></svg></div>`;
 
   // 4. Wind speed (filled), gusts (dashed), direction arrows every 3 hours
   const wv = [...g.wind, ...g.gust].slice(0).filter(Number.isFinite);
   const wTop = Math.max(10, Math.ceil((Math.max(...wv, 0) + 2) / 5) * 5), h4 = 120, y4 = (v: number) => PAD_T + 6 + (h4 - PAD_T - 6 - PAD_B) * (1 - v / wTop);
   const arrows = g.wind.slice(0, n).map((v, i) => i % 3 === 1 && Number.isFinite(v) && Number.isFinite(g.dir[i])
     ? `<g transform="translate(${i * PX + PX / 2} ${y4(v).toFixed(1)}) rotate(${(g.dir[i] + 180) % 360})"><path d="M0 -6L3.6 4L0 1.8L-3.6 4Z" fill="#93C5FD" stroke="#1E3A8A" stroke-width=".6"/></g>` : '').join('');
-  const c4 = `<div class="wxc">${yLabels(ticks(0, wTop, wTop > 20 ? 10 : 5), y4)}<svg width="${W}" height="${h4}" viewBox="0 0 ${W} ${h4}">
+  const c4 = `<div class="wxc">${yLabels(ticks(0, wTop, wTop > 20 ? 10 : 5), y4)}<svg width="${W}" height="${h4}" viewBox="0 0 ${W} ${h4}" data-y="${lin(y4)}">
     <defs><linearGradient id="gW" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3B82F6" stop-opacity=".55"/><stop offset="1" stop-color="#3B82F6" stop-opacity=".05"/></linearGradient></defs>
     ${backdrop(fr, h4, ticks(0, wTop, wTop > 20 ? 10 : 5), y4)}
     <path d="${area(g.wind.slice(0, n), y4, h4 - PAD_B)}" fill="url(#gW)"/>
     <path d="${path(g.gust.slice(0, n), y4)}" fill="none" stroke="#93C5FD" stroke-width="1.4" stroke-dasharray="4 3"/>
     <path d="${path(g.wind.slice(0, n), y4)}" fill="none" stroke="#60A5FA" stroke-width="2.2"/>${arrows}
-    ${nowLine(fr, h4)}<line class="wxcur" x1="-9" x2="-9" y1="0" y2="${h4}"/></svg></div>`;
+    ${nowLine(fr, h4)}<line class="wxcur" x1="-9" x2="-9" y1="0" y2="${h4}"/><g class="wxtip"></g></svg></div>`;
 
   const key = (c: string, t: string, dash = false) => `<span><i style="background:${c}${dash ? ';background:repeating-linear-gradient(90deg,' + c + ' 0 5px,transparent 5px 8px)' : ''}"></i>${t}</span>`;
   return `<div class="wxcharts">
@@ -179,7 +181,7 @@ export function wxChartsHtml(g: Grid, days: DayHead[], nightsOf: (t0: number, n:
       <div>${key('#3B82F6', 'Rain per hour')}${key('#4ADE80', 'Running total')}${s.some(v => v > 0.001) ? key('#C084FC', 'Snow') : ''}</div>
       <div>${key('#60A5FA', 'Wind')}${key('#93C5FD', 'Gusts', true)}<span>▲ blowing toward</span></div>
     </div>
-    <p class="quiet wxsrc">National Weather Service hourly forecast · as of ${new Date(g.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · night shaded · white line = now · tap a chart for that hour</p>
+    <p class="quiet wxsrc">National Weather Service hourly forecast · as of ${new Date(g.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · night shaded · white line = now · tap a chart to see that hour's numbers</p>
   </div>`;
 }
 
@@ -188,17 +190,51 @@ export function attachCharts(root: HTMLElement, g: Grid) {
   const sc = root.querySelector<HTMLElement>('.wxscroll'); if (!sc) return;
   const read = root.querySelector<HTMLElement>('.wxread')!, n = Number(sc.dataset.n);
   const compass = (d: number) => ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(((d % 360) + 360) % 360 / 45) % 8];
+  const svgs = [...sc.querySelectorAll<SVGSVGElement>('.wxc svg')];
+  const scale = (el: SVGSVGElement, key = 'y') => { const [a, b] = (el.dataset[key] ?? '0,0').split(',').map(Number); return (v: number) => a + b * v; };
+  const ok = (v: number) => Number.isFinite(v);
+  type Tip = { v: number; c: string; t: string; y?: (v: number) => number };
+  /** Values beside their lines at the cursor: a dot on each line and its number right next to it (no looking up at a
+   *  readout). Labels go right of the cursor, or left near the visible edge, and are nudged apart so none overlap. */
+  const tips = (el: SVGSVGElement, x: number, list: Tip[]) => {
+    const layer = el.querySelector('.wxtip'); if (!layer) return;
+    const y0 = scale(el), h = el.height.baseVal.value;
+    const items = list.filter(i => ok(i.v)).map(i => ({ ...i, dot: (i.y ?? y0)(i.v) })).map(i => ({ ...i, ly: i.dot })).sort((a, b) => a.dot - b.dot);
+    for (let i = 1; i < items.length; i++) items[i].ly = Math.max(items[i].ly, items[i - 1].ly + 15);
+    const over = items.length ? items[items.length - 1].ly - (h - PAD_B + 2) : 0;
+    if (over > 0) items.forEach(i => { i.ly -= over; });
+    for (let i = items.length - 2; i >= 0; i--) items[i].ly = Math.min(items[i].ly, items[i + 1].ly - 15);
+    items.forEach(i => { i.ly = Math.max(11, i.ly); });
+    const visRight = sc.getBoundingClientRect().right - el.getBoundingClientRect().left;
+    const right = x + 96 < visRight, tx = right ? x + 8 : x - 8;
+    layer.innerHTML = items.map(i => `<circle cx="${x}" cy="${i.dot.toFixed(1)}" r="3.6" fill="${i.c}" stroke="#0B0E12" stroke-width="1.5"/>
+      <text x="${tx}" y="${(i.ly + 4).toFixed(1)}" text-anchor="${right ? 'start' : 'end'}" fill="${i.c}">${i.t}</text>`).join('');
+  };
+  let cur = -1;
   const show = (k: number) => {
-    k = Math.max(0, Math.min(n - 1, k));
+    k = Math.max(0, Math.min(n - 1, k)); cur = k;
     const x = k * PX + PX / 2;
     for (const l of sc.querySelectorAll<SVGLineElement>('.wxcur')) { l.setAttribute('x1', String(x)); l.setAttribute('x2', String(x)); }
     const t = new Date(g.t0 + k * H);
-    const rain = g.qpf[k], snow = g.snow[k];
-    read.innerHTML = `<b>${t.toLocaleDateString([], { weekday: 'short' })} ${t.toLocaleTimeString([], { hour: 'numeric' })}</b>
-      <span class="r">${f0(g.temp[k])}°</span> <span class="q">feels ${f0(g.feels[k])}° · dew ${f0(g.dew[k])}°</span><br>
-      <span class="b">${f0(g.pop[k])}% rain</span> · ${f0(g.sky[k])}% clouds · ${f0(g.rh[k])}% humid${Number.isFinite(rain) && rain > 0.004 ? ` · ${rain.toFixed(2)} in` : ''}${Number.isFinite(snow) && snow > 0.004 ? ` · ${snow.toFixed(1)} in snow` : ''}
-      · wind ${Number.isFinite(g.dir[k]) ? compass(g.dir[k]) : ''} ${f0(g.wind[k])}${Number.isFinite(g.gust[k]) && g.gust[k] > g.wind[k] + 2 ? ` gusts ${f0(g.gust[k])}` : ''} mph`;
+    read.innerHTML = `<b>${t.toLocaleDateString([], { weekday: 'long' })} ${t.toLocaleTimeString([], { hour: 'numeric' })}</b>`;
+    const [s1, s2, s3, s4] = svgs; if (!s4) return;
+    const temp = g.temp[k], feels = g.feels[k];
+    tips(s1, x, [{ v: temp, c: '#FB7185', t: `${f0(temp)}°` },
+      ...(ok(feels) && Math.round(feels) !== Math.round(temp) ? [{ v: feels, c: '#D8B4FE', t: `feels ${f0(feels)}°` }] : []),
+      { v: g.dew[k], c: '#4ADE80', t: `dew ${f0(g.dew[k])}°` }]);
+    tips(s2, x, [{ v: g.pop[k], c: '#7DD3FC', t: `${f0(g.pop[k])}% rain` }, { v: g.sky[k], c: '#E5E7EB', t: `${f0(g.sky[k])}% clouds` }, { v: g.rh[k], c: '#E8E87A', t: `${f0(g.rh[k])}% humid` }]);
+    let so = 0; for (let i = 0; i <= k; i++) so += ok(g.qpf[i]) ? g.qpf[i] : 0;
+    const anyRain = g.qpf.slice(0, n).some(v => v > 0.001), rain = g.qpf[k], snow = g.snow[k];
+    tips(s3, x, [...(ok(rain) && rain > 0.004 ? [{ v: rain, c: '#93C5FD', t: `${rain.toFixed(2)} in this hour` }] : []),
+      ...(ok(snow) && snow > 0.004 ? [{ v: snow, c: '#D8B4FE', t: `${snow.toFixed(1)} in snow` }] : []),
+      ...(anyRain && so >= 0.005 ? [{ v: so, c: '#4ADE80', t: `${so.toFixed(2)} in so far`, y: scale(s3, 'yt') }] : [])]);
+    const wind = g.wind[k], gust = g.gust[k];
+    tips(s4, x, [{ v: wind, c: '#93C5FD', t: `${ok(g.dir[k]) ? compass(g.dir[k]) + ' ' : ''}${f0(wind)} mph` },
+      ...(ok(gust) && gust > wind + 2 ? [{ v: gust, c: '#BFDBFE', t: `gusts ${f0(gust)}` }] : [])]);
   };
+  // After a swipe, flip the labels to whichever side of the cursor is still on screen.
+  let raf = 0;
+  sc.addEventListener('scroll', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (cur >= 0) show(cur); }); }, { passive: true });
   // Measure from the charts' own left edge (the scroller has a left margin for the scale), which already moves
   // with the swipe.
   const at = (e: PointerEvent) => { const r = (sc.querySelector('.wxdays') ?? sc).getBoundingClientRect(); return Math.floor((e.clientX - r.left) / PX); };

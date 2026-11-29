@@ -1080,6 +1080,15 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
     color: #C9D3CC; font: 600 12px/1.25 Barlow, system-ui, sans-serif; text-align: center; min-height: 0; }
   #wxrail em { display: none; } #wxrail b { color: #fff; font-size: 15px; }
 }
+/* Laptops and big tablets (wide, not a sideways phone): the weather button sits in the tab bar, since there's no
+   peek line there. Tap it for the weather sheet and charts. */
+@media (min-width: 900px) and (orientation: landscape) and (min-height: 521px) {
+  #wxrail:not([hidden]) { display: flex; align-items: center; gap: 5px; flex: none; margin-left: auto; padding: 0 12px; border: 0; background: none;
+    color: inherit; font: 600 14px Barlow, system-ui, sans-serif; white-space: nowrap; cursor: pointer; }
+  #wxrail b { font-size: 15px; }
+  #app.collapsed #wxrail:not([hidden]) { flex-direction: column; gap: 2px; margin: auto 0 0; padding: 10px 4px; color: #C9D3CC; text-align: center; white-space: normal; font-size: 12px; }
+  #app.collapsed #wxrail em { display: none; } #app.collapsed #wxrail b { color: #fff; }
+}
 /* Weather alert in the help banner slot */
 #helpbanner.wx { background: rgba(120, 53, 15, .94); }
 #helpbanner.wx.warn { background: rgba(153, 27, 27, .95); }
@@ -1147,3 +1156,7 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 .wxc .wxcy, .wxcy { position: sticky; left: 0; top: auto; width: 0; height: auto; flex: none; z-index: 1; }
 .wxcy span { background: #16191D; padding: 0 3px 0 4px; border-radius: 3px; }
 .wxc svg { flex: none; }
+/* Chart values beside their lines at the cursor (wxcharts.ts tips) */
+.wxc .wxtip text { font: 800 12.5px Barlow, system-ui, sans-serif; stroke: #0B0E12; stroke-width: 3.5px; stroke-linejoin: round; paint-order: stroke; pointer-events: none; }
+.wxc .wxtip circle { pointer-events: none; }
+.wxread { min-height: 0; padding-bottom: 4px; } .wxread b { font-size: 15px; }

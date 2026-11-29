@@ -92,7 +92,7 @@ const state = {
   base: store.get<BaseMapId>('base', 'topo'),
   mvum: store.get('mvumImage', false),
   publand: store.get('publand', false),
-  radar: store.get('radar', false),
+  rainRadar: store.get('rainRadar', false),
   wx: store.get<Wx | null>('wx', null),
   trails: store.get('trails', true),
   colorBy: store.get<ColorBy>('colorBy', 'access'),
@@ -199,8 +199,8 @@ function addOverlays() {
   if (!map.getSource('publand')) map.addSource('publand', { type: 'raster', tiles: [PUBLAND_TILES], tileSize: 256, minzoom: 4, maxzoom: PUBLAND_MAXZOOM, attribution: 'BLM Surface Management Agency' });
   if (!map.getLayer('publand')) map.addLayer({ id: 'publand', type: 'raster', source: 'publand', paint: { 'raster-opacity': 0.5 }, layout: { visibility: state.publand ? 'visible' : 'none' } });
   // Rain radar (NWS NEXRAD composite via Iowa State's tile cache; refreshed every 5 min while on; online only).
-  if (!map.getSource('radar')) map.addSource('radar', { type: 'raster', tiles: [RADAR_TILES()], tileSize: 256, maxzoom: 10, attribution: 'NWS NEXRAD via Iowa Environmental Mesonet' });
-  if (!map.getLayer('radar')) map.addLayer({ id: 'radar', type: 'raster', source: 'radar', paint: { 'raster-opacity': 0.62, 'raster-fade-duration': 0 }, layout: { visibility: state.radar ? 'visible' : 'none' } });
+  if (!map.getSource('rainradar')) map.addSource('rainradar', { type: 'raster', tiles: [RADAR_TILES()], tileSize: 256, maxzoom: 10, attribution: 'NWS NEXRAD via Iowa Environmental Mesonet' });
+  if (!map.getLayer('rainradar')) map.addLayer({ id: 'rainradar', type: 'raster', source: 'rainradar', paint: { 'raster-opacity': 0.62, 'raster-fade-duration': 0 }, layout: { visibility: state.rainRadar ? 'visible' : 'none' } });
   if (!map.getSource('trails')) map.addSource('trails', { type: 'vector', tiles: [TRAIL_TILES], minzoom: 5, maxzoom: TRAIL_MAXZOOM, promoteId: 'tid', attribution: 'USDA Forest Service MVUM, BLM GTLF, © OpenStreetMap contributors' });
   for (const l of TRAIL_LAYERS) if (!map.getLayer(l.id)) map.addLayer({ ...l, layout: { ...(l.layout ?? {}), visibility: state.trails ? 'visible' : 'none' } } as maplibregl.LayerSpecification);
   // Zoomed-out overview: dots where trails are.
@@ -505,7 +505,7 @@ function layersPanelHtml(): string {
       <label class="tg">OHV trails and roads <input type="checkbox" data-set="trails" ${state.trails ? 'checked' : ''}></label>
       <label class="tg">Forest Service map image (official MVUM drawing) <input type="checkbox" data-set="mvum" ${state.mvum ? 'checked' : ''}></label>
       <label class="tg">Public land (who manages it) <input type="checkbox" data-set="publand" ${state.publand ? 'checked' : ''}></label>
-      <label class="tg">Rain radar (live, needs signal) <input type="checkbox" data-set="radar" ${state.radar ? 'checked' : ''}></label>
+      <label class="tg">Rain radar (live, needs signal) <input type="checkbox" data-set="rainradar" ${state.rainRadar ? 'checked' : ''}></label>
       ${state.publand ? `<div class="landkey">${PUBLAND_LEGEND.map(([c, n]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}</div><p class="quiet">Uncoloured land is private or unknown. Public land isn't always open to vehicles: ride only on routes open to you. Saved with offline areas when on.</p>` : ''}
       <p class="quiet" style="margin:12px 0 4px"><b>Color trails by</b></p>
       <div class="seg seg4" role="group" aria-label="Color trails by">
@@ -582,7 +582,7 @@ function hudPanelHtml(): string {
   return `<h3>On screen</h3>
       <p class="quiet">What floats over the map. Turn off what you don't use.</p>
       <label class="tg">Compass bar <input type="checkbox" data-set="compass" ${state.compass ? 'checked' : ''}></label>
-      <label class="tg">Radar (riders around you) <input type="checkbox" data-set="radar" ${state.radar ? 'checked' : ''}></label>
+      <label class="tg">Radar (riders around you) <input type="checkbox" data-set="rainradar" ${state.rainRadar ? 'checked' : ''}></label>
       <label class="tg">Group line (who's falling behind) <input type="checkbox" data-set="groupLine" ${state.groupLine ? 'checked' : ''}></label>
       <label class="tg">Elevation strip (ride you're recording or picked) <input type="checkbox" data-set="elevLine" ${state.elevLine ? 'checked' : ''}></label>
       <label class="tg">My recorded rides (purple lines) <input type="checkbox" data-set="myRides" ${state.myRides ? 'checked' : ''}></label>`;
@@ -2867,7 +2867,7 @@ function paneChange(e: Event) {
   if (t.id === 'fromride' && t.value) { const ride = state.tracks.find(r => r.id === t.value); if (ride) startRideEdit(ride.id); t.value = ''; }
   if (t.dataset.set === 'trails') { state.trails = t.checked; store.set('trails', t.checked); for (const l of [...TRAIL_LAYERS, ...OVERVIEW_LAYERS, { id: 'parks-dot' }, { id: 'parks-label' }]) if (map.getLayer(l.id)) map.setLayoutProperty(l.id, 'visibility', t.checked ? 'visible' : 'none'); if (!t.checked) popup.remove(); applyRigMarks(); }
   if (t.dataset.set === 'rigMarks') { state.rigMarks = t.checked; store.set('rigMarks', t.checked); applyRigMarks(); renderPane(); }
-  if (t.dataset.set === 'radar') setRadar(t.checked);
+  if (t.dataset.set === 'rainradar') setRadar(t.checked);
   if (t.dataset.set === 'publand') { state.publand = t.checked; store.set('publand', t.checked); if (map.getLayer('publand')) map.setLayoutProperty('publand', 'visibility', t.checked ? 'visible' : 'none'); refreshPanel(); }
   if (t.dataset.set === 'mvum') { state.mvum = t.checked; store.set('mvumImage', t.checked); if (map.getLayer('mvum')) map.setLayoutProperty('mvum', 'visibility', t.checked ? 'visible' : 'none'); }
   if (t.dataset.set === 'myRides') { state.myRides = t.checked; store.set('myRides', t.checked); applyMyRides(); }
@@ -3771,12 +3771,12 @@ function updateWx() {
   if (r) { const w = wxLine(true); r.innerHTML = w; r.hidden = !w; }
 }
 function setRadar(on: boolean) {
-  state.radar = on; store.set('radar', on);
-  if (map.getLayer('radar')) map.setLayoutProperty('radar', 'visibility', on ? 'visible' : 'none');
+  state.rainRadar = on; store.set('rainRadar', on);
+  if (map.getLayer('rainradar')) map.setLayoutProperty('rainradar', 'visibility', on ? 'visible' : 'none');
   if (on && !navigator.onLine) toast('Radar shows once there\'s signal.');
 }
 // Fresh radar every 5 minutes while it's on.
-setInterval(() => { if (state.radar && navigator.onLine) (map.getSource('radar') as maplibregl.RasterTileSource | undefined)?.setTiles([RADAR_TILES()]); }, 300000);
+setInterval(() => { if (state.rainRadar && navigator.onLine) (map.getSource('rainradar') as maplibregl.RasterTileSource | undefined)?.setTiles([RADAR_TILES()]); }, 300000);
 setInterval(() => { void refreshWx(); updateWx(); }, 60000);
 window.addEventListener('online', () => void refreshWx());
 function wxSheet() {
@@ -3794,7 +3794,7 @@ function wxSheet() {
     ${w ? `<div class="wxhours">${w.hours.filter(x => x.t + 3600000 > Date.now()).slice(0, 18).map(x => `<div><span>${new Date(x.t).toLocaleTimeString([], { hour: 'numeric' })}</span>${wxIcon(x.short, x.day, 22)}<b>${x.temp}°</b><small>${x.pop ? `${x.pop}%` : ''}</small><small>${x.wind}</small></div>`).join('')}</div>
       <p class="quiet wxkey">Hour · temperature · rain chance · wind mph</p>
       ${w.days.map(d => `<div class="row wxday">${wxIcon(d.short, d.day, 22)}<span class="grow"><b>${esc(d.name)}</b> ${d.day ? 'high' : 'low'} ${d.temp}°<br><span class="quiet">${esc(d.short)}${d.pop ? ` · ${d.pop}% rain` : ''}</span></span></div>`).join('')}` : ''}
-    <label class="tg">${inl(ICONS.radar, 18)} Rain radar on the map <input type="checkbox" data-set="radar" ${state.radar ? 'checked' : ''}></label>`);
+    <label class="tg">${inl(ICONS.radar, 18)} Rain radar on the map <input type="checkbox" data-set="rainradar" ${state.rainRadar ? 'checked' : ''}></label>`);
   void refreshWx().then(() => { if (!$('#sheet').hidden && $('#sheet-body h3')?.textContent?.startsWith('Weather')) { /* refreshed: redraw once */ } });
 }
 document.addEventListener('click', e => {

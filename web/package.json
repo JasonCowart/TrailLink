@@ -6,19 +6,21 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "dev:phone": "vite --host --mode phone"
   },
   "dependencies": {
-    "maplibre-gl": "^5.0.0",
-    "@supabase/supabase-js": "^2.45.0",
-    "qrcode-generator": "^1.4.4",
-    "jsqr": "^1.4.0",
     "@mapbox/vector-tile": "^2.0.3",
-    "pbf": "^4.0.1"
+    "@supabase/supabase-js": "^2.45.0",
+    "jsqr": "^1.4.0",
+    "maplibre-gl": "^5.0.0",
+    "pbf": "^4.0.1",
+    "qrcode-generator": "^1.4.4"
   },
   "devDependencies": {
+    "@types/geojson": "*",
+    "@vitejs/plugin-basic-ssl": "^2.3.0",
     "typescript": "^5.6.0",
-    "vite": "*",
-    "@types/geojson": "*"
+    "vite": "*"
   }
 }

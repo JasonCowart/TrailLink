@@ -3171,7 +3171,17 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('online', () => backup.schedule(1000));
 
 // Invite-only: until this phone has signed in once, show the sign-in screen instead of the app.
-function updateGate() { $('#gate').hidden = community.trusted; }
+// Laptop/phone test server only (npm run dev / dev:phone; never in the published build): a button to look around
+// without signing in, e.g. while the sign-in email limit is used up. Lasts until the tab is closed.
+const testSkip = () => import.meta.env.DEV && sessionStorage.getItem('tl.testSkip') === '1';
+if (import.meta.env.DEV) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = 'Skip sign-in (test version only)';
+  b.style.cssText = 'margin-top:14px;width:100%;min-height:44px;border:1px dashed #6E9C84;border-radius:12px;background:none;color:#CFE3D8;font:600 14px system-ui';
+  b.onclick = () => { sessionStorage.setItem('tl.testSkip', '1'); updateGate(); toast('Test mode: not signed in, so group, chat and sharing are off.'); };
+  document.querySelector('#gate .gate-card')?.append(b);
+}
+function updateGate() { $('#gate').hidden = community.trusted || testSkip(); }
 // Background updates re-draw the open tab, except while the rider is typing in it.
 const typingIn = (sel: string) => { const a = document.activeElement; return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && (a as HTMLInputElement).type !== 'checkbox' && !!a.closest(sel); };
 // Background updates wait while a finger is on the panel, so a row can't move under a tap.

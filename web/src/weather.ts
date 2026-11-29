@@ -2,7 +2,7 @@
 // active alerts for where you are. Kept on the phone, so the last forecast still shows with no signal (with its
 // time). Sunrise and sunset are worked out on the phone (works offline).
 export interface Hour { t: number; temp: number; short: string; pop: number; wind: number; dir: string; day: boolean }
-export interface Day { name: string; temp: number; short: string; pop: number; day: boolean; detail: string }
+export interface Day { name: string; t?: number; temp: number; short: string; pop: number; day: boolean; detail: string }
 export interface WxAlert { id: string; event: string; severity: string; urgency: string; headline: string; description: string; instruction: string; ends: number | null; sent: number }
 export interface Wx { at: number; lat: number; lon: number; place: string; hours: Hour[]; days: Day[]; alerts: WxAlert[]; alertsAt: number }
 
@@ -23,8 +23,8 @@ export async function fetchForecast(lat: number, lon: number): Promise<Omit<Wx, 
     t: Date.parse(String(h.startTime)), temp: Number(h.temperature), short: String(h.shortForecast), pop: n(h.probabilityOfPrecipitation),
     wind: parseInt(String(h.windSpeed), 10) || 0, dir: String(h.windDirection ?? ''), day: Boolean(h.isDaytime),
   }));
-  const days: Day[] = (daily.properties.periods as Record<string, unknown>[]).slice(0, 6).map(d => ({
-    name: String(d.name), temp: Number(d.temperature), short: String(d.shortForecast), pop: n(d.probabilityOfPrecipitation), day: Boolean(d.isDaytime), detail: String(d.detailedForecast ?? ''),
+  const days: Day[] = (daily.properties.periods as Record<string, unknown>[]).slice(0, 14).map(d => ({
+    name: String(d.name), t: Date.parse(String(d.startTime)), temp: Number(d.temperature), short: String(d.shortForecast), pop: n(d.probabilityOfPrecipitation), day: Boolean(d.isDaytime), detail: String(d.detailedForecast ?? ''),
   }));
   return { at: Date.now(), lat, lon, place: rl ? `${rl.city}, ${rl.state}` : '', hours, days };
 }
@@ -93,4 +93,18 @@ export function nextSun(lat: number, lon: number, now = Date.now()) {
   const rise = days.map(d => d.rise).filter((x): x is number => x != null && x > now).sort((a, b) => a - b)[0] ?? null;
   const dark = rise != null && set != null ? rise < set : false; // next event is sunrise → it's night
   return { set, rise, dark };
+}
+
+/** The week at a glance: one entry per day (daytime high, the night's low, the bigger rain chance), starting with
+ *  "Tonight" when the forecast starts in the evening. */
+export function weekDays(days: Day[]) {
+  const out: { label: string; short: string; day: boolean; hi: number | null; lo: number | null; pop: number }[] = [];
+  days.forEach((d, i) => {
+    if (d.day) {
+      const night = days[i + 1] && !days[i + 1].day ? days[i + 1] : undefined;
+      const label = i === 0 ? 'Today' : d.t ? new Date(d.t).toLocaleDateString([], { weekday: 'short' }) : d.name.slice(0, 3);
+      out.push({ label, short: d.short, day: true, hi: d.temp, lo: night?.temp ?? null, pop: Math.max(d.pop, night?.pop ?? 0) });
+    } else if (i === 0) out.push({ label: 'Tonight', short: d.short, day: false, hi: null, lo: d.temp, pop: d.pop });
+  });
+  return out.slice(0, 7);
 }

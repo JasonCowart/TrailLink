@@ -1124,7 +1124,7 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 .rainchip span { font-variant-numeric: tabular-nums; }
 /* Hourly weather charts (Weather Underground style): always on a dark card so the colours pop */
 .wxcharts { margin: 10px -6px 4px; background: #16191D; border-radius: 14px; padding: 8px 0 8px; color: #E5E7EB; }
-.wxread { min-height: 40px; padding: 2px 12px 6px; font-size: 13px; line-height: 1.4; color: #CBD5E1; }
+.wxread { min-height: 40px; padding: 2px 46px 6px 12px; /* right: room for the sheet's close button */ font-size: 13px; line-height: 1.4; color: #CBD5E1; }
 .wxread b { color: #fff; margin-right: 6px; } .wxread .r { color: #FB7185; font-weight: 800; font-size: 15px; } .wxread .b { color: #7DD3FC; font-weight: 700; } .wxread .q { color: #94A3B8; }
 .wxscroll { overflow-x: auto; overflow-y: hidden; padding: 0 0 4px 34px; scrollbar-width: none; -webkit-overflow-scrolling: touch; position: relative; }
 .wxscroll::-webkit-scrollbar { display: none; }
@@ -1143,7 +1143,7 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 .wxkeys > div { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .wxkeys span { display: inline-flex; align-items: center; gap: 5px; } .wxkeys i { width: 16px; height: 4px; border-radius: 2px; display: inline-block; }
 .wxsrc { padding: 6px 12px 0; margin: 0; font-size: 11px; }
-.wxc { display: flex; }
+.wxc { display: flex; width: max-content; } /* as wide as the chart, so the sticky scale stays put while swiping */
 .wxc .wxcy, .wxcy { position: sticky; left: 0; top: auto; width: 0; height: auto; flex: none; z-index: 1; }
 .wxcy span { background: #16191D; padding: 0 3px 0 4px; border-radius: 3px; }
 .wxc svg { flex: none; }

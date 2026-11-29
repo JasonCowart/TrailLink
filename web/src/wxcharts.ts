@@ -142,15 +142,17 @@ export function wxChartsHtml(g: Grid, days: DayHead[], nightsOf: (t0: number, n:
   const q = g.qpf.slice(0, n), s = g.snow.slice(0, n);
   let run = 0; const total = q.map(v => (run += Number.isFinite(v) ? v : 0));
   // Bars use the left scale (inches per hour); the running total has its own scale, labelled at its end.
-  const qMax = Math.max(0.04, ...q.filter(Number.isFinite)), qStep = qMax > 0.5 ? 0.2 : qMax > 0.2 ? 0.1 : qMax > 0.08 ? 0.05 : 0.02;
+  // Snow (inches of snow) shares the bar scale, so it isn't cut off at the top; rain bars are drawn over it.
+  const snowAll = s.reduce((a, v) => a + (Number.isFinite(v) ? v : 0), 0), hasSnow = s.some(v => v > 0.001);
+  const qMax = Math.max(0.04, ...q.filter(Number.isFinite), ...s.filter(Number.isFinite)), qStep = qMax > 0.5 ? 0.2 : qMax > 0.2 ? 0.1 : qMax > 0.08 ? 0.05 : 0.02;
   const qTop = Math.ceil(qMax / qStep) * qStep, h3 = 90, y3 = (v: number) => PAD_T + (h3 - PAD_T - PAD_B) * (1 - v / qTop);
   const tTop = Math.max(0.1, run), yT = (v: number) => PAD_T + 10 + (h3 - PAD_T - 10 - PAD_B) * (1 - v / tTop);
   const c3 = `<div class="wxc">${yLabels(ticks(0, qTop, qStep), y3, v => v.toFixed(2))}<svg width="${W}" height="${h3}" viewBox="0 0 ${W} ${h3}">
     ${backdrop(fr, h3, ticks(0, qTop, qStep), y3)}
+    ${s.map((v, i) => Number.isFinite(v) && v > 0.001 ? `<rect x="${i * PX + 0.4}" y="${y3(v).toFixed(1)}" width="${PX - 0.8}" height="${(h3 - PAD_B - y3(v)).toFixed(1)}" fill="#C084FC" opacity=".85" rx="1"/>` : '').join('')}
     ${q.map((v, i) => Number.isFinite(v) && v > 0.001 ? `<rect x="${i * PX + 0.4}" y="${y3(v).toFixed(1)}" width="${PX - 0.8}" height="${(h3 - PAD_B - y3(v)).toFixed(1)}" fill="#3B82F6" rx="1"/>` : '').join('')}
-    ${s.map((v, i) => Number.isFinite(v) && v > 0.001 ? `<rect x="${i * PX + 0.4}" y="${y3(Math.min(qTop, v)).toFixed(1)}" width="${PX - 0.8}" height="${(h3 - PAD_B - y3(Math.min(qTop, v))).toFixed(1)}" fill="#C084FC" opacity=".85" rx="1"/>` : '').join('')}
     <path d="${path(total, yT)}" fill="none" stroke="#4ADE80" stroke-width="2"/>
-    ${run >= 0.01 ? `<text x="${W - 4}" y="${(yT(run) - 4).toFixed(1)}" text-anchor="end" font-size="11" font-weight="700" fill="#4ADE80">${run.toFixed(2)} in total</text>` : `<text x="${(fr.nowX > 0 ? fr.nowX : 0) + 8}" y="${h3 / 2}" font-size="11.5" fill="#94A3B8">No rain in the forecast</text>`}
+    ${run >= 0.01 || hasSnow ? `<text x="${W - 4}" y="${(Math.max(14, yT(run) - 4)).toFixed(1)}" text-anchor="end" font-size="11" font-weight="700" fill="#4ADE80">${run.toFixed(2)} in ${hasSnow ? 'water' : 'total'}${hasSnow ? `<tspan fill="#C084FC"> · ${snowAll.toFixed(1)} in snow</tspan>` : ''}</text>` : `<text x="${(fr.nowX > 0 ? fr.nowX : 0) + 8}" y="${h3 / 2}" font-size="11.5" fill="#94A3B8">No rain in the forecast</text>`}
     ${nowLine(fr, h3)}<line class="wxcur" x1="-9" x2="-9" y1="0" y2="${h3}"/></svg></div>`;
 
   // 4. Wind speed (filled), gusts (dashed), direction arrows every 3 hours
@@ -170,7 +172,7 @@ export function wxChartsHtml(g: Grid, days: DayHead[], nightsOf: (t0: number, n:
   return `<div class="wxcharts">
     <div class="wxread" aria-live="polite"></div>
     <div class="wxscroll" data-t0="${g.t0}" data-n="${n}">${head}
-      <p class="wxct">Temperature °F</p>${c1}<p class="wxct">Sky and moisture %</p>${c2}<p class="wxct">Rain, inches</p>${c3}<p class="wxct">Wind, mph</p>${c4}</div>
+      <p class="wxct">Temperature °F</p>${c1}<p class="wxct">Sky and moisture %</p>${c2}<p class="wxct">${hasSnow ? 'Rain and snow' : 'Rain'}, inches</p>${c3}<p class="wxct">Wind, mph</p>${c4}</div>
     <div class="wxkeys">
       <div>${key('#F43F5E', 'Temperature')}${key('#C084FC', 'Feels like')}${key('#22C55E', 'Dew point')}${freeze ? key('#38BDF8', 'Freezing', true) : ''}</div>
       <div>${key('#38BDF8', 'Chance of rain')}${key('#D1D5DB', 'Cloud cover')}${key('#D9D96A', 'Humidity')}</div>
@@ -197,7 +199,9 @@ export function attachCharts(root: HTMLElement, g: Grid) {
       <span class="b">${f0(g.pop[k])}% rain</span> · ${f0(g.sky[k])}% clouds · ${f0(g.rh[k])}% humid${Number.isFinite(rain) && rain > 0.004 ? ` · ${rain.toFixed(2)} in` : ''}${Number.isFinite(snow) && snow > 0.004 ? ` · ${snow.toFixed(1)} in snow` : ''}
       · wind ${Number.isFinite(g.dir[k]) ? compass(g.dir[k]) : ''} ${f0(g.wind[k])}${Number.isFinite(g.gust[k]) && g.gust[k] > g.wind[k] + 2 ? ` gusts ${f0(g.gust[k])}` : ''} mph`;
   };
-  const at = (e: PointerEvent) => { const r = sc.getBoundingClientRect(); return Math.floor((e.clientX - r.left + sc.scrollLeft) / PX); };
+  // Measure from the charts' own left edge (the scroller has a left margin for the scale), which already moves
+  // with the swipe.
+  const at = (e: PointerEvent) => { const r = (sc.querySelector('.wxdays') ?? sc).getBoundingClientRect(); return Math.floor((e.clientX - r.left) / PX); };
   // Swipe scrolls the days; a tap (or hovering with a mouse) puts the cursor on that hour.
   let down: { x: number; y: number } | null = null;
   sc.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; });

@@ -1,10 +1,8 @@
-// RainViewer: which zoom levels and colour schemes the free tiles allow (status + size of a tile over Kansas/Texas).
-const m = await fetch('https://api.rainviewer.com/public/weather-maps.json').then(r => r.json());
-const last = m.radar.past.at(-1);
-const tile = (z, lon, lat) => { const n = 2 ** z, x = Math.floor((lon + 180) / 360 * n), r = lat * Math.PI / 180, y = Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n); return [z, x, y]; };
-for (const z of [5, 6, 7, 8, 9, 10]) for (const c of [2, 4, 6, 8]) {
-  const [zz, x, y] = tile(z, -99.3, 37.6);
-  const u = `${m.host}${last.path}/256/${zz}/${x}/${y}/${c}/1_1.png`;
-  const r = await fetch(u); const b = Buffer.from(await r.arrayBuffer());
-  console.log(`z${z} colour ${c}: HTTP ${r.status} ${r.headers.get('content-type')} ${b.length} bytes ${r.headers.get('access-control-allow-origin') ? 'CORS' : ''} ${r.status !== 200 ? b.toString().slice(0, 100) : ''}`);
-}
+// NWS gridpoint data: which fields exist, units, interval format, and size.
+const p = await fetch('https://api.weather.gov/points/30.3328,-95.4809', { headers: { 'user-agent': 'TrailLink check' } }).then(r => r.json());
+const url = p.properties.forecastGridData;
+const r = await fetch(url, { headers: { 'user-agent': 'TrailLink check', accept: 'application/geo+json' } });
+const txt = await r.text(); const g = JSON.parse(txt).properties;
+console.log('size', txt.length, 'gzip?', r.headers.get('content-encoding'));
+for (const k of ['temperature', 'dewpoint', 'apparentTemperature', 'relativeHumidity', 'skyCover', 'probabilityOfPrecipitation', 'quantitativePrecipitation', 'snowfallAmount', 'windSpeed', 'windGust', 'windDirection', 'pressure', 'probabilityOfThunder'])
+  console.log(k, g[k] ? `${g[k].uom} n=${g[k].values.length} first=${JSON.stringify(g[k].values[0])} last=${g[k].values.at(-1)?.validTime}` : 'MISSING');

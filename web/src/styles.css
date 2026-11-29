@@ -1103,3 +1103,18 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 .wxweek > div { flex: 1 0 44px; display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 12px; line-height: 1.2; }
 .wxweek > div > span { color: var(--quiet); font-weight: 600; } .wxweek svg { width: 20px; height: 20px; margin: 2px 0; }
 .wxweek b { font-size: 13px; } .wxweek small { color: var(--quiet); min-height: 14px; } .wxweek i { font-style: normal; color: #0EA5E9; font-size: 11px; min-height: 13px; }
+/* Peek line: weather now + the next days (line 1), recording / group (line 2) */
+#peek { flex-direction: column; gap: 1px; align-items: center; }
+#peek .pkwxrow { display: flex; align-items: center; gap: 10px; max-width: 100%; height: 26px; flex-wrap: wrap; overflow: hidden; justify-content: center; cursor: pointer; }
+#peek .pkwx { display: inline-flex; align-items: center; gap: 5px; height: 26px; }
+#peek .pkdays { display: contents; }
+#peek .pkday { display: inline-flex; align-items: center; gap: 3px; height: 26px; font-size: 12.5px; padding-left: 9px; border-left: 1px solid rgba(255,255,255,.14); }
+#peek .pkday .dn { opacity: .75; } #peek .pkday b { font-weight: 700; }
+#peek .pkday small { color: #38BDF8; font-size: 11px; }
+#peek .pkday svg { width: 14px; height: 14px; }
+#peek .pkrow { display: flex; gap: 6px; align-items: center; font-size: 12.5px; white-space: nowrap; overflow: hidden; max-width: 100%; }
+#radar.squeezed { display: none !important; }
+.pkstorm { display: inline-flex; align-items: center; gap: 2px; }
+#peek .pkwxrow { gap: 7px; column-gap: 7px; }
+#peek .pkday { gap: 2px; padding-left: 7px; font-size: 12px; }
+#peek .pkday .dn { margin-right: 1px; }

@@ -1865,7 +1865,7 @@ radarEl.classList.toggle('big', store.get('radarBig', false));
 function drawRadar(marks: CompassMark[], heading: number) {
   // Shown when there's something to track: group riders, a regroup point, a Get-me-out destination, a help alert.
   const show = state.radar && !!state.pos && marks.length > 0;
-  radarEl.hidden = !show;
+  if (radarEl.hidden === show) { radarEl.hidden = !show; if (show) requestAnimationFrame(fitFabs); }
   if (!show) return;
   const { html, range } = radarMarks(marks, heading, radarPulseStart);
   radarEl.querySelector('.rd-marks')!.innerHTML = html;
@@ -3233,6 +3233,12 @@ function fitFabs() {
   fabs.classList.remove(...steps);
   const room = () => rep.getBoundingClientRect().top - fabs.getBoundingClientRect().top - 10;
   for (const s of steps) { if (fabs.scrollHeight <= room()) break; fabs.classList.add(s); }
+  // The radar steps aside when the map is too short for it above SOS (sheet half open, keyboard up).
+  radarEl.classList.remove('squeezed');
+  if (!radarEl.hidden) {
+    const sos = $('#btn-sos').getBoundingClientRect(), r = radarEl.getBoundingClientRect();
+    if (r.height && sos.height && r.bottom > sos.top - 6 && r.right > sos.left && r.left < sos.right) radarEl.classList.add('squeezed');
+  }
 }
 new ResizeObserver(() => fitFabs()).observe($('#mapwrap'));
 new MutationObserver(() => fitFabs()).observe($('#mapwrap'), { attributes: true, attributeFilter: ['class'] });
@@ -3733,9 +3739,9 @@ function wxLine(compact = false): string {
     const h = hourNow(w);
     if (h) {
       parts.push(`${wxIcon(h.short, h.day, 16)}<b>${h.temp}°</b>`);
-      if (h.wind >= 5) parts.push(`${h.dir} ${h.wind}`);
+      if (h.wind >= 5 && !compact) parts.push(`${h.dir} ${h.wind}`);
       const storm = stormSoon(w.hours);
-      if (storm) parts.push(`<span class="pkstorm">Storms ~${new Date(storm.t).toLocaleTimeString([], { hour: 'numeric' })}</span>`);
+      if (storm) parts.push(`<span class="pkstorm">${inl(ICONS.wx_storm, 14)}${new Date(storm.t).toLocaleTimeString([], { hour: 'numeric' })}</span>`);
       else if (h.pop >= 20 && !compact) parts.push(`${h.pop}% rain`);
     }
   }
@@ -3787,7 +3793,7 @@ async function shareAlert(a: WxAlert, until: string) {
 function updateWx() {
   updatePeek(); drawHelp();
   const r = document.querySelector<HTMLElement>('#wxrail');
-  if (r) { const w = wxLine(true); r.innerHTML = w; r.hidden = !w; }
+  if (r) { const w = wxLine(); r.innerHTML = w; r.hidden = !w; }
 }
 function setRadar(on: boolean) {
   state.rainRadar = on; store.set('rainRadar', on);
@@ -3825,10 +3831,17 @@ document.addEventListener('click', e => {
 function updatePeek() {
   const r = state.recording, g = community.group;
   const parts: string[] = [];
-  const w = wxLine(); if (w) parts.push(`<button class="pkwx" data-wx aria-label="Weather">${w}</button>`);
+  const week = wxWeekLine(), w = wxLine(!!week);
+  const wxRow = w || week ? `<div class="pkwxrow" data-wx role="button" aria-label="Weather forecast">${w ? `<span class="pkwx">${w}</span>` : ''}${week}</div>` : '';
   if (r) { const st = stats(r.points), mins = Math.floor((Date.now() - r.startedAt) / 60000); parts.push(`<b class="pkrec">● ${st.miles.toFixed(1)} mi · ${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}</b>`); }
   if (g) parts.push(`<span>${esc(g.name)} · ${community.members.length} rider${community.members.length === 1 ? '' : 's'}</span>`);
-  $('#peek').innerHTML = parts.join('<em>·</em>');
+  $('#peek').innerHTML = wxRow + (parts.length ? `<div class="pkrow">${parts.join('<em>·</em>')}</div>` : '');
+}
+/** The next days in small: "Sun ☀ 65°  Mon ☀ 63° …" (as many as fit; a day that doesn't fit is left off whole). */
+function wxWeekLine(): string {
+  const w = state.wx; if (!w || Date.now() - w.at > 24 * 3600000) return '';
+  const days = weekDays(w.days).filter(d => d.label !== 'Today' && d.label !== 'Tonight');
+  return days.length ? `<span class="pkdays">${days.map(d => `<span class="pkday"><span class="dn">${esc(d.label)}</span>${wxIcon(d.short, true, 14)}<b>${d.hi ?? d.lo}°</b>${d.pop >= 30 ? `<small>${d.pop}%</small>` : ''}</span>`).join('')}</span>` : '';
 }
 setInterval(updatePeek, 15000);
 {

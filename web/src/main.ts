@@ -16,7 +16,7 @@ import { GroupChat, QUICK, type ChatMessage } from './messages.ts';
 import { PhoneCompass, compassHtml, type CompassMark, type HeadingSource } from './compass.ts';
 import { buildGraph, loadRoadLines, loadTrailLines, progress, trackRoute, trailRoute, type LL, type Route } from './getout.ts';
 import qrcode from 'qrcode-generator';
-import { Breadcrumbs } from './groupline.ts';
+import { BehindWatch, Breadcrumbs, type Seen } from './groupline.ts';
 import { KeepAwake } from './nosleep.ts';
 import { RainRadar } from './rain.ts';
 import { MAX_SECS, Recorder, canRecord, playClip, playingNow, stopClip } from './voice.ts';
@@ -691,7 +691,7 @@ function drawRiders() { (map.getSource('riders') as GeoJSONSource | undefined)?.
 
 // ---------------------------------------------------------------- group line: who's ahead, who's falling behind
 // A slim line above the chat bar: the leader on the right, everyone placed by how far along the trail they are.
-let crumbs: Breadcrumbs | null = null, crumbsGroup = '';
+let crumbs: Breadcrumbs | null = null, crumbsGroup = '', behindWatch = new BehindWatch(), lineAt = 0;
 const lineEl = Object.assign(document.createElement('div'), { id: 'groupline', hidden: true });
 // Strips stacked above the chat bar: the elevation strip, then the group line.
 const stripsEl = Object.assign(document.createElement('div'), { id: 'mapstrips' });
@@ -709,37 +709,38 @@ function behindNames(names: string[]): string {
 function drawGroupLine() {
   const g = community.signedIn ? community.group : null;
   if (!g || !state.groupLine) { lineEl.hidden = true; return; }
-  if (crumbsGroup !== g.id) { crumbs = new Breadcrumbs(`traillink.crumbs.${g.id}`); crumbsGroup = g.id; }
-  const now: Record<string, LL> = {};
+  if (crumbsGroup !== g.id) { crumbs = new Breadcrumbs(`traillink.crumbs.${g.id}`); crumbsGroup = g.id; behindWatch = new BehindWatch(); lineAt = 0; }
+  if (!lineEl.hidden && Date.now() - lineAt < 2000) return; // my own position arrives every second: every 2 s is plenty
+  lineAt = Date.now();
+  const now: Record<string, Seen> = {};
   for (const m of community.members) {
     if (m.riderId === community.uid || !m.pos || !m.sharing || Date.now() - Date.parse(m.pos.at) > 10 * 60e3) continue;
-    crumbs!.add(m.riderId, m.pos); now[m.riderId] = m.pos;
+    const at: Seen = { lat: m.pos.lat, lon: m.pos.lon, t: Date.parse(m.pos.at) }; if (crumbs!.add(m.riderId, at)) now[m.riderId] = at;
   }
-  if (state.pos && community.uid) { crumbs!.add(community.uid, state.pos); now[community.uid] = state.pos; }
+  if (state.pos && community.uid) { const at: Seen = { lat: state.pos.lat, lon: state.pos.lon, t: state.pos.t }; if (crumbs!.add(community.uid, at)) now[community.uid] = at; }
   crumbs!.save();
-  const r = crumbs!.places(now);
-  if (!r) { lineEl.hidden = true; return; }
-  const sorted = [...r.places].sort((a, b) => a.along - b.along);
-  const lo = sorted[0].along, hi = sorted[sorted.length - 1].along, span = Math.max(hi - lo, 50);
+  const sorted = crumbs!.places(now);
+  if (!sorted) { lineEl.hidden = true; return; }
+  // Spaced by the real gaps along the trail, last rider at 0.
+  let sum = 0; const x0 = sorted.map(p => (sum += p.gap)), span = Math.max(sum, 50);
   const name = (id: string) => id === community.uid ? 'You' : (community.members.find(m => m.riderId === id)?.name ?? 'Rider').replace(/\s*\(test\)/, '');
-  // The biggest gap between neighbours: if over half a mile, that rider (and everyone behind) is "falling behind".
-  let gapAt = -1, gap = 0;
-  for (let i = 1; i < sorted.length; i++) { const d = sorted[i].along - sorted[i - 1].along; if (d > gap) { gap = d; gapAt = i; } }
-  const behind = gap > 805 ? sorted.slice(0, gapAt) : [];
+  // The biggest gap between neighbours: over half a mile for 30 s, that rider (and everyone behind) is "falling behind".
+  const { behind, gap, below, ahead, settled } = behindWatch.check(sorted, Date.now());
+  const quiet = (p: { t: number }) => Date.now() - p.t > 150e3; // no word for 2.5 min (parked riders report every minute)
   // Remember the biggest gap of this group ride for its recap.
-  if (gapAt > 0) { const key = `traillink.maxgap.${g.id}`, prev = store.get<{ m: number } | null>(key, null);
-    if (!prev || gap > prev.m) store.set(key, { m: gap, behind: behindNames(sorted.slice(0, gapAt).map(p => name(p.riderId))), at: Date.now() }); }
-  const last = sorted[0];
-  const dots = sorted.map(p => {
-    const x = ((p.along - lo) / span) * 100, me = p.riderId === community.uid, late = behind.includes(p);
-    return `<span class="gl-dot${me ? ' me' : ''}${late ? ' late' : ''}" style="left:${x.toFixed(1)}%" title="${esc(name(p.riderId))}">${me ? '' : esc(initials(name(p.riderId)))}</span>`;
+  if (below.length && settled) { const key = `traillink.maxgap.${g.id}`, prev = store.get<{ m: number } | null>(key, null);
+    if (!prev || gap > prev.m) store.set(key, { m: gap, behind: behindNames(below.map(p => name(p.riderId))), at: Date.now() }); }
+  const dots = sorted.map((p, i) => {
+    const x = (x0[i] / span) * 100, me = p.riderId === community.uid, late = behind.includes(p);
+    return `<span class="gl-dot${me ? ' me' : ''}${late ? ' late' : ''}${quiet(p) ? ' quiet' : ''}" style="left:${x.toFixed(1)}%" title="${esc(name(p.riderId))}">${me ? '' : esc(initials(name(p.riderId)))}</span>`;
   }).join('');
-  const tail = hi - last.along;
-  lineEl.innerHTML = `<div class="gl-track">${dots}</div><div class="gl-text">${behind.length ? `<b class="late">${esc(behindNames(behind.map(p => name(p.riderId))))} ${(gap / 1609.344).toFixed(1)} mi behind</b>` : `Group spread ${fmtDistShort(tail)}`}${behind.length ? '' : `<span>Leader: ${esc(name(sorted[sorted.length - 1].riderId))}</span>`}</div>`;
+  // Without signal, the gap is from when that rider (or the one ahead) was last heard: say how long ago, and don't speak it.
+  const old = Math.min(ahead?.t ?? Infinity, ...behind.map(p => p.t)), seen = behind.length && quiet({ t: old }) ? `, ${ago(new Date(old).toISOString())}` : '';
+  lineEl.innerHTML = `<div class="gl-track">${dots}</div><div class="gl-text">${behind.length ? `<b class="late">${esc(behindNames(behind.map(p => name(p.riderId))))} ${(gap / 1609.344).toFixed(1)} mi behind${seen}</b>` : `Group spread ${fmtDistShort(sum)}`}${behind.length ? '' : `<span>Leader: ${esc(name(sorted[sorted.length - 1].riderId))}</span>`}</div>`;
   lineEl.hidden = false; lineEl.classList.toggle('behind', behind.length > 0);
-  if (behind.length && Date.now() - behindSpokenAt > 10 * 60e3) {
+  if (behind.length && !seen && Date.now() - behindSpokenAt > 10 * 60e3) {
     behindSpokenAt = Date.now();
-    speak(`${behind.map(p => name(p.riderId)).join(' and ')} ${behind.length > 1 ? 'are' : 'is'} ${(gap / 1609.344).toFixed(1)} miles behind the group.`);
+    speak(`${behindNames(behind.map(p => name(p.riderId)))} ${behind.length > 1 || behind[0].riderId === community.uid ? 'are' : 'is'} ${(gap / 1609.344).toFixed(1)} miles behind the group.`);
   }
 }
 function fmtDistShort(m: number) { const mi = m / 1609.344; return mi < 0.1 ? `${Math.round(m * 3.28084 / 10) * 10} ft` : `${mi.toFixed(1)} mi`; }

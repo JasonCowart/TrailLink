@@ -1245,3 +1245,5 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 /* Short screen with everything showing: a smaller speed instead of squeezed rows. */
 @media (max-height: 520px) { #dash:has(.dl):has(.go) .ds b { font-size: min(29vh, 15vw); } #dash:has(.dl) .dr { padding: 3px 0; } #dash:has(.dl) .da { width: clamp(32px, 9.5vh, 40px); } }
 @media (min-height: 521px) { #dash .dl { padding: 12px 0 10px; } #dash .dl.behind { padding: 12px 8px 10px; } #dash .gl-track { height: 30px; margin: 0 15px; } #dash .gl-track::before { top: 14px; } #dash .gl-dot { width: 30px; height: 30px; font-size: 12px; } #dash .gl-dot.me { width: 22px; height: 22px; top: 4px; } #dash .gl-text { font-size: 16px; margin-top: 6px; } #dash .gl-text b.late { font-size: 21px; } }
+/* Group line: no word from this rider for a few minutes (no signal), so their dot is where they were last seen. */
+#groupline .gl-dot.quiet, #dash .gl-dot.quiet { opacity: .55; border-style: dashed; }

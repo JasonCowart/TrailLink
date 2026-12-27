@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TrailLink test ride checklist</title>
+<meta name="claude:search" content="A phone checklist for a small group testing the TrailLink off-road map app on a real trail. Riders tick off setup, trailhead, trail and after-ride steps, mark problems with a note, and copy a report to send to the ride leader. Pine green header with a drawing of rigs in a line on a desert trail. Also a field test sheet or ride day checklist.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Barlow:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fffdf8,#141a16);--ink:light-dark(#1d221d,#eef2ec);--soft:light-dark(#555d55,#b3beb4);--line:light-dark(#ddd8ca,#354038);--pine:light-dark(#1f4d3a,#173a2c);--go:light-dark(#b4400f,#e8662f);--red:light-dark(#b91c1c,#f87171);--warn:light-dark(#fff0e2,#38251a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip}
+html{scroll-padding-top:64px}
+h1,h2{font-family:'Barlow Condensed',Barlow,sans-serif;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(38px,9vw,52px)}h2{font-size:32px}
+p{margin:8px 0 0}
+main,.in{max-width:720px;margin:auto;padding-inline:18px}
+header{background:var(--pine);color:#fff}
+header .in{padding-top:26px}header p{max-width:36em;font-size:17px}
+header svg{display:block;width:100%;height:auto;margin-top:10px}
+nav{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line)}
+nav div{display:flex;max-width:720px;margin:auto;padding:0 8px}
+nav a{flex:1;text-align:center;padding:9px 2px;color:var(--ink);text-decoration:none;font-weight:700;font-size:15px;line-height:1.2}
+nav a span{display:block;font-weight:400;font-size:13px;color:var(--soft)}
+section{padding:30px 0 6px}section>p{color:var(--soft)}
+.warn{background:var(--warn);border-radius:12px;padding:14px 16px;margin-top:18px}
+.warn b{color:var(--red)}
+ul{list-style:none;margin:12px 0 0;padding:0}
+li{border-top:1px solid var(--line);padding:4px 0 10px}
+li label{display:flex;gap:14px;padding:8px 0 4px;cursor:pointer}
+li input[type=checkbox]{flex:none;width:28px;height:28px;margin:0;accent-color:var(--go)}
+li label b{display:block;font-size:18px;line-height:1.3}
+li small{display:block;font-size:16px;color:var(--soft);margin-top:2px}
+li.done b{color:var(--soft)}
+.more{margin-left:42px}
+button{font:700 16px Barlow,system-ui,sans-serif;min-height:44px;border-radius:12px;padding:0 16px;border:1px solid var(--line);background:none;color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{border-color:var(--red);color:var(--red)}
+button.main{background:light-dark(#b4400f,#c44d17);border:0;color:#fff;width:100%;min-height:54px;font-size:18px}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+textarea,input[type=text]{width:100%;font:16px/1.4 Barlow,system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--soft);border-radius:10px;padding:10px 12px;margin-top:8px}
+textarea{min-height:76px;resize:vertical}
+.field{display:block;font-weight:700;margin-top:16px}
+#out{white-space:pre-wrap;border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:16px;font-size:16px;overflow-wrap:anywhere}
+.row{display:grid;gap:10px;margin-top:14px}
+footer{padding:26px 0 50px;color:var(--soft)}
+</style></head><body>
+<header><div class="in">
+<h1>TrailLink test ride</h1>
+<p>Ride like normal, try the things below, and tell us what breaks. Set up at home while you have signal.</p>
+</div>
+<svg viewBox="0 0 720 210" role="img" aria-label="Four rigs in a line on a desert trail, the last one falling behind">
+<rect width="720" height="210" fill="#e9a26b"/><circle cx="560" cy="62" r="30" fill="#ffe2b0"/>
+<path d="M0 118 70 118 92 62 210 62 232 118 330 122 352 84 430 84 448 122 720 112V210H0Z" fill="#c4683d"/>
+<path d="M150 62h60l22 56h-60Z M398 84h32l18 38h-34Z" fill="#a54f2b"/>
+<path d="M0 142C120 122 220 150 350 140S600 122 720 142V210H0Z" fill="#8a4326"/>
+<path d="M0 182C150 160 260 186 400 174S620 158 720 172V210H0Z" fill="#5c2c1a"/>
+<path d="M0 182C150 160 260 186 400 174S620 158 720 172" fill="none" stroke="#f3c79c" stroke-width="5"/>
+<defs><g id="r"><path d="M-27-13-20-31H9l12 13 11 3v8H-29Z"/><path d="M-15-28H5l8 10H-19Z" fill="#fff" opacity=".85"/><path d="M-6-28v10" stroke="#1d221d" stroke-width="2.5"/><circle cx="-17" cy="-6" r="9.5" fill="#1d221d"/><circle cx="20" cy="-6" r="9.5" fill="#1d221d"/><circle cx="-17" cy="-6" r="3.5" fill="#cfd4cf"/><circle cx="20" cy="-6" r="3.5" fill="#cfd4cf"/></g></defs>
+<use href="#r" x="86" y="173" fill="#dc2626"/><use href="#r" x="404" y="173" fill="#e8501a"/><use href="#r" x="506" y="165" fill="#2563eb"/><use href="#r" x="608" y="162" fill="#2563eb"/>
+<g font-family="Barlow,sans-serif" font-weight="700" font-size="27" text-anchor="middle" fill="#2a130a"><text x="100" y="132">Falling behind</text><text x="612" y="120">Leader</text></g>
+</svg></header>
+<nav aria-label="Sections"><div id="nav"></div></nav>
+<main>
+<div class="warn"><b>Eyes on the trail.</b> Only touch the phone when you're stopped, or let a passenger do it. Carry your usual radios, maps and recovery gear. This app is being tested, so don't rely on it to get you home.</div>
+<div id="list"></div>
+<section id="report"><h2>Send your report</h2>
+<p>Problems you marked are added for you. Copy it, then paste it in a text to your ride leader. Screenshots help a lot, so attach those too.</p>
+<label class="field" for="phone">Your phone or tablet</label><input type="text" id="phone" placeholder="iPhone 15, iPad Air" autocomplete="off">
+<label class="field" for="notes">Anything else? What did you like, or wish it did?</label><textarea id="notes"></textarea>
+<div id="out" aria-live="polite"></div>
+<div class="row"><button class="main" id="copy">Copy my report</button><button id="reset">Clear everything for a new ride</button></div>
+</section>
+<footer>Your ticks and notes stay on this phone only. Nothing is sent until you paste it. Open this page before you lose signal and leave the tab open.</footer>
+</main>
+<script>
+{
+const S=[
+{id:'home',nav:'Home',t:'At home, with signal',p:'Do this the day before.',i:[
+['update','Get the latest version','Open TrailLink from your Home Screen, close it completely, then open it again. Tap the status pill at the top left. If you see “Clear the screen while riding”, you have it.'],
+['ready','Finish “Ready to ride?”','TrailLink has its own setup list in the Group tab. Tap Send setup steps there to help a rider who is new.'],
+['map','Save the trail map','Move the map to the ride area. Tap the map button at the top right, then under Offline maps tap Save the area on screen. Wait for it to finish.'],
+['group','Join the ride group','Open the Group tab and enter the code from your leader. Turn on Share my location and Notify me of new messages.'],
+['charge','Pack a charger and a mount','GPS and a bright screen use a lot of battery.']]},
+{id:'start',nav:'Trailhead',t:'At the trailhead, parked',p:'Everyone together, before you roll.',i:[
+['roles','Pick a leader and a last rider','The last rider stays at the back and does the falling-behind test.'],
+['dots','Check that you see each other','Every rider should have a dot on the map, close to where they really are.',1],
+['voice','Send one voice message each','Open the chat and hold the microphone button while you talk. If the phone asks to use the microphone, tap Allow, then hold the button again. Play someone else’s message.',1],
+['type','Send one typed message by voice','Tap the message box, then the small microphone on your phone’s keyboard. Talk, check the words, and send.',1],
+['sos','Test SOS, one rider only','Follow the steps in the box above. Did every phone get the alert, and did it clear?',1],
+['rec','Start recording','Tap the red dot button at the right side of the map.',1]],
+w:'<b>SOS sends a real emergency alert to your whole group.</b> Do it once, while everyone is parked together, and say out loud “This is a test.” One rider holds SOS for 3 seconds. Everyone checks for the red banner and tries Show. <b>Do not tap Call 911.</b> Then the same rider closes the page and taps I’m OK on the red banner. Check that the alert is gone on every phone before you leave.'},
+{id:'trail',nav:'Trail',t:'On the trail',p:'Mark these at your next stop, not while moving.',i:[
+['fade','The buttons fade while you ride','About 5 seconds after you get going, you should see mostly map, your speed, SOS and the orange report button. Did they fade too soon, or come back when you didn’t want them?',1],
+['dash','Try the sideways dashboard','Mount the phone or tablet sideways. Can you read the speed, heading and elevation from your seat?',1],
+['line','Watch the group line','It shows riders in order, with the leader on the right. You are the orange dot. Is the order right?',1],
+['behind','Let the last rider fall behind','On an easy stretch, with the leader’s OK, the last rider waits until they are more than half a mile back. After about 30 seconds their dot should turn red, and phones with the volume up should say who is behind.',1],
+['unread','Leave a message unread','Someone stopped sends a message. Riders who are moving should still see it at the bottom of the screen at their next stop. Tap it to read it.',1],
+['pin','Place a pin on the map','When stopped, tap the orange button, then Place on map instead. Slide the crosshair onto a trail junction and tap Drop pin here. Choose Regroup point, because hazard reports go to every TrailLink rider. Is the tip exactly on the junction?',1],
+['nosig','Use it with no signal','Where there’s no signal, close the app and open it again. The map you saved should still be there, and your position should still move.',1],
+['back','Turn around on the same trail','If your route doubles back, check the group line on the way back. Are riders still in the right order, with no false warnings that someone is behind?',1]]},
+{id:'after',nav:'After',t:'Back at the trucks',p:'Before everyone drives off.',i:[
+['stop','Stop recording and name the ride','Open the Ride tab and look at the map and climb chart. Do the miles look right?',1],
+['recap','Look at the ride recap','It’s in the Group tab. Does it match what happened?',1],
+['sync','Get back to signal and check the chat','Messages sent with no signal should go through by themselves.',1],
+['share','Turn off Share my location','It’s in the Group tab, so the group can’t see you driving home.']]}];
+const K='traillink-ride-1',$=i=>document.getElementById(i),h=self.claude?.hot;
+let D={d:{},p:{},phone:'',notes:''};
+const load=x=>{if(x&&typeof x=='object')D={d:x.d||{},p:x.p||{},phone:x.phone||'',notes:x.notes||''}};
+try{load(JSON.parse(localStorage.getItem(K)))}catch{}
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(D))}catch{}};
+const now=()=>new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+function report(){
+  const probs=S.flatMap(s=>s.i).filter(i=>D.p[i[0]]),ok=S.flatMap(s=>s.i).filter(i=>i[3]&&D.d[i[0]]&&!D.p[i[0]]);
+  return ['TrailLink test ride, '+new Date().toLocaleDateString([],{month:'short',day:'numeric'}),'Phone: '+(D.phone.trim()||'not filled in'),'',
+    'Problems: '+(probs.length||'none marked'),...probs.map(i=>`- ${i[1]} (${D.p[i[0]].at}): ${D.p[i[0]].n.trim()||'no details'}`),'',
+    'Worked: '+(ok.map(i=>i[1]).join('; ')||'none ticked yet'),...(D.notes.trim()?['','Notes: '+D.notes.trim()]:[])].join('\n');
+}
+function paint(){
+  $('nav').innerHTML=S.map(s=>`<a href="#${s.id}">${s.nav}<span>${s.i.filter(i=>D.d[i[0]]).length} of ${s.i.length}</span></a>`).join('')+'<a href="#report">Report<span>'+Object.keys(D.p).length+' marked</span></a>';
+  for(const i of S.flatMap(s=>s.i)){const li=$('i-'+i[0]),p=D.p[i[0]];li.className=D.d[i[0]]?'done':'';$('c-'+i[0]).checked=!!D.d[i[0]];
+    if(i[3]){const b=$('b-'+i[0]),t=$('t-'+i[0]);b.setAttribute('aria-pressed',!!p);b.textContent=p?'Problem marked':'Mark a problem';t.hidden=!p;if(p&&t.value!==p.n)t.value=p.n}}
+  for(const f of['phone','notes'])if($(f).value!==D[f])$(f).value=D[f];
+  $('out').textContent=report();
+}
+$('list').innerHTML=S.map(s=>`<section id="${s.id}"><h2>${s.t}</h2><p>${s.p}</p><ul>${s.i.map(i=>`${i[0]=='sos'?`<li><div class="warn" style="margin-top:8px">${s.w}</div></li>`:''}<li id="i-${i[0]}"><label for="c-${i[0]}"><input type="checkbox" id="c-${i[0]}" data-c="${i[0]}"><span><b>${i[1]}</b><small>${i[2]}</small></span></label>${i[3]?`<div class="more"><button id="b-${i[0]}" data-b="${i[0]}">Mark a problem</button><textarea id="t-${i[0]}" data-t="${i[0]}" hidden aria-label="What went wrong: ${i[1]}" placeholder="What happened, and what did you expect?"></textarea></div>`:''}</li>`).join('')}</ul></section>`).join('');
+const done=()=>{save();paint()};
+document.addEventListener('change',e=>{const c=e.target.dataset.c;if(c){if(e.target.checked)D.d[c]=1;else delete D.d[c];done()}});
+document.addEventListener('input',e=>{const t=e.target.dataset.t;if(t&&D.p[t])D.p[t].n=e.target.value;else if(e.target.id=='phone'||e.target.id=='notes')D[e.target.id]=e.target.value;else return;save();$('out').textContent=report()});
+document.addEventListener('click',e=>{const b=e.target.dataset.b;if(!b)return;
+  if(!D.p[b]){D.p[b]={at:now(),n:''};done();$('t-'+b).focus()}
+  else if(!D.p[b].n.trim()){delete D.p[b];done()}
+  else $('t-'+b).focus()});
+let sure=0;
+$('reset').onclick=()=>{if(!sure){sure=1;$('reset').textContent='Tap again to clear every tick and note';setTimeout(()=>{sure=0;$('reset').textContent='Clear everything for a new ride'},5000);return}
+  D={d:{},p:{},phone:D.phone,notes:''};document.querySelectorAll('textarea').forEach(t=>t.value='');sure=0;$('reset').textContent='Clear everything for a new ride';done();scrollTo(0,0)};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(report());$('copy').textContent='Copied. Paste it in a text.'}
+  catch{const r=document.createRange();r.selectNodeContents($('out'));getSelection().removeAllRanges();getSelection().addRange(r);$('copy').textContent='Selected above. Tap Copy.'}
+  setTimeout(()=>$('copy').textContent='Copy my report',5000)};
+h?.snapshot(()=>D);
+paint();h?.ready?.(d=>{if(d&&d.d){load(d);paint()}});
+}
+</script></body></html>

@@ -8,7 +8,7 @@ Project "UTV Application", doc `claude/traillink-decisions.md` (ask Jason to pas
 ## Where things are
 - `web/` — the app (Vite + TypeScript + maplibre-gl, no framework). `web/src/main.ts` is the big one (UI, map,
   sheets); modules: `online.ts` (Supabase sync/outbox), `messages.ts` (group chat), `weather.ts` + `wxcharts.ts`
-  (NWS weather + hourly charts), `rain.ts` (RainViewer radar), `speeds.ts` (trail speeds), `getout.ts` (Get me out
+  (NWS weather + hourly charts), `rain.ts` (RainViewer radar), `speeds.ts` (trail speeds), `groupline.ts` (who is ahead/behind; pretend rides in `tests/groupline.test.ts`), `getout.ts` (Get me out
   routing), `compass.ts`, `radar.ts` (Halo radar), `voice.ts`, `photos.ts`, `badges.ts`, `profile.ts` (elevation).
   `web/public/sw.js` = service worker (offline).
 - `supabase/` — `schema.sql` (= 001) + numbered SQL migrations (002…025; all re-runnable), `test-*.sql` checks, `functions/` (Edge Functions: push, demo).

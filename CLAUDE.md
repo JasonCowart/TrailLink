@@ -22,22 +22,22 @@ Project "UTV Application", doc `claude/traillink-decisions.md` (ask Jason to pas
 - `web/functions/trails/[[path]].ts` — Pages Function serving /trails/... from R2 (same origin as the app).
   `web/wrangler.toml` = Pages config + R2 binding. `workers/keepalive/` = cron worker (Mon+Thu) calling
   `public.keepalive()` so the free Supabase project never pauses.
-- `.github/workflows/` — `web.yml` (build + publish), `ci.yml`, `db.yml`, `supabase.yml`, `trails.yml` + `tools.yml` (both disabled).
+- `.github/workflows/` — `web.yml` (build + publish), `ci.yml`, `db.yml`, `supabase.yml`, `trails.yml` (disabled on GitHub).
 
 ## Hosting (decided 2026-12-26: GitHub Pages + the original Supabase project)
 - **App:** GitHub Pages → https://jasoncowart.github.io/TrailLink/ (Vite base `/TrailLink/`). A push to `main` runs
   `web.yml`, which builds and publishes it. The account was suspended 2026-11-28 after heavy automated use and is
-  back; Jason disabled the "Tools" and "Trail data" workflows. Re-enable them only with Jason.
+  back; "Tools" was removed; Jason disabled "Trail data" (re-enable only with him).
 - **Database:** original Supabase project https://yxcyqbxzggpejldkmdqe.supabase.co (has the riders and data; Jason's
   login to it goes through GitHub). It paused in December.
-- **Keep-alive:** NOT covering the original project yet. The Cloudflare worker `traillink-keepalive` (Mon+Thu 15:17
-  UTC) still pings the Dec 24 project, and `023-keepalive.sql` is not applied to the original one.
+- **Keep-alive:** Cloudflare worker `traillink-keepalive` (Mon+Thu 15:17 UTC) pings the original project since 2026-12-26
+  (`023-keepalive.sql` is applied there). Update it with `node scripts/publish.mjs`. The Dec 24 project gets no pings.
 - **Trail data:** the `trail-data` branch, copied in by `web.yml`.
 - **Being retired (still live, don't publish to it):** the 2026-12-24 Cloudflare copy https://traillink.pages.dev/, its
   R2 bucket `traillink-trails`, and Supabase project fybpjnkhjsivdjzwbkzl. Ask Jason before deleting any of them.
 
 ## Working rules (important)
-- Build and test **locally**. Never use GitHub Actions as a test machine and never use `tools.yml`.
+- Build and test **locally**. Never use GitHub Actions as a test machine; outside data checks run on this laptop.
 - Push to GitHub **only when Jason says "publish"**, one finished change at a time. No polling loops on runs.
   Trail data: at most weekly.
 - **Keys:** Jason types every key/password himself into a hidden terminal prompt (`scripts/secret.mjs`). Never ask

@@ -1163,3 +1163,5 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 /* Anything placed on the map sits exactly on its spot. A marker that is "position: relative" (your dot and the help marker were)
    takes up room and pushes the next one off its spot. */
 .maplibregl-marker { position: absolute !important; }
+/* The "Add to Home Screen" tip would cover the message box and the microphone line: hide it while the chat is open. */
+#mapwrap.chatopen #installbar { display: none; }

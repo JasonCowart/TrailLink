@@ -138,6 +138,8 @@ export class GroupChat {
           const up = await this.c.client.storage.from('voice-clips').upload(`${m.groupId}/${m.id}`, blob, { contentType: blob.type || 'audio/mp4', upsert: false });
           if (up.error && !/exists|duplicate/i.test(up.error.message)) {
             if (/row-level security|not allowed|unauthorized|403/i.test(up.error.message)) { this.waiting = this.waiting.filter(w => w.id !== m.id); continue; }
+            const code = Number((up.error as { statusCode?: string }).statusCode);
+            if (code >= 400 && code < 500 && ![401, 408, 429].includes(code)) continue; // refused: don't hold up the messages after it
             break; // network trouble
           }
         }

@@ -36,36 +36,43 @@ export class Recorder {
   private t0 = 0;
   private timer = 0;
   onTick: (secs: number) => void = () => {};
-  /** Ran out of time: stop on its own. */
+  /** Ran out of time, or the phone took the microphone away (a call, another app): stop on its own. */
   onLimit: () => void = () => {};
   get recording() { return !!this.rec; }
-  async start() {
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  /** Start recording. Turning the microphone on can take a while (the phone may ask for permission first), so once
+   *  it's on, check that the button is still held; if not, turn it straight off again. True = recording. */
+  async start(stillHeld: () => boolean): Promise<boolean> {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    if (this.rec || !stillHeld()) { stream.getTracks().forEach(t => t.stop()); return false; }
+    this.stream = stream;
     const type = pickType();
     this.rec = new MediaRecorder(this.stream, type ? { mimeType: type, audioBitsPerSecond: 32000 } : undefined);
     this.chunks = [];
     this.rec.ondataavailable = e => { if (e.data.size) this.chunks.push(e.data); };
-    this.rec.start(250);
+    this.rec.onstop = () => this.onLimit();
+    try { this.rec.start(250); } catch (err) { this.cleanup(); throw err; }
     this.t0 = performance.now();
     this.timer = window.setInterval(() => {
       const s = (performance.now() - this.t0) / 1000;
       this.onTick(s);
       if (s >= MAX_SECS) this.onLimit();
     }, 200);
+    return true;
   }
   /** Stop and return the clip (null if it was too short to be meant). */
   async stop(): Promise<{ blob: Blob; secs: number } | null> {
     const rec = this.rec; if (!rec) return null;
     const secs = (performance.now() - this.t0) / 1000;
-    await new Promise<void>(r => { rec.onstop = () => r(); rec.stop(); });
+    // The last piece of sound arrives just before "stop". If it already stopped by itself, there's nothing to wait for.
+    if (rec.state !== 'inactive') await new Promise<void>(r => { rec.onstop = () => r(); setTimeout(r, 2000); try { rec.stop(); } catch { r(); } });
     this.cleanup();
     if (secs < 0.7 || !this.chunks.length) return null;
     const type = (rec.mimeType || this.chunks[0].type || 'audio/mp4').split(';')[0];
     return { blob: new Blob(this.chunks, { type }), secs: Math.min(MAX_SECS, Math.round(secs)) };
   }
-  cancel() { try { this.rec?.stop(); } catch { /* */ } this.cleanup(); }
+  cancel() { if (this.rec) this.rec.onstop = null; try { this.rec?.stop(); } catch { /* */ } this.cleanup(); }
   private cleanup() {
-    clearInterval(this.timer); this.rec = null;
+    clearInterval(this.timer); if (this.rec) this.rec.onstop = null; this.rec = null;
     this.stream?.getTracks().forEach(t => t.stop()); this.stream = null;
   }
 }

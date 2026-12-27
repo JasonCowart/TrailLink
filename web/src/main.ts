@@ -1180,23 +1180,35 @@ function smartReplies(msgs: ChatMessage[]): { to: string; replies: string[] } {
 
 // ---- Push-to-talk: hold the mic button to record (up to 30 s), let go to send; slide off the button to cancel.
 const rec = new Recorder();
-let pttBtn: HTMLElement | null = null, pttCancel = false;
-function pttBar(text: string, cls = '') { const b = $('#pttbar'); b.hidden = !text; b.className = cls; b.textContent = text; }
-rec.onTick = s => pttBar(`● ${Math.floor(s)} s · let go to send · slide away to cancel${s > MAX_SECS - 5 ? ` · ${Math.ceil(MAX_SECS - s)} s left` : ''}`, 'live');
+let pttBtn: HTMLElement | null = null, pttCancel = false, pttPress = 0, pttBarTimer = 0;
+/** The line under the chat box. With ms, it goes away by itself. */
+function pttBar(text: string, cls = '', ms = 0) {
+  const b = $('#pttbar'); b.hidden = !text; b.className = cls; b.textContent = text;
+  clearTimeout(pttBarTimer); if (ms) pttBarTimer = window.setTimeout(() => pttBar(''), ms);
+}
+rec.onTick = s => { if (!pttCancel) pttBar(`● ${Math.floor(s)} s · let go to send · slide away to cancel${s > MAX_SECS - 5 ? ` · ${Math.ceil(MAX_SECS - s)} s left` : ''}`, 'live'); };
 rec.onLimit = () => void endPtt(false);
 async function startPtt(btn: HTMLElement) {
-  if (rec.recording || !community.group) { if (!community.group) toast('Join a ride group first.'); return; }
+  if (pttBtn || rec.recording || !community.group) { if (!community.group) toast('Join a ride group first.'); return; }
+  const press = ++pttPress; // this hold; the iPhone's "Allow microphone?" question ends it before the microphone is on
   pttBtn = btn; pttCancel = false; btn.classList.add('rec'); stopClip(); speechSynthesis?.cancel();
   pttBar('Starting the microphone…');
-  try { await rec.start(); navigator.vibrate?.(30); }
-  catch { btn.classList.remove('rec'); pttBtn = null; pttBar(''); toast('Microphone not available. Allow it for TrailLink in the phone\'s settings.'); }
+  try {
+    if (await rec.start(() => !!pttBtn && press === pttPress)) navigator.vibrate?.(30);
+    else if (press === pttPress) pttBar('Microphone is ready. Hold the button while you talk.', 'gone', 5000);
+  } catch (err) {
+    if (press !== pttPress) return;
+    btn.classList.remove('rec'); pttBtn = null; pttBar('');
+    toast((err as Error).name === 'NotAllowedError' ? 'Microphone is blocked. Allow it for TrailLink (or Safari) in the phone\'s settings, then reopen the app.' : 'Couldn\'t start the microphone. Close other apps that use it and try again.');
+  }
 }
 async function endPtt(cancel: boolean) {
   if (!pttBtn) return;
   pttBtn.classList.remove('rec'); pttBtn = null;
-  if (cancel || pttCancel) { rec.cancel(); pttBar('Cancelled', 'gone'); setTimeout(() => pttBar(''), 1200); return; }
+  if (!rec.recording) return; // let go before the microphone was on: startPtt turns it off again and says so
+  if (cancel || pttCancel) { rec.cancel(); pttBar('Cancelled', 'gone', 1200); return; }
   const clip = await rec.stop();
-  if (!clip) { pttBar('Hold the button while you talk', 'gone'); setTimeout(() => pttBar(''), 1600); return; }
+  if (!clip) { pttBar('Hold the button while you talk', 'gone', 1600); return; }
   pttBar('');
   try { await chat.sendVoice(clip.blob, clip.secs, replyTo ?? undefined); setReply(null); navigator.vibrate?.(20); } catch (err) { toast((err as Error).message); }
 }
@@ -1211,6 +1223,8 @@ drawer.addEventListener('pointermove', e => {
 });
 for (const ev of ['pointerup', 'pointercancel'] as const) drawer.addEventListener(ev, e => { if (pttBtn) void endPtt(ev === 'pointercancel' || pttCancel || (e as PointerEvent).type === 'pointercancel'); });
 drawer.addEventListener('contextmenu', e => { if ((e.target as HTMLElement).closest('[data-ptt]')) e.preventDefault(); });
+// Leaving the app or locking the phone: never keep the microphone on.
+document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') void endPtt(true); });
 // Play a clip (tap again to stop).
 async function playVoice(m: ChatMessage) {
   if (playingNow() === m.id) { stopClip(); renderMapChat(); return; }

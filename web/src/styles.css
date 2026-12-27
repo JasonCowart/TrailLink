@@ -400,7 +400,7 @@ label.tg.small { min-height: 38px; font-size: 13px; color: var(--quiet); border-
 #chatpill.unread { box-shadow: 0 0 0 2px var(--sos), 0 2px 10px rgba(0,0,0,.25); }
 #chatpill.fresh { animation: pillpop .6s ease-out; }
 @keyframes pillpop { 0% { transform: scale(1); } 35% { transform: scale(1.06); } 100% { transform: scale(1); } }
-#chatdrawer { position: absolute; z-index: 3; left: 8px; right: 8px; bottom: 8px; height: min(46%, 380px); display: flex; flex-direction: column;
+#chatdrawer { position: absolute; z-index: 3; left: 8px; right: 8px; bottom: 8px; height: min(52%, 420px); display: flex; flex-direction: column;
   background: rgba(255,253,248,.97); border-radius: 18px; box-shadow: 0 4px 18px rgba(0,0,0,.3); padding: 6px 10px 8px; }
 #chatdrawer .cdhead { display: flex; align-items: center; gap: 6px; min-height: 40px; }
 #chatdrawer .cdhead b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -410,9 +410,9 @@ label.tg.small { min-height: 38px; font-size: 13px; color: var(--quiet); border-
 #chatdrawer .chat { flex: 1; max-height: none; min-height: 0; }
 #chatdrawer .chatform { margin: 4px 0 0; }
 /* With the chat open, SOS and Report sit just above it */
-#mapwrap.chatopen #btn-sos { bottom: calc(min(46%, 380px) + 18px); width: 64px; height: 64px; }
+#mapwrap.chatopen #btn-sos { bottom: calc(var(--cd-h, 380px) + 18px); width: 64px; height: 64px; }
 #mapwrap.chatopen #btn-sos span { font-size: 20px; }
-#mapwrap.chatopen #btn-report { bottom: calc(min(46%, 380px) + 20px); width: 58px; height: 58px; }
+#mapwrap.chatopen #btn-report { bottom: calc(var(--cd-h, 380px) + 20px); width: 58px; height: 58px; }
 #mapwrap.chatopen #btn-report small { display: none; }
 #mapwrap.chatopen .maplibregl-ctrl-bottom-right { display: none; }
 .rbubble { max-width: 200px; background: #fff; color: var(--ink); padding: 6px 10px; border-radius: 14px 14px 14px 4px; font-size: 13px; line-height: 1.25;
@@ -1075,7 +1075,7 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 #peek .pkwx em, #wxrail em { font-style: normal; opacity: .55; }
 .pkstorm { color: #F59E0B; font-weight: 700; }
 #wxrail { display: none; }
-@media (orientation: landscape) and (max-height: 520px) {
+@media (min-width: 900px) and (orientation: landscape) and (max-height: 520px) {
   #wxrail:not([hidden]) { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-top: auto; padding: 8px 4px; border: 0; background: none;
     color: #C9D3CC; font: 600 12px/1.25 Barlow, system-ui, sans-serif; text-align: center; min-height: 0; }
   #wxrail em { display: none; } #wxrail b { color: #fff; font-size: 15px; }
@@ -1247,3 +1247,53 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 @media (min-height: 521px) { #dash .dl { padding: 12px 0 10px; } #dash .dl.behind { padding: 12px 8px 10px; } #dash .gl-track { height: 30px; margin: 0 15px; } #dash .gl-track::before { top: 14px; } #dash .gl-dot { width: 30px; height: 30px; font-size: 12px; } #dash .gl-dot.me { width: 22px; height: 22px; top: 4px; } #dash .gl-text { font-size: 16px; margin-top: 6px; } #dash .gl-text b.late { font-size: 21px; } }
 /* Group line: no word from this rider for a few minutes (no signal), so their dot is where they were last seen. */
 #groupline .gl-dot.quiet, #dash .gl-dot.quiet { opacity: .55; border-style: dashed; }
+/* Ride plans: the bar while drawing one or looking at one. */
+#planbar { position: absolute; left: calc(12px + var(--sl, 0px)); right: 76px; max-width: 460px; top: var(--map-top); z-index: 4; background: var(--paper); color: var(--ink); border-radius: 14px; padding: 10px 12px; box-shadow: 0 3px 12px rgba(0,0,0,.25); }
+#planbar b { display: block; font-size: 20px; line-height: 1.2; } #planbar span { display: block; font-size: 14px; line-height: 1.3; color: var(--quiet); }
+#planbar .btns { margin: 8px 0 0; } #planbar .btns > button { flex: 1 1 auto; padding: 0 12px; }
+#mapwrap:has(#planbar) #compass, #mapwrap:has(#planbar) #chips, #mapwrap:has(#planbar) #radar { visibility: hidden; }
+#mapwrap:has(#planbar) #toast { top: calc(var(--map-top) + 150px); }
+.planchart { margin: 6px 0; } .planchart svg { width: 100%; height: auto; display: block; }
+/* Saving maps: a strip above the bottom buttons, also with the panel closed. */
+#dlbar { position: absolute; z-index: 3; left: calc(12px + var(--sl, 0px)); right: 12px; max-width: 460px; bottom: 88px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 10px; align-items: center; padding: 8px 8px 8px 14px; border-radius: 14px; background: rgba(16,21,18,.92); color: #fff; }
+#dlbar b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #dlbar i { grid-row: 2; height: 5px; border-radius: 3px; background: rgba(255,255,255,.22); overflow: hidden; } #dlbar u { display: block; height: 100%; background: #5EDC8F; }
+#dlbar button { grid-row: 1 / 3; grid-column: 2; min-height: 40px; border: 0; background: rgba(255,255,255,.16); color: #fff; }
+#app.clean #planbar, #app.clean #dlbar { display: none; }
+/* Daylight warning. */
+#chips .daychip { background: #92400E; color: #fff; } #chips .daychip.late { background: #B91C1C; } #chips .daychip .inl { stroke: #fff; }
+#ridespeed .day { position: absolute; left: calc(100% + 8px); top: 10px; padding: 5px 11px; border-radius: 12px; background: #92400E; color: #fff; font-weight: 700; font-size: 16px; line-height: 1.2; white-space: nowrap; } #ridespeed .day.late { background: #B91C1C; }
+#dash .dn { flex: none; display: flex; align-items: center; gap: 7px; margin: 0 -8px 4px; padding: 5px 8px; border-radius: 10px; background: #92400E; font-size: 15px; white-space: nowrap; overflow: hidden; } #dash .dn.late { background: #B91C1C; }
+#dash .dn b { font-size: 16px; } #dash .dn span { margin-left: auto; font-size: 13px; opacity: .9; overflow: hidden; text-overflow: ellipsis; } #dash .dn .inl { flex: none; }
+/* Dashboard climb chart (tablets). */
+#dash .dc { flex: none; padding: 10px 0 0; border-top: 1px solid rgba(255,255,255,.16); } #dash .dc small { display: block; margin-top: 5px; font-size: 17px; font-weight: 600; }
+#dash .el-chart { position: relative; } #dash .el-svg { display: block; width: 100%; height: 72px; } #dash .el-cur { stroke: rgba(255,255,255,.6); stroke-width: 1; vector-effect: non-scaling-stroke; } #dash .el-grid { stroke: rgba(255,255,255,.18); stroke-width: 1; stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
+#dash .el-dot { position: absolute; width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; box-sizing: border-box; border-radius: 50%; background: #0EA5E9; border: 2px solid #fff; }
+@media (min-height: 521px) { #dash .dn { font-size: 18px; padding: 9px 10px; } #dash .dn b { font-size: 20px; } #dash .dn span { font-size: 16px; } }
+@media (min-height: 521px) and (max-height: 900px) { #dash:has(.dc) .d2 { grid-template-columns: 1fr 1fr; gap: 12px; } #dash:has(.dc) .d2 .dt b { font-size: 30px; } #dash:has(.dc) .dr { padding: 6px 0; } #dash:has(.dc) .ds b { font-size: min(24vh, 15vw); } #dash:has(.dc) .dt b { font-size: 36px; } #dash:has(.dc) .d2 .dt small { font-size: 15px; } }
+@media (max-height: 520px) { #dash .dn span { display: none; } #dash:has(.dn):has(.go):has(.dl) .rider { display: none; } } /* short screen: the group line already shows who's near */
+
+/* Rider status: fuel stop, lunch stop, broke down */
+.st, .rstat, .mystat, button.statmark { --sc: #B45309; }
+:is(.st, .rstat, .mystat, button.statmark).lunch { --sc: #15803D; } :is(.st, .rstat, .mystat, button.statmark).broke { --sc: #DC2626; }
+.statrow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.statrow button { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 64px; padding: 8px 4px; font-size: 14px; font-weight: 700; }
+.statrow svg { stroke: var(--sc); }
+.rstat { font-size: 14px; font-weight: 700; color: var(--sc); } .rstat svg, .qchip.st svg, .qchip.rolling svg { vertical-align: -2px; }
+html[data-theme="dark"] .rstat { color: color-mix(in srgb, var(--sc) 55%, #fff); } html[data-theme="dark"] .statrow svg { stroke: color-mix(in srgb, var(--sc) 55%, #fff); }
+.mystat { display: flex; align-items: center; gap: 10px; margin: 10px 0; padding: 10px 12px; border-radius: 14px; border-left: 5px solid var(--sc); background: color-mix(in srgb, var(--sc) 12%, var(--paper)); }
+.mystat > svg { flex: none; stroke: var(--sc); } .mystat .grow { flex: 1; min-width: 0; } .mystat b, .mystat span { display: block; } .mystat button { flex: none; min-height: 44px; }
+#chatdrawer .qchip.st { color: var(--sc); } #chatdrawer .qchip.rolling { background: #15803D; color: #fff; }
+html[data-theme="dark"] #chatdrawer .qchip.st { color: color-mix(in srgb, var(--sc) 50%, #fff); }
+#chatdrawer.ridemode #cdstatus { display: flex; flex: none; margin-top: auto; } #chatdrawer.ridemode .bigbtns { margin-top: 6px; }
+@media (min-height: 521px) { #chatdrawer.ridemode { height: auto; } } #chatdrawer.ridemode #cdstatus .qchip { min-height: 46px; font-size: 15px; }
+button.statmark { display: flex; align-items: center; gap: 5px; min-height: 26px; padding: 3px 9px; border: 2px solid #fff; border-radius: 99px; background: var(--sc); color: #fff; font-size: 12px; font-weight: 700; white-space: nowrap; box-shadow: 0 1px 5px rgba(0,0,0,.4); }
+button.statmark svg { stroke: #fff; flex: none; }
+#chatdrawer .quickrow { flex: none; }
+@media (max-height: 520px) {
+  #chatdrawer.ridemode .bigbtns { grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 4px; } #chatdrawer.ridemode .bigbtns button, #chatdrawer.ridemode .bigbtns button.fullchat { min-height: 42px; font-size: 15px; padding: 0 6px; }
+  #chatdrawer.ridemode #cdstatus { padding: 2px 0 0; } #chatdrawer.ridemode #cdstatus .qchip { min-height: 40px; }
+  #chatdrawer:not(.ridemode) #cdsmart:not([hidden]) ~ .quickrow:not(#cdstatus) { display: none; } /* room for one row of suggestions and the status buttons */
+}
+@media (orientation: portrait) and (max-width: 520px) { #mapwrap.chatopen #btn-riders { visibility: hidden; } } /* Report sits there while the chat is open */
+/* Regular iPhones sideways have the tabs along the bottom: the side buttons go two by two, clear of Report. */
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 899px) { #mapwrap .fabs { display: grid; grid-template-columns: auto auto; } }

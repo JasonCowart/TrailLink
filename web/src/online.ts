@@ -7,6 +7,7 @@ import { SUPABASE_KEY, SUPABASE_URL } from './config.ts';
 import { effectiveSlope, rigScore, type Vehicle } from './garage.ts';
 import type { BadgeTrail } from './badges.ts';
 import { localPhoto, setSharedPhotos } from './photos.ts';
+import type { Plan } from './plan.ts';
 
 type Op =
   | { k: 'rate'; tid: string; n: number; v?: string | null; s?: number | null }
@@ -50,6 +51,14 @@ export interface GroupMember {
   riderId: string; name: string; sharing: boolean; joinedAt: string;
   pos?: { lat: number; lon: number; acc: number | null; speed: number | null; heading: number | null; at: string };
 }
+
+/** A ride plan someone shared with the group. */
+export interface GroupPlan { id: string; groupId: string; riderId: string; by: string; plan: Plan }
+/** What another rider's phone sent must look like a plan before it's drawn. */
+const isPlan = (p: unknown): p is Plan => {
+  const x = p as Plan; const pt = (c: unknown) => Array.isArray(c) && c.length === 2 && c.every(Number.isFinite);
+  return !!x && typeof x.name === 'string' && Array.isArray(x.pts) && x.pts.every(pt) && Array.isArray(x.legs) && x.legs.length > 0 && x.legs.every(l => Array.isArray(l?.c) && l.c.length > 1 && l.c.every(pt)) && (x.el == null || (Array.isArray(x.el) && x.el.every(pt)));
+};
 
 export type SyncState = 'offline' | 'syncing' | 'up-to-date' | 'error';
 
@@ -289,6 +298,33 @@ export class OnlineCommunity implements Community {
       speed: p.speed ?? null, heading: Number.isFinite(p.heading) ? p.heading : null, at: new Date().toISOString(),
     }, { onConflict: 'group_id,rider_id' });
     return !error;
+  }
+
+  // ---------------------------------------------------------------- ride plans shared with the group
+  private plans: GroupPlan[] = read('traillink.groupPlans', []);
+  get groupPlans() { return this.group ? this.plans.filter(p => p.groupId === this.group!.id) : []; }
+  private plansAt = 0;
+  /** The group's plans (at most every 30 s unless forced). Kept on the phone for the trail. */
+  async fetchPlans(force = false) {
+    if (!navigator.onLine || !this.session || !this.group || (!force && Date.now() - this.plansAt < 30000)) return;
+    this.plansAt = Date.now(); const gid = this.group.id;
+    const { data, error } = await this.sb.from('group_plans').select('id,rider_id,name,data,profiles(display_name)').eq('group_id', gid).order('updated_at', { ascending: false }).limit(30);
+    if (error || !data) return;
+    this.plans = (data as unknown as { id: string; rider_id: string; name: string; data: unknown; profiles: { display_name: string } | null }[])
+      .flatMap(d => isPlan(d.data) ? [{ id: d.id, groupId: gid, riderId: d.rider_id, by: d.profiles?.display_name ?? 'Rider', plan: { ...d.data, id: d.id, name: d.name } }] : []);
+    write('traillink.groupPlans', this.plans); this.onChange();
+  }
+  async sharePlan(p: Plan) {
+    this.needSignal();
+    if (!this.group) throw new Error('Join a ride group first.');
+    const { error } = await this.sb.from('group_plans').upsert({ id: p.id, group_id: this.group.id, name: p.name.slice(0, 60), data: p, updated_at: new Date().toISOString() });
+    if (error) throw new Error(/group_plans|schema cache|PGRST205|42P01/i.test(`${error.code} ${error.message}`) ? 'Sharing plans isn\'t switched on in the database yet.' : error.message);
+    await this.fetchPlans(true);
+  }
+  async unsharePlan(id: string) {
+    this.needSignal();
+    const { error } = await this.sb.from('group_plans').delete().eq('id', id); if (error) throw new Error(error.message);
+    this.plans = this.plans.filter(p => p.id !== id); write('traillink.groupPlans', this.plans); this.onChange();
   }
 
   // ---------------------------------------------------------------- shared pins and hazard reports

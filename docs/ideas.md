@@ -16,12 +16,13 @@ For Claude Code on Jason's laptop: Jason will paste this in. Nothing here is app
 - ⭐ Real group test ride with 3-5 rigs.
 - ⭐ App Store version (Capacitor): background GPS, auto-save to Photos, crash detection, Bluetooth for Meshtastic radios.
 - Trail speeds phase 2: fastest Get me out by time, color trails by speed (crawl to cruise).
-- Daylight warning at the group's pace.
-- Rider status: one tap for Fuel stop / Lunch / Broke down on the group map.
-- Ride planning: draw a route at home, see miles/time/climbing, share with the group.
+- (Done 2026-12-27) Daylight warning at the group's pace.
+- (Done 2026-12-27) Rider status: one tap for Fuel stop / Lunch stop / Broke down on the group map.
+- 3D maps and terrain (Jason, 2026-12-27): tilt the map to see hills and canyons, for looking and planning; flat map stays the default while riding. Needs a free height-tile source the app may load from the browser (the AWS terrain tiles refused it); try on a real iPhone for speed and battery. The same tiles could give offline climb charts for saved parks (never the whole country: Jason, 2026-12-27).
+- (Done 2026-12-27) Ride planning: draw a route at home, see miles/time/climbing, share with the group.
 - More states (AZ, NV, NM, ID...) with the Texas private-land rule where needed.
 - Finish the Texas parks: Creekside Edge (Splendora), Escondido Draw, Rosita Flats, Trees Ranch, River Run, 281 Country Club.
-- One-tap offline download for a whole park or trail system.
+- (Done 2026-12-27) One-tap offline download for a whole park or trail system.
 
 ## UI/UX ideas (Jason asked for more map space in Nov)
 

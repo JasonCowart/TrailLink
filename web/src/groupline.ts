@@ -87,6 +87,8 @@ export class Breadcrumbs {
     if (path.length > MAX_POINTS) path.splice(0, path.length - MAX_POINTS);
     return true;
   }
+  /** A rider's kept path, oldest first. */
+  path(riderId: string): readonly Crumb[] { return this.paths[riderId] ?? []; }
   /** Miles each rider covered (from the kept path). */
   miles(): Record<string, number> {
     const out: Record<string, number> = {};

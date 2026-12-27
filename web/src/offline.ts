@@ -11,7 +11,7 @@ export function cacheKey(url: string): string {
   return url.replace(/bbox=([^&]+)/, (_m, b: string) => 'bbox=' + decodeURIComponent(b).split(',').map(v => Math.round(Number(v))).join(','));
 }
 
-export interface SavedArea { id: string; name: string; base: BaseMapId; bounds: { w: number; s: number; e: number; n: number }; minZ: number; maxZ: number; tiles: number; savedAt: number }
+export interface SavedArea { id: string; name: string; base: BaseMapId; bounds: { w: number; s: number; e: number; n: number }; minZ: number; maxZ: number; tiles: number; savedAt: number; /** Only a strip along a route, not the whole box. */ along?: boolean }
 
 const AREAS_KEY = 'traillink.areas';
 export function savedAreas(): SavedArea[] {
@@ -19,20 +19,30 @@ export function savedAreas(): SavedArea[] {
 }
 function storeAreas(a: SavedArea[]) { try { localStorage.setItem(AREAS_KEY, JSON.stringify(a)); } catch { /* storage full or blocked */ } }
 
+type Box = SavedArea['bounds'];
+/** Every map piece touching any of the boxes, once. */
+function tilesForAll(base: BaseMapId, boxes: Box[], minZ: number, maxZ: number, withMvum: boolean, withLand: boolean) {
+  return boxes.length === 1 ? tilesFor(base, boxes[0], minZ, maxZ, withMvum, withLand) : [...new Set(boxes.flatMap(b => tilesFor(base, b, minZ, maxZ, withMvum, withLand)))];
+}
+export const boxAround = (boxes: Box[]): Box => ({ w: Math.min(...boxes.map(b => b.w)), s: Math.min(...boxes.map(b => b.s)), e: Math.max(...boxes.map(b => b.e)), n: Math.max(...boxes.map(b => b.n)) });
+/** Is this box already saved in good detail on this base map? */
+export function isSaved(base: BaseMapId, b: Box): boolean {
+  return savedAreas().some(a => a.base === base && !a.along && a.maxZ >= 14 && a.bounds.w <= b.w + 1e-4 && a.bounds.s <= b.s + 1e-4 && a.bounds.e >= b.e - 1e-4 && a.bounds.n >= b.n - 1e-4);
+}
 /** Pick the deepest zoom that keeps the download under the tile limit. */
-export function planDownload(base: BaseMapId, bounds: SavedArea['bounds'], fromZ: number, withMvum: boolean, withLand = false) {
+export function planDownload(base: BaseMapId, boxes: Box[], fromZ: number, withMvum: boolean, withLand = false) {
   const minZ = Math.max(8, Math.min(fromZ, 14));
   let maxZ = Math.min(BASE_MAPS[base].maxzoom, 16);
-  let urls = tilesFor(base, bounds, minZ, maxZ, withMvum, withLand);
-  while (urls.length > MAX_TILES_PER_AREA && maxZ > minZ) urls = tilesFor(base, bounds, minZ, --maxZ, withMvum, withLand);
+  let urls = tilesForAll(base, boxes, minZ, maxZ, withMvum, withLand);
+  while (urls.length > MAX_TILES_PER_AREA && maxZ > minZ) urls = tilesForAll(base, boxes, minZ, --maxZ, withMvum, withLand);
   return { minZ, maxZ, urls };
 }
 
 export async function downloadArea(
-  name: string, base: BaseMapId, bounds: SavedArea['bounds'], fromZ: number, withMvum: boolean,
+  name: string, base: BaseMapId, boxes: Box[], fromZ: number, withMvum: boolean,
   onProgress: (done: number, total: number, failed: number) => void, signal: AbortSignal, withLand = false,
 ): Promise<SavedArea> {
-  const { minZ, maxZ, urls } = planDownload(base, bounds, fromZ, withMvum, withLand);
+  const { minZ, maxZ, urls } = planDownload(base, boxes, fromZ, withMvum, withLand);
   const cache = await caches.open(TILE_CACHE);
   let done = 0, failed = 0;
   const queue = [...urls];
@@ -53,7 +63,7 @@ export async function downloadArea(
   };
   await Promise.all(Array.from({ length: 6 }, worker));
   if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
-  const area: SavedArea = { id: String(Date.now()), name, base, bounds, minZ, maxZ, tiles: urls.length - failed, savedAt: Date.now() };
+  const area: SavedArea = { id: String(Date.now()), name, base, bounds: boxAround(boxes), ...(boxes.length > 1 ? { along: true } : {}), minZ, maxZ, tiles: urls.length - failed, savedAt: Date.now() };
   storeAreas([area, ...savedAreas()]);
   return area;
 }

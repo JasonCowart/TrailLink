@@ -8,10 +8,10 @@ Project "UTV Application", doc `claude/traillink-decisions.md` (ask Jason to pas
 ## Where things are
 - `web/` — the app (Vite + TypeScript + maplibre-gl, no framework). `web/src/main.ts` is the big one (UI, map,
   sheets); modules: `online.ts` (Supabase sync/outbox), `messages.ts` (group chat), `weather.ts` + `wxcharts.ts`
-  (NWS weather + hourly charts), `rain.ts` (RainViewer radar), `speeds.ts` (trail speeds), `groupline.ts` (who is ahead/behind; pretend rides in `tests/groupline.test.ts`), `getout.ts` (Get me out
+  (NWS weather + hourly charts), `rain.ts` (RainViewer radar), `speeds.ts` (trail speeds), `plan.ts` (ride plans, USGS climbs), `daylight.ts` (turn-back time), `status.ts` (rider status, read from chat messages), `groupline.ts` (who is ahead/behind; pretend rides in `tests/groupline.test.ts`), `getout.ts` (Get me out
   routing), `compass.ts`, `radar.ts` (Halo radar), `voice.ts`, `photos.ts`, `badges.ts`, `profile.ts` (elevation).
   `web/public/sw.js` = service worker (offline).
-- `supabase/` — `schema.sql` (= 001) + numbered SQL migrations (002…025; all re-runnable), `test-*.sql` checks, `functions/` (Edge Functions: push, demo).
+- `supabase/` — `schema.sql` (= 001) + numbered SQL migrations (002…026; all re-runnable), `test-*.sql` checks, `functions/` (Edge Functions: push, demo).
 - `data/` — trail data build, runs on this Windows laptop with plain Node (no Linux tools, no packages):
   `build-local.mjs` runs it all (≈20 min; OSM files cached in `data/cache/`, output `data/out/tiles/`, ~30k files,
   ~126 MB). Parts: `osm.mjs` (reads .osm.pbf, replaces osmium), `tiles.mjs` (vector tiles, replaces tippecanoe),
@@ -58,11 +58,12 @@ Project "UTV Application", doc `claude/traillink-decisions.md` (ask Jason to pas
   Block the service worker in tests (`service_workers='block'`) when intercepting requests.
 - Phone testing on the same Wi-Fi: `npm run dev -- --host`, open the laptop's IP on the phone. GPS/compass/
   notifications need https (iPhone), so test those on a published preview.
+- Test server without signing in: add `?pretend` to the address for a pretend group (`web/src/pretend.ts`, test server only; sends and saves nothing).
 - Supabase project and publishable key: `web/src/config.ts` (`node scripts/supabase-admin.mjs connect` rewrites them).
 - Local trail test: copy `data/out/tiles` to `web/public/trails` (gitignored), test, then delete it before publishing.
 
-## State (2026-12-26)
-- Live app (GitHub Pages) = `main`, published 2026-12-26 (clean ride screen + sideways dashboard: `updateClean()` / `updateDash()` in `main.ts`, hold-to-talk microphone fix, pins land under the crosshair, hourly weather charts, laptop/iPad weather button,
+## State (2026-12-27)
+- Live app (GitHub Pages) = `main`, published 2026-12-27 (rider status, ride plans, one-tap offline download, daylight warning, iPad climb chart; before that: clean ride screen + sideways dashboard: `updateClean()` / `updateDash()` in `main.ts`, hold-to-talk microphone fix, pins land under the crosshair, hourly weather charts, laptop/iPad weather button,
   offline after one visit). This laptop pushes with Git Credential Manager (Jason signed in).
 - Plan and to-do order: `docs/ideas.md` ("First: settle the setup", one item at a time).
 - Next ideas Jason has approved or is weighing: trail speeds phase 2 (fastest Get me out, color trails by speed),

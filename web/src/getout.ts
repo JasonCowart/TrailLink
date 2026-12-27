@@ -9,7 +9,8 @@ import Pbf from 'pbf';
 
 export interface LL { lat: number; lon: number }
 export interface Route { coords: LL[]; length: number; via: 'trails' | 'track' | 'straight' | 'mixed'; /** From this point on, no trail: straight line. */ straightFrom?: number;
-  /** road[i]: the stretch from coords[i-1] to coords[i] is on a road (not a trail). */ road?: boolean[]; roadM?: number }
+  /** road[i]: the stretch from coords[i-1] to coords[i] is on a road (not a trail). */ road?: boolean[]; roadM?: number;
+  /** straight[i]: no trail was found into coords[i] (planned rides). */ straight?: boolean[] }
 
 // ---------------------------------------------------------------- trail graph
 interface Graph { nodes: LL[]; adj: { to: number; w: number; r?: 1 }[][] }
@@ -114,6 +115,9 @@ function nearestNode(g: Graph, p: LL, within: number): { id: number; d: number }
   }
   return best < 0 ? null : { id: best, d: bd };
 }
+
+/** The trail point nearest a tap, if one is within reach. */
+export function snapNode(g: Graph, p: LL, reach: number): LL | null { const n = nearestNode(g, p, reach); return n ? g.nodes[n.id] : null; }
 
 /** Shortest path on the trail graph from a to b (each end may be up to 400 m off a trail). */
 export function trailRoute(g: Graph, a: LL, b: LL): Route | null {

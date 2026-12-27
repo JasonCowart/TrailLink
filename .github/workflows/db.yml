@@ -49,6 +49,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -q -f supabase/023-keepalive.sql
           psql -v ON_ERROR_STOP=1 -q -f supabase/024-security-tidy.sql
           psql -v ON_ERROR_STOP=1 -q -f supabase/025-lock-map-table.sql
+          psql -v ON_ERROR_STOP=1 -q -f supabase/026-group-plans.sql
           psql -v ON_ERROR_STOP=1 -f supabase/test.sql
           psql -v ON_ERROR_STOP=1 -f supabase/test-admin.sql
           psql -v ON_ERROR_STOP=1 -f supabase/test-garage.sql
@@ -58,3 +59,4 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/test-rider-backup.sql
           psql -v ON_ERROR_STOP=1 -f supabase/test-group-messages.sql
           psql -v ON_ERROR_STOP=1 -f supabase/test-trail-speeds.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/test-group-plans.sql

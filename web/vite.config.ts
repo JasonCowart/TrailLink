@@ -15,6 +15,8 @@ export default defineConfig(({ mode }) => ({
   base: process.env.BASE_PATH ?? '/TrailLink/',
   build: { outDir: 'dist', sourcemap: true, target: 'es2022' },
   server: {
+    // The test server has no trail data of its own: borrow the published trails.
+    proxy: { '/TrailLink/trails': { target: 'https://jasoncowart.github.io', changeOrigin: true } },
     fs: { allow: ['..'] }, // lets the web app import the shared engine in ../src/core
     ...(mode === 'phone' && ownCert ? { https: { cert: readFileSync(join(certDir, 'server.crt')), key: readFileSync(join(certDir, 'server.key')) } } : {}),
   },

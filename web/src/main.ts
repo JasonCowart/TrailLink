@@ -923,7 +923,7 @@ function renderMapChat() {
   list.innerHTML = msgs.length ? msgs.map(msgHtml).join('') : '<p class="quiet chatempty">No messages yet. Tap a quick message or type one. Tap any message to reply to it.</p>';
   if (atBottom || list.dataset.fresh !== '1') { list.scrollTop = list.scrollHeight; list.dataset.fresh = '1'; }
   if (replyTo) list.querySelector(`.msg[data-msg="${replyTo}"]`)?.classList.add('replying');
-  chat.markRead(g.id);
+  if (!drawer.classList.contains('ridemode')) chat.markRead(g.id); // the big riding buttons don't show the messages: still unread
 }
 function setChatOpen(open: boolean) {
   chatOpen = open && !!community.group;
@@ -933,7 +933,8 @@ function setChatOpen(open: boolean) {
   if (chatOpen) { void chat.refresh(); }
 }
 function freshPill() { chatPill.classList.remove('fresh'); void chatPill.offsetWidth; chatPill.classList.add('fresh'); }
-chatPill.addEventListener('click', () => setChatOpen(true));
+// With unread messages, open the messages themselves, also while riding (otherwise riding opens the big buttons).
+chatPill.addEventListener('click', () => { if (chat.unread(community.group?.id)) fullChat = true; setChatOpen(true); });
 $('#cdclose').addEventListener('click', () => { setReply(null); fullChat = false; setChatOpen(false); });
 $('#cdfull').addEventListener('click', () => { fullChat = true; renderMapChat(); });
 $('#cdspeak').addEventListener('click', () => {
@@ -1054,7 +1055,7 @@ function setRideMode(on: boolean) {
   rideMode = on; if (on) fullChat = false;
   $('#mapwrap').classList.toggle('riding', on);
   renderMapChat(); renderChips(); drawHeading();
-  if (on) toast('Riding mode: extras hidden. Stop for 30 s to bring them back.');
+  if (on && !clean) toast('Riding mode: extras hidden. Stop for 30 s to bring them back.');
 }
 function updateRideMode() {
   if (modeLock !== 'auto') { setRideMode(modeLock === 'riding'); return; }
@@ -1063,6 +1064,50 @@ function updateRideMode() {
   else { fastSince = 0; if (rideMode) { if (!slowSince) slowSince = now; else if (now - slowSince > 30000) setRideMode(false); } }
 }
 function setModeLock(m: ModeLock) { modeLock = m; store.set('modeLock', m); fastSince = slowSince = 0; if (m !== 'auto') setRideMode(m === 'riding'); else setRideMode((state.pos?.speed ?? 0) > 2.2); }
+// ---- Clean ride screen: 5 s after you start moving (and 5 s after your last touch) the buttons, strips and bottom bar
+// fade, leaving the map, your speed, SOS, Report, alerts and directions. A tap on the map brings everything back; so does
+// stopping for 10 s, so a short pause at a gate or a rock doesn't make the screen flicker.
+const CLEAN_AFTER = 5000, CLEAN_STOP = 10000;
+let clean = false, movingSince = 0, stoppedSince = 0, lastTouch = Date.now(), swallowUntil = 0, pressing = false;
+const speedEl = Object.assign(document.createElement('div'), { id: 'ridespeed' });
+speedEl.setAttribute('aria-hidden', 'true');
+$('#mapwrap').append(speedEl);
+/** Something open that the rider is using: leave the screen alone. */
+const screenBusy = () => !$('#sheet').hidden || !$('#app').classList.contains('collapsed') || !$('#gate').hidden || chatOpen || !!place || popup.isOpen()
+  || !!document.querySelector('#drawbar, #editbar') || !!pttBtn;
+function setClean(on: boolean) {
+  if (on === clean) return;
+  clean = on; $('#app').classList.toggle('clean', on);
+  if (on) { const n = store.get('cleanTold', 0); if (n < 3) { store.set('cleanTold', n + 1); toast('Screen cleared for riding. Tap the map to bring the buttons back.'); } }
+}
+function updateClean() {
+  if (pressing) return; // SOS cancels if the finger slides off it: nothing may move during the press
+  const now = Date.now(), v = state.pos?.speed ?? 0;
+  if (v > 2.2) { stoppedSince = 0; movingSince ||= now; }              // about 5 mph: riding
+  else if (v > 0.7) stoppedSince = 0;                                  // crawling over rocks still counts, once under way
+  else { stoppedSince ||= now; if (now - stoppedSince > CLEAN_STOP) movingSince = 0; }
+  // No GPS for a while: the speed would be wrong, and the rider should see the GPS status.
+  const lost = !state.pos || now - state.pos.t > 20000;
+  const riding = modeLock === 'riding' || (modeLock === 'auto' && !lost && movingSince > 0 && now - movingSince >= CLEAN_AFTER);
+  setClean(riding && store.get('cleanRide', true) && !screenBusy() && now - lastTouch >= CLEAN_AFTER);
+  if (!clean) return;
+  const sleepy = state.recording && (!state.keepAwake || !awake.held);
+  const html = `${lost ? '<b>–</b>' : `<b>${Math.round(v * 2.23694)}</b>`}<span>mph</span>${state.recording ? `<i class="sd rec"></i>${sleepy ? '<em>!</em>' : ''}` : ''}`;
+  if (speedEl.dataset.h !== html) { speedEl.dataset.h = html; speedEl.innerHTML = html; }
+}
+setInterval(updateClean, 500);
+// The tap that brings the buttons back does only that: it must not also press a button that just appeared under the finger.
+document.addEventListener('pointerdown', e => {
+  lastTouch = Date.now();
+  if (!clean) return;
+  // What stays on the clean screen works on the first tap. The rest comes back only after that tap, so nothing moves under the finger.
+  if ((e.target as HTMLElement).closest('#btn-sos, #btn-report, #chatpill.unread, #helpbanner, #guide, #headsup, .helpmark')) { pressing = true; return; }
+  setClean(false); swallowUntil = Date.now() + 700;
+}, { capture: true });
+for (const ev of ['pointerup', 'pointercancel'] as const) document.addEventListener(ev, () => {
+  if (pressing) setTimeout(() => { pressing = false; lastTouch = Date.now(); setClean(false); }, 400);
+}, { capture: true });
+document.addEventListener('click', e => { if (Date.now() < swallowUntil) { e.stopPropagation(); e.preventDefault(); } }, { capture: true });
 const headsUpEl = Object.assign(document.createElement('div'), { id: 'headsup', hidden: true });
 $('#mapwrap').append(headsUpEl);
 let headsUpTimer = 0;
@@ -1244,14 +1289,14 @@ chat.onIncoming = m => {
     // Read aloud plays voice messages too: the name first, then the clip.
     speak(`${m.by.replace(/\s*\(test\)/, '')}:`);
     setTimeout(() => void playVoice(m), 900);
-    riderBubble(m); freshPill(); if (rideMode) headsUp(m); return;
+    riderBubble(m); freshPill(); if (rideMode || clean) headsUp(m); return;
   }
   speakMessage(m);
   if (m.kind === 'help') { navigator.vibrate?.([300, 120, 300, 120, 600]); toast(isSos(m) ? `EMERGENCY: ${m.by} pressed SOS!` : `${m.by} needs help!`); drawHelp(); return; }
   if (m.kind === 'helpclear') { toast(`${m.by} is OK now.`); return; }
   if (m.kind === 'spotclear') { drawSpots(); return; }
   riderBubble(m); freshPill();
-  if (rideMode) headsUp(m);
+  if (rideMode || clean) headsUp(m);
 };
 const chatMarker = new maplibregl.Marker({ element: Object.assign(document.createElement('div'), { className: 'tapmark' }) });
 document.addEventListener('click', e => {
@@ -2604,6 +2649,8 @@ function statusSheet() {
     <p class="quiet" style="margin:14px 0 6px"><b>Screen mode</b> · now ${rideMode ? 'Riding' : 'Planning'}</p>
     <div class="seg" role="group" aria-label="Screen mode" style="grid-template-columns:repeat(3,minmax(0,1fr))">${(['auto', 'riding', 'planning'] as const).map(m => `<button data-act2="mode" data-m="${m}" aria-pressed="${modeLock === m}">${m === 'auto' ? 'Automatic' : m === 'riding' ? 'Riding' : 'Planning'}</button>`).join('')}</div>
     <p class="quiet">Automatic switches to Riding after 20 s above 5 mph, and back after 30 s stopped.</p>
+    <label class="tg">Clear the screen while riding <input type="checkbox" data-set="cleanRide" ${store.get('cleanRide', true) ? 'checked' : ''}></label>
+    <p class="quiet">Buttons fade 5 s after you start moving. Tap the map to bring them back. SOS, Report, alerts and directions always stay.</p>
     <div class="btns">${r ? '<button class="danger" data-act2="statstop">Stop recording</button>' : '<button class="primary" data-act2="statrec">Start recording</button>'}</div>`);
 }
 const views: Record<Tab, () => string> = {
@@ -2901,6 +2948,7 @@ function paneChange(e: Event) {
   if (t.dataset.set === 'trails') { state.trails = t.checked; store.set('trails', t.checked); for (const l of [...TRAIL_LAYERS, ...OVERVIEW_LAYERS, { id: 'parks-dot' }, { id: 'parks-label' }]) if (map.getLayer(l.id)) map.setLayoutProperty(l.id, 'visibility', t.checked ? 'visible' : 'none'); if (!t.checked) popup.remove(); applyRigMarks(); }
   if (t.dataset.set === 'rigMarks') { state.rigMarks = t.checked; store.set('rigMarks', t.checked); applyRigMarks(); renderPane(); }
   if (t.dataset.set === 'rainradar') setRadar(t.checked);
+  if (t.dataset.set === 'cleanRide') store.set('cleanRide', t.checked);
   if (t.dataset.set === 'publand') { state.publand = t.checked; store.set('publand', t.checked); if (map.getLayer('publand')) map.setLayoutProperty('publand', 'visibility', t.checked ? 'visible' : 'none'); refreshPanel(); }
   if (t.dataset.set === 'mvum') { state.mvum = t.checked; store.set('mvumImage', t.checked); if (map.getLayer('mvum')) map.setLayoutProperty('mvum', 'visibility', t.checked ? 'visible' : 'none'); }
   if (t.dataset.set === 'myRides') { state.myRides = t.checked; store.set('myRides', t.checked); applyMyRides(); }
@@ -3129,7 +3177,7 @@ $('#btn-center').classList.add('active');
 if (location.hash === '#debug') Object.assign(window, { tl: { map, community, state, chat, riderBubble, setChatOpen, drawHeading, drawRiders, updateRideMode, headsUp, drawSpots, renderMapChat, startGetOut, updateGuide, getGo: () => goRoute, groupRecap: (g: string) => groupRecap(g), trailLines, speeds: { loadTrailFeatures, matchRide, estimateMph, matchRideSpeeds, backfillSpeeds }, go: { loadTrailLines, buildGraph, trailRoute } } });
 // ---------------------------------------------------------------- account backup (pins, rides, settings, photos)
 // Settings that follow the rider between phones (map position, panel and install prompts stay per phone).
-const SYNCED_SETTINGS = ['groupLine', 'myRides', 'elevLine', 'radar', 'radarBig', 'theme', 'compass', 'headingUp', 'readAloud', 'base', 'trails', 'colorBy', 'rigMarks', 'mvumImage', 'publand', 'keepAwake', 'shareNewPins', 'loosePhotos', 'groupRides', 'photoBackup', 'activeVehicle'];
+const SYNCED_SETTINGS = ['cleanRide', 'groupLine', 'myRides', 'elevLine', 'radar', 'radarBig', 'theme', 'compass', 'headingUp', 'readAloud', 'base', 'trails', 'colorBy', 'rigMarks', 'mvumImage', 'publand', 'keepAwake', 'shareNewPins', 'loosePhotos', 'groupRides', 'photoBackup', 'activeVehicle'];
 function applySettings(keys: string[]) {
   for (const k of keys) {
     if (k === 'base') { const b = store.get<BaseMapId>('base', 'topo'); if (b !== state.base && b in BASE_MAPS) setBase(b); }

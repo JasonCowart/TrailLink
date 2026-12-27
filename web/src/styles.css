@@ -1165,3 +1165,36 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 .maplibregl-marker { position: absolute !important; }
 /* The "Add to Home Screen" tip would cover the message box and the microphone line: hide it while the chat is open. */
 #mapwrap.chatopen #installbar { display: none; }
+/* Clean ride screen (see updateClean in main.ts): these fade while riding; SOS, Report, alerts and directions stay. */
+.fabs, #chips, #compass, #radar, #mapstrips, #chatpill { transition: opacity .5s; }
+#panel { transition: height .28s cubic-bezier(.2,.8,.2,1), opacity .5s; }
+#app.clean .fabs, #app.clean #chips, #app.clean #compass, #app.clean #radar, #app.clean #mapstrips, #app.clean #chatpill:not(.unread), #app.clean #panel,
+#app.clean .maplibregl-ctrl-scale { opacity: 0; pointer-events: none; }
+#app.clean .fabs *, #app.clean #chips *, #app.clean #mapstrips *, #app.clean #panel * { pointer-events: none; }
+#app.clean #installbar { display: none; }
+#ridespeed { position: absolute; z-index: 2; left: calc(12px + var(--sl, 0px)); top: var(--map-top); display: flex; align-items: baseline; gap: 5px; padding: 6px 14px 7px; border-radius: 16px;
+  background: rgba(14,18,16,.72); color: #fff; font-family: Barlow, system-ui, sans-serif; opacity: 0; pointer-events: none; transition: opacity .5s; }
+#app.clean #ridespeed { opacity: 1; }
+#ridespeed b { font: 800 40px/1 Barlow, system-ui, sans-serif; font-variant-numeric: tabular-nums; } #ridespeed span { font-weight: 700; font-size: 15px; opacity: .85; }
+#ridespeed .sd { align-self: center; width: 12px; height: 12px; margin-left: 5px; } #ridespeed em { align-self: center; font: 800 20px/1 Barlow, sans-serif; color: #F59E0B; }
+@media (prefers-reduced-motion: reduce) { .fabs, #chips, #compass, #radar, #mapstrips, #chatpill, #panel, #ridespeed { transition: none; } }
+/* A new message never covers a call for help, a weather alert or the directions: it shows below them. */
+#mapwrap.helpon #headsup, #mapwrap.guideon #headsup { top: calc(var(--map-top) + 88px + var(--hb-h, 58px)); }
+#mapwrap.helpon.guideon #headsup { top: calc(var(--map-top) + 156px + var(--hb-h, 58px)); }
+/* Unread messages stay on the clean ride screen until they're read: bigger, two lines, easy to see at a glance. */
+#app.clean #chatpill.unread { min-height: 60px; padding: 8px 12px; border-radius: 18px; background: rgba(14,18,16,.9); font-size: 17px; }
+#app.clean #chatpill.unread .cptext { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.2; text-align: left; }
+#app.clean #chatpill.unread .cpcount { min-width: 30px; height: 30px; border-radius: 15px; font: 800 17px/30px system-ui, -apple-system, sans-serif; }
+/* Buttons low on the screen: just above the bottom bar when upright; on the clean ride screen, down where the bar was.
+   The map's small "i" (credits) moves above the Report button to make room. */
+#btn-sos, #btn-report { transition: bottom .4s; }
+@media (orientation: portrait) {
+  #btn-sos { bottom: 12px; } #btn-report { bottom: 15px; } #chatpill { bottom: 21px; } #installbar { bottom: 12px; }
+  #mapwrap.riding #btn-sos { bottom: 9px; }
+  #mapstrips { bottom: 74px; } #mapwrap:has(#chatpill[hidden]) #mapstrips { bottom: 16px; }
+  #app .maplibregl-ctrl-bottom-right, #app.collapsed .maplibregl-ctrl-bottom-right { bottom: calc(var(--rib-h, 0px) + 66px); }
+}
+#app.clean { --low: calc(max(12px, var(--safe-bottom)) - var(--rib-h, 0px)); }
+#app.clean #btn-sos { bottom: var(--low); } #app.clean #btn-report { bottom: calc(var(--low) + 6px); } #app.clean #chatpill.unread { bottom: calc(var(--low) + 4px); }
+#app.clean.collapsed .maplibregl-ctrl-bottom-right { bottom: calc(max(12px, var(--safe-bottom)) + 66px); }
+@media (prefers-reduced-motion: reduce) { #btn-sos, #btn-report { transition: none; } }

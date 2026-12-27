@@ -62,8 +62,8 @@ Project "UTV Application", doc `claude/traillink-decisions.md` (ask Jason to pas
 - Local trail test: copy `data/out/tiles` to `web/public/trails` (gitignored), test, then delete it before publishing.
 
 ## State (2026-12-26)
-- Live app (GitHub Pages) = the 2026-11-28 build. `main` here is ahead of GitHub: hourly weather charts, laptop/iPad
-  weather button, phone test server. Not published yet.
+- Live app (GitHub Pages) = `main`, published 2026-12-26 (pins land under the crosshair, hourly weather charts, laptop/iPad weather button,
+  offline after one visit). This laptop pushes with Git Credential Manager (Jason signed in).
 - Plan and to-do order: `docs/ideas.md` ("First: settle the setup", one item at a time).
 - Next ideas Jason has approved or is weighing: trail speeds phase 2 (fastest Get me out, color trails by speed),
   real group test ride, App Store version (Capacitor), Meshtastic mesh radios, OHV parks still to place (Creekside

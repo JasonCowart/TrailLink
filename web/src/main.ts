@@ -1253,7 +1253,7 @@ document.addEventListener('click', e => {
   if (b.dataset.chatgo) {
     const m = Object.values(community.group ? [chat.thread(community.group.id)] : []).flat().find(x => x.id === b.dataset.chatgo)
       ?? chat.log.flatMap(l => chat.thread(l.id)).find(x => x.id === b.dataset.chatgo);
-    if (m?.lat != null) { chatMarker.setLngLat([m.lon!, m.lat]).addTo(map); state.follow = false; $('#btn-center').classList.remove('active'); map.flyTo({ center: [m.lon!, m.lat], zoom: Math.max(map.getZoom(), 15), padding: chatOpen && drawer.offsetWidth < $('#mapwrap').offsetWidth * 0.6 ? { top: 0, left: drawer.offsetWidth, right: 0, bottom: 0 } : { top: 0, left: 0, right: 0, bottom: chatOpen ? drawer.offsetHeight : 0 } }); if (state.panel) closeSheet(); }
+    if (m?.lat != null) { chatMarker.setLngLat([m.lon!, m.lat]).addTo(map); state.follow = false; $('#btn-center').classList.remove('active'); map.flyTo({ center: [m.lon!, m.lat], zoom: Math.max(map.getZoom(), 15), offset: chatOpen && drawer.offsetWidth < $('#mapwrap').offsetWidth * 0.6 ? [drawer.offsetWidth / 2, 0] : [0, chatOpen ? -drawer.offsetHeight / 2 : 0] /* not "padding": the map would keep it after the chat closes */ }); if (state.panel) closeSheet(); }
   }
   if (b.dataset.grouprecap) { groupRecap(b.dataset.grouprecap); return; }
   if (b.dataset.chatlog) {
@@ -1427,7 +1427,7 @@ let getOutChoices: Dest[] = [];
 document.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-getout]'); if (b) { const d = getOutChoices[Number(b.dataset.getout)]; closeSheet(); if (d) void startGetOut(d); } });
 
 let goRoute: Route | null = null, goDest: Dest | null = null, goIdx = 0, goRerouteAt = 0, goBusy = false;
-const goFlag = new maplibregl.Marker({ element: Object.assign(document.createElement('div'), { className: 'goflag', innerHTML: ICONS.flag }), anchor: 'bottom-left' });
+const goFlag = new maplibregl.Marker({ element: Object.assign(document.createElement('div'), { className: 'goflag', innerHTML: ICONS.flag }), anchor: 'bottom-left', offset: [-7, 4] /* the foot of the pole */ });
 const guideEl = Object.assign(document.createElement('div'), { id: 'guide', hidden: true });
 $('#mapwrap').append(guideEl);
 // The guidance bar lives on the map (outside the panel), so it handles its own Stop button.
@@ -2128,8 +2128,15 @@ type Place = { mode: 'new'; report?: ReportType; kind?: 'regroup' | 'camp' } | {
 let place: Place | null = null;
 function startPlacing(p: Place, center?: [number, number]) {
   closeSheet(); popup.remove(); place = p; state.follow = false;
-  if (center) map.easeTo({ center, zoom: Math.max(map.getZoom(), 15) });
   refreshPlaceBar();
+  const at = crosshairPoint();
+  if (center && at) { const mid = map.project(map.getCenter()); map.easeTo({ center, zoom: Math.max(map.getZoom(), 15), offset: [at[0] - mid.x, at[1] - mid.y] }); }
+}
+/** Where the crosshair's middle is on the map, in map pixels. Not the same as the map's own center: the map runs on
+ *  behind the bottom bar, and the crosshair sits in the middle of the part you can see. */
+function crosshairPoint(): [number, number] | null {
+  const c = document.querySelector('#crosshair')?.getBoundingClientRect(), m = $('#map').getBoundingClientRect();
+  return c ? [c.left + c.width / 2 - m.left, c.top + c.height / 2 - m.top] : null;
 }
 function refreshPlaceBar() {
   $('#placebar')?.remove(); $('#crosshair')?.remove();
@@ -2137,14 +2144,14 @@ function refreshPlaceBar() {
   const pin = place.mode === 'move' ? state.pins.find(x => x.id === (place as { pinId: string }).pinId) : null;
   const what = pin ? pinTitle(pin) : place.mode === 'new' && place.report ? REPORTS[place.report].label : place.mode === 'new' && place.kind ? PIN_NAMES[place.kind] : 'pin';
   $('#mapwrap').insertAdjacentHTML('beforeend', `<div id="crosshair" aria-hidden="true"></div>
-    <div id="placebar"><b>${place.mode === 'move' ? `Move ${esc(what)}` : `Place ${esc(what)}`}</b><span>Slide the map until the crosshair is on the spot.</span>
+    <div id="placebar"><b>${place.mode === 'move' ? `Move ${esc(what)}` : `Place ${esc(what)}`}</b><span>Slide the map until the crosshair is on the spot.</span>${import.meta.env.DEV ? '<span><b>Test version: pin fix 2</b></span>' : ''}
     <div class="btns"><button data-place="cancel">Cancel</button><button class="primary" data-place="ok">${place.mode === 'move' ? 'Save new spot' : 'Drop pin here'}</button></div></div>`);
 }
 $('#mapwrap').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('#placebar button'); if (!b || !place) return;
-  const p = place; place = null; refreshPlaceBar();
-  if (b.dataset.place !== 'ok') return;
-  const c = map.getCenter(), at = { lat: c.lat, lon: c.lng };
+  const p = place, spot = crosshairPoint(); place = null; refreshPlaceBar();
+  if (b.dataset.place !== 'ok' || !spot) return;
+  const c = map.unproject(spot), at = { lat: c.lat, lon: c.lng }; // exactly what is under the crosshair
   if (p.mode === 'move') {
     const pin = state.pins.find(x => x.id === p.pinId); if (!pin) return;
     pin.lat = at.lat; pin.lon = at.lon; pushPin(pin); store.savePins(state.pins); drawPins(); renderPane(); toast('Pin moved.');

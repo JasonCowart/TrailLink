@@ -14,7 +14,17 @@ function cacheKey(url) {
 
 self.addEventListener('install', event => {
   const scope = self.registration.scope;
-  event.waitUntil(caches.open(APP_CACHE).then(c => c.addAll([scope, `${scope}manifest.webmanifest`, `${scope}icon-192.png`]).catch(() => {})));
+  // Save the page AND the code and styles it names: on a first visit they load before this worker is in charge, so
+  // without this the app would not open offline until its second visit.
+  event.waitUntil((async () => {
+    const c = await caches.open(APP_CACHE);
+    await c.addAll([`${scope}manifest.webmanifest`, `${scope}icon-192.png`]).catch(() => {});
+    const page = await fetch(scope, { cache: 'no-cache' });
+    if (!page.ok) return;
+    const files = [...(await page.clone().text()).matchAll(/(?:src|href)="([^"]*assets\/[^"]+)"/g)].map(m => new URL(m[1], scope).href);
+    await c.addAll(files); // all or nothing, before the page: never a new page without its code
+    await c.put(scope, page);
+  })().catch(() => {}));
   self.skipWaiting();
 });
 

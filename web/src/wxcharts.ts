@@ -225,8 +225,8 @@ export function attachCharts(root: HTMLElement, g: Grid) {
     tips(s2, x, [{ v: g.pop[k], c: '#7DD3FC', t: `${f0(g.pop[k])}% rain` }, { v: g.sky[k], c: '#E5E7EB', t: `${f0(g.sky[k])}% clouds` }, { v: g.rh[k], c: '#E8E87A', t: `${f0(g.rh[k])}% humid` }]);
     let so = 0; for (let i = 0; i <= k; i++) so += ok(g.qpf[i]) ? g.qpf[i] : 0;
     const anyRain = g.qpf.slice(0, n).some(v => v > 0.001), rain = g.qpf[k], snow = g.snow[k];
-    tips(s3, x, [...(ok(rain) && rain > 0.004 ? [{ v: rain, c: '#93C5FD', t: `${rain.toFixed(2)} in this hour` }] : []),
-      ...(ok(snow) && snow > 0.004 ? [{ v: snow, c: '#D8B4FE', t: `${snow.toFixed(1)} in snow` }] : []),
+    tips(s3, x, [...(ok(rain) && rain >= 0.005 ? [{ v: rain, c: '#93C5FD', t: `${rain.toFixed(2)} in this hour` }] : []),
+      ...(ok(snow) && snow >= 0.005 ? [{ v: snow, c: '#D8B4FE', t: `${snow.toFixed(snow < 0.095 ? 2 : 1)} in snow` }] : []),
       ...(anyRain && so >= 0.005 ? [{ v: so, c: '#4ADE80', t: `${so.toFixed(2)} in so far`, y: scale(s3, 'yt') }] : [])]);
     const wind = g.wind[k], gust = g.gust[k];
     tips(s4, x, [{ v: wind, c: '#93C5FD', t: `${ok(g.dir[k]) ? compass(g.dir[k]) + ' ' : ''}${f0(wind)} mph` },

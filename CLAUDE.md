@@ -11,7 +11,7 @@ Project "UTV Application", doc `claude/traillink-decisions.md` (ask Jason to pas
   (NWS weather + hourly charts), `rain.ts` (RainViewer radar), `speeds.ts` (trail speeds), `getout.ts` (Get me out
   routing), `compass.ts`, `radar.ts` (Halo radar), `voice.ts`, `photos.ts`, `badges.ts`, `profile.ts` (elevation).
   `web/public/sw.js` = service worker (offline).
-- `supabase/` — `schema.sql` (= 001) + numbered SQL migrations (002…023; all re-runnable), `test-*.sql` checks, `functions/` (Edge Functions: push, demo).
+- `supabase/` — `schema.sql` (= 001) + numbered SQL migrations (002…025; all re-runnable), `test-*.sql` checks, `functions/` (Edge Functions: push, demo).
 - `data/` — trail data build, runs on this Windows laptop with plain Node (no Linux tools, no packages):
   `build-local.mjs` runs it all (≈20 min; OSM files cached in `data/cache/`, output `data/out/tiles/`, ~30k files,
   ~126 MB). Parts: `osm.mjs` (reads .osm.pbf, replaces osmium), `tiles.mjs` (vector tiles, replaces tippecanoe),

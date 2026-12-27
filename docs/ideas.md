@@ -26,7 +26,7 @@ For Claude Code on Jason's laptop: Jason will paste this in. Nothing here is app
 ## UI/UX ideas (Jason asked for more map space in Nov)
 
 - (Done 2026-12-26) ⭐ Clean ride screen: while moving, side buttons, status pill and strips fade after a few seconds; tap the map to bring them back.
-- ⭐ Mounted-phone dashboard (sideways): big speed, heading, elevation, nearest rider, next Get me out turn.
+- (Done 2026-12-26; shows route arrow and miles left, not separate turns) ⭐ Mounted-phone dashboard (sideways): big speed, heading, elevation, nearest rider, next Get me out turn.
 - Fewer side buttons: merge Map / Center / Group into one floating button with a quick menu.
 - Smaller controls in planning mode (stopped).
 - Glove- and bump-friendly riding mode: fewer, bigger targets near the bottom edge.

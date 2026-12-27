@@ -736,7 +736,7 @@ function drawGroupLine() {
   }).join('');
   const tail = hi - last.along;
   lineEl.innerHTML = `<div class="gl-track">${dots}</div><div class="gl-text">${behind.length ? `<b class="late">${esc(behindNames(behind.map(p => name(p.riderId))))} ${(gap / 1609.344).toFixed(1)} mi behind</b>` : `Group spread ${fmtDistShort(tail)}`}${behind.length ? '' : `<span>Leader: ${esc(name(sorted[sorted.length - 1].riderId))}</span>`}</div>`;
-  lineEl.hidden = false;
+  lineEl.hidden = false; lineEl.classList.toggle('behind', behind.length > 0);
   if (behind.length && Date.now() - behindSpokenAt > 10 * 60e3) {
     behindSpokenAt = Date.now();
     speak(`${behind.map(p => name(p.riderId)).join(' and ')} ${behind.length > 1 ? 'are' : 'is'} ${(gap / 1609.344).toFixed(1)} miles behind the group.`);
@@ -1078,6 +1078,7 @@ const screenBusy = () => !$('#sheet').hidden || !$('#app').classList.contains('c
 function setClean(on: boolean) {
   if (on === clean) return;
   clean = on; $('#app').classList.toggle('clean', on);
+  updateDash();
   if (on) { const n = store.get('cleanTold', 0); if (n < 3) { store.set('cleanTold', n + 1); toast('Screen cleared for riding. Tap the map to bring the buttons back.'); } }
 }
 function updateClean() {
@@ -1091,14 +1092,61 @@ function updateClean() {
   const riding = modeLock === 'riding' || (modeLock === 'auto' && !lost && movingSince > 0 && now - movingSince >= CLEAN_AFTER);
   setClean(riding && store.get('cleanRide', true) && !screenBusy() && now - lastTouch >= CLEAN_AFTER);
   if (!clean) return;
+  updateDash(lost);
   const sleepy = state.recording && (!state.keepAwake || !awake.held);
   const html = `${lost ? '<b>–</b>' : `<b>${Math.round(v * 2.23694)}</b>`}<span>mph</span>${state.recording ? `<i class="sd rec"></i>${sleepy ? '<em>!</em>' : ''}` : ''}`;
   if (speedEl.dataset.h !== html) { speedEl.dataset.h = html; speedEl.innerHTML = html; }
 }
 setInterval(updateClean, 500);
+
+// ---- Dashboard: on a phone or tablet mounted sideways, the clean ride screen gets a big panel on the left (speed, route,
+// heading, elevation, nearest rider), and the map centers you in the part that's left.
+const dashEl = Object.assign(document.createElement('div'), { id: 'dash' });
+dashEl.setAttribute('aria-hidden', 'true');
+$('#mapwrap').append(dashEl);
+const sideways = window.matchMedia('(orientation: landscape)');
+let dashOn = false, dashPad = 0, fingerDown = false;
+function updateDash(lost = false) {
+  const on = clean && sideways.matches && store.get('dashRide', true);
+  if (on !== dashOn) { dashOn = on; $('#app').classList.toggle('dash', on); }
+  if (on) {
+    const html = dashHtml(lost);
+    if (dashEl.dataset.h !== html) { dashEl.dataset.h = html; dashEl.innerHTML = html; }
+  }
+  dashPadding();
+}
+/** Center the map in the open part. Not while a finger is on it: that would cut off a drag. */
+function dashPadding() {
+  const left = dashOn ? Math.round(dashEl.offsetWidth) : 0;
+  if (left === dashPad || fingerDown) return;
+  dashPad = left; map.setPadding({ top: 0, right: 0, bottom: 0, left });
+}
+function dashHtml(lost: boolean): string {
+  const p = state.pos, h = myHeading(), real = h.source !== 'map' && !lost;
+  const row = (cls: string, label: string, big: string, small = '', arrow: number | null = null) => `<div class="dr ${cls}">${arrow == null ? '' : `<span class="da" style="rotate:${Math.round(arrow)}deg">${ICONS.arrowUp}</span>`}<span class="dt"><small>${label}</small><b>${big}</b></span>${small ? `<i>${small}</i>` : ''}</div>`;
+  /** Arrow to a spot: which way to look from the seat (or on the map, when the heading isn't known). */
+  const toward = (b: number) => b - (real ? h.deg : map.getBearing());
+  let rows = '';
+  if (goRoute && goDest && p) {
+    const pr = progress(goRoute, p, goIdx), mi = pr.remaining / 1609.344, mph = Math.max(p.speed ?? 0, 0) > 2 ? p.speed! * 2.23694 : 10;
+    rows += row('go', `To ${esc(goDest.name)}`, `${mi.toFixed(1)} mi`, `~${Math.max(1, Math.round(mi / mph * 60))} min`, toward(bearingDeg(p, pr.ahead)));
+  } else if (goBusy && goDest) rows += row('go none', `To ${esc(goDest.name)}`, 'Finding a route…');
+  const near = p && community.signedIn && community.group ? community.members
+    .filter(m => m.riderId !== community.uid && m.sharing && m.pos && Date.now() - Date.parse(m.pos.at) < 10 * 60e3)
+    .map(m => ({ m, d: distanceM(p, m.pos!) })).sort((a, b) => a.d - b.d)[0] : undefined;
+  if (near) {
+    const old = Math.floor((Date.now() - Date.parse(near.m.pos!.at)) / 60e3);
+    rows += row('rider', `Nearest · ${esc(near.m.name.replace(/\s*\(test\)/, ''))}`, fmtDistShort(near.d), old >= 2 ? `${old} min ago` : '', toward(bearingDeg(p!, near.m.pos!)));
+  } else if (community.signedIn && community.group) rows += row('rider none', 'Nearest rider', 'No one in range');
+  if (!lineEl.hidden) rows += `<div class="dl${lineEl.classList.contains('behind') ? ' behind' : ''}">${lineEl.innerHTML}</div>`; // the group line, moved in from the map
+  rows += `<div class="d2">${row('', 'Heading', real ? `${compass(h.deg)} ${Math.round(h.deg) % 360}°` : '–')}${row('', 'Elevation', p?.alt != null && !lost ? `${(Math.round(p.alt * 3.28084 / 10) * 10).toLocaleString()} ft` : '–')}</div>`;
+  const sleepy = state.recording && (!state.keepAwake || !awake.held);
+  return `<div class="ds"><b>${lost || !p ? '–' : Math.round(Math.max(p.speed ?? 0, 0) * 2.23694)}</b><span>mph${state.recording ? `<i class="sd rec"></i>${sleepy ? '<em>!</em>' : ''}` : ''}</span></div>${rows}`;
+}
+for (const ev of ['pointerup', 'pointercancel'] as const) document.addEventListener(ev, () => { fingerDown = false; dashPadding(); }, { capture: true });
 // The tap that brings the buttons back does only that: it must not also press a button that just appeared under the finger.
 document.addEventListener('pointerdown', e => {
-  lastTouch = Date.now();
+  lastTouch = Date.now(); fingerDown = true;
   if (!clean) return;
   // What stays on the clean screen works on the first tap. The rest comes back only after that tap, so nothing moves under the finger.
   if ((e.target as HTMLElement).closest('#btn-sos, #btn-report, #chatpill.unread, #helpbanner, #guide, #headsup, .helpmark')) { pressing = true; return; }
@@ -2650,7 +2698,9 @@ function statusSheet() {
     <div class="seg" role="group" aria-label="Screen mode" style="grid-template-columns:repeat(3,minmax(0,1fr))">${(['auto', 'riding', 'planning'] as const).map(m => `<button data-act2="mode" data-m="${m}" aria-pressed="${modeLock === m}">${m === 'auto' ? 'Automatic' : m === 'riding' ? 'Riding' : 'Planning'}</button>`).join('')}</div>
     <p class="quiet">Automatic switches to Riding after 20 s above 5 mph, and back after 30 s stopped.</p>
     <label class="tg">Clear the screen while riding <input type="checkbox" data-set="cleanRide" ${store.get('cleanRide', true) ? 'checked' : ''}></label>
-    <p class="quiet">Buttons fade 5 s after you start moving. Tap the map to bring them back. SOS, Report, alerts and directions always stay.</p>
+    <p class="quiet">Buttons fade 5 s after you start moving. Tap the map to bring them back. SOS, Report, alerts, directions and the group line always stay.</p>
+    <label class="tg">Dashboard when sideways <input type="checkbox" data-set="dashRide" ${store.get('dashRide', true) ? 'checked' : ''}></label>
+    <p class="quiet">While riding with the phone or tablet turned sideways: big speed, heading, elevation and nearest rider beside the map.</p>
     <div class="btns">${r ? '<button class="danger" data-act2="statstop">Stop recording</button>' : '<button class="primary" data-act2="statrec">Start recording</button>'}</div>`);
 }
 const views: Record<Tab, () => string> = {
@@ -2948,7 +2998,7 @@ function paneChange(e: Event) {
   if (t.dataset.set === 'trails') { state.trails = t.checked; store.set('trails', t.checked); for (const l of [...TRAIL_LAYERS, ...OVERVIEW_LAYERS, { id: 'parks-dot' }, { id: 'parks-label' }]) if (map.getLayer(l.id)) map.setLayoutProperty(l.id, 'visibility', t.checked ? 'visible' : 'none'); if (!t.checked) popup.remove(); applyRigMarks(); }
   if (t.dataset.set === 'rigMarks') { state.rigMarks = t.checked; store.set('rigMarks', t.checked); applyRigMarks(); renderPane(); }
   if (t.dataset.set === 'rainradar') setRadar(t.checked);
-  if (t.dataset.set === 'cleanRide') store.set('cleanRide', t.checked);
+  if (t.dataset.set === 'cleanRide' || t.dataset.set === 'dashRide') store.set(t.dataset.set, t.checked);
   if (t.dataset.set === 'publand') { state.publand = t.checked; store.set('publand', t.checked); if (map.getLayer('publand')) map.setLayoutProperty('publand', 'visibility', t.checked ? 'visible' : 'none'); refreshPanel(); }
   if (t.dataset.set === 'mvum') { state.mvum = t.checked; store.set('mvumImage', t.checked); if (map.getLayer('mvum')) map.setLayoutProperty('mvum', 'visibility', t.checked ? 'visible' : 'none'); }
   if (t.dataset.set === 'myRides') { state.myRides = t.checked; store.set('myRides', t.checked); applyMyRides(); }
@@ -3177,7 +3227,7 @@ $('#btn-center').classList.add('active');
 if (location.hash === '#debug') Object.assign(window, { tl: { map, community, state, chat, riderBubble, setChatOpen, drawHeading, drawRiders, updateRideMode, headsUp, drawSpots, renderMapChat, startGetOut, updateGuide, getGo: () => goRoute, groupRecap: (g: string) => groupRecap(g), trailLines, speeds: { loadTrailFeatures, matchRide, estimateMph, matchRideSpeeds, backfillSpeeds }, go: { loadTrailLines, buildGraph, trailRoute } } });
 // ---------------------------------------------------------------- account backup (pins, rides, settings, photos)
 // Settings that follow the rider between phones (map position, panel and install prompts stay per phone).
-const SYNCED_SETTINGS = ['cleanRide', 'groupLine', 'myRides', 'elevLine', 'radar', 'radarBig', 'theme', 'compass', 'headingUp', 'readAloud', 'base', 'trails', 'colorBy', 'rigMarks', 'mvumImage', 'publand', 'keepAwake', 'shareNewPins', 'loosePhotos', 'groupRides', 'photoBackup', 'activeVehicle'];
+const SYNCED_SETTINGS = ['cleanRide', 'dashRide', 'groupLine', 'myRides', 'elevLine', 'radar', 'radarBig', 'theme', 'compass', 'headingUp', 'readAloud', 'base', 'trails', 'colorBy', 'rigMarks', 'mvumImage', 'publand', 'keepAwake', 'shareNewPins', 'loosePhotos', 'groupRides', 'photoBackup', 'activeVehicle'];
 function applySettings(keys: string[]) {
   for (const k of keys) {
     if (k === 'base') { const b = store.get<BaseMapId>('base', 'topo'); if (b !== state.base && b in BASE_MAPS) setBase(b); }

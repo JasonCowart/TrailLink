@@ -62,7 +62,7 @@ Project "UTV Application", doc `claude/traillink-decisions.md` (ask Jason to pas
 - Local trail test: copy `data/out/tiles` to `web/public/trails` (gitignored), test, then delete it before publishing.
 
 ## State (2026-12-26)
-- Live app (GitHub Pages) = `main`, published 2026-12-26 (clean ride screen: `updateClean()` in `main.ts`, hold-to-talk microphone fix, pins land under the crosshair, hourly weather charts, laptop/iPad weather button,
+- Live app (GitHub Pages) = `main`, published 2026-12-26 (clean ride screen + sideways dashboard: `updateClean()` / `updateDash()` in `main.ts`, hold-to-talk microphone fix, pins land under the crosshair, hourly weather charts, laptop/iPad weather button,
   offline after one visit). This laptop pushes with Git Credential Manager (Jason signed in).
 - Plan and to-do order: `docs/ideas.md` ("First: settle the setup", one item at a time).
 - Next ideas Jason has approved or is weighing: trail speeds phase 2 (fastest Get me out, color trails by speed),

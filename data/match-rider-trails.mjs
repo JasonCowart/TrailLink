@@ -5,7 +5,7 @@
 import { createReadStream } from 'node:fs';
 import { createInterface } from 'node:readline';
 
-const REF = 'yxcyqbxzggpejldkmdqe', TOKEN = process.env.SUPABASE_ACCESS_TOKEN;
+const REF = (await import('../scripts/secret.mjs').then(m => m.project())).ref, TOKEN = process.env.SUPABASE_ACCESS_TOKEN;
 const FILE = process.argv[2] ?? 'data/out/trails.geojsonseq';
 if (!TOKEN) { console.log('No SUPABASE_ACCESS_TOKEN: skipping rider trail matching.'); process.exit(0); }
 async function sql(query) {

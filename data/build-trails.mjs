@@ -9,11 +9,12 @@
 import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { createReadStream } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 const arg = (name, d) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : d; };
 const STATES = arg('states', 'CO,UT,TX').split(',');
 const OSM_FILE = arg('osm', '');
-const OUT = new URL('./out/', import.meta.url).pathname;
+const OUT = fileURLToPath(new URL('./out/', import.meta.url)); // works on Windows too
 mkdirSync(OUT, { recursive: true });
 
 // State bounding boxes (west, south, east, north). Agency data is clipped by bbox; BLM is also filtered by state code.

@@ -1,0 +1,10 @@
+# Cloudflare Pages: the TrailLink web app (https://traillink.pages.dev/).
+# Publish from web/:  npm run build  then  npx wrangler pages deploy
+name = "traillink"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-12-01"
+
+# Trail map data, uploaded with scripts/upload-trails.mjs; served at /trails/... by functions/trails/[[path]].ts
+[[r2_buckets]]
+binding = "TRAILS"
+bucket_name = "traillink-trails"

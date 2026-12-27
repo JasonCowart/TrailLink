@@ -9,3 +9,7 @@ web/node_modules/
 web/dist/
 data/out/
 web/public/trails/
+data/cache/
+.wrangler/
+web/.wrangler/
+workers/**/.wrangler/

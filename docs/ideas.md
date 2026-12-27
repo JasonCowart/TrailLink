@@ -1,0 +1,36 @@
+# TrailLink: next ideas (2026-12-26)
+
+For Claude Code on Jason's laptop: Jason will paste this in. Nothing here is approved to build yet unless Jason says so. Follow CLAUDE.md (build and test locally; push only when Jason says "publish").
+
+## First: settle the setup
+
+1. Two live addresses: GitHub Pages (jasoncowart.github.io/TrailLink, old Supabase project yxcyqbxzggpejldkmdqe, which is back with all data) and a Cloudflare Pages copy published on 2026-12-24, possibly pointing at the NEW empty Supabase project under Jason's second Supabase login. Check which database each uses and report. Default plan: keep the old Supabase project (it has all the data), pick one host, retire the other.
+2. Add a weekly keep-awake ping so the free Supabase project never pauses again (it paused in Dec and locked us out).
+3. Remove `.github/workflows/tools.yml` (Jason disabled it on GitHub). "Trail data" workflow is disabled too; re-enable only with Jason.
+4. Tidy the Supabase Security Advisor warnings in one migration: set search_path on functions (rider_items_stamp, count_confirmations, group_of_path, pin_of_path, ...), revoke public EXECUTE on SECURITY DEFINER functions that riders don't call directly (apply_hazard_vote, clear_position_..., count_confirmations, ...). Leave trail_speed_stats as is (intentional). spatial_ref_sys already had insert/update/delete revoked.
+5. Build locally and check the Weather Underground-style hourly charts in the weather sheet with real NWS data.
+
+## Feature ideas (⭐ = Claude's top picks)
+
+- ⭐ Overdue alert: set "back by" time + emergency contact before a ride; if no check-in, the contact gets a text with the last known location.
+- ⭐ Real group test ride with 3-5 rigs.
+- ⭐ App Store version (Capacitor): background GPS, auto-save to Photos, crash detection, Bluetooth for Meshtastic radios.
+- Trail speeds phase 2: fastest Get me out by time, color trails by speed (crawl to cruise).
+- Daylight warning at the group's pace.
+- Rider status: one tap for Fuel stop / Lunch / Broke down on the group map.
+- Ride planning: draw a route at home, see miles/time/climbing, share with the group.
+- More states (AZ, NV, NM, ID...) with the Texas private-land rule where needed.
+- Finish the Texas parks: Creekside Edge (Splendora), Escondido Draw, Rosita Flats, Trees Ranch, River Run, 281 Country Club.
+- One-tap offline download for a whole park or trail system.
+
+## UI/UX ideas (Jason asked for more map space in Nov)
+
+- ⭐ Clean ride screen: while moving, side buttons, status pill and strips fade after a few seconds; tap the map to bring them back.
+- ⭐ Mounted-phone dashboard (sideways): big speed, heading, elevation, nearest rider, next Get me out turn.
+- Fewer side buttons: merge Map / Center / Group into one floating button with a quick menu.
+- Smaller controls in planning mode (stopped).
+- Glove- and bump-friendly riding mode: fewer, bigger targets near the bottom edge.
+- Sun mode: extra-high contrast and bold lines for direct sunlight.
+- Choose your strips: pick which ride-screen strips show (elevation, group line, weather, speed) and their order.
+- Favorites row: customizable row of most-used actions (record, regroup point, chat).
+- Guided first run for new riders (sign in, Home Screen, GPS, offline map, join a group).

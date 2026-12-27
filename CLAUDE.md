@@ -11,24 +11,41 @@ Project "UTV Application", doc `claude/traillink-decisions.md` (ask Jason to pas
   (NWS weather + hourly charts), `rain.ts` (RainViewer radar), `speeds.ts` (trail speeds), `getout.ts` (Get me out
   routing), `compass.ts`, `radar.ts` (Halo radar), `voice.ts`, `photos.ts`, `badges.ts`, `profile.ts` (elevation).
   `web/public/sw.js` = service worker (offline).
-- `supabase/` — numbered SQL migrations (001…022), `test-*.sql` checks, `functions/` (Edge Functions: push, demo).
-- `data/` — trail data build: `build-trails.mjs` (USFS MVUM + BLM + OpenStreetMap → vector tiles), `parks.mjs` +
-  `tx-ohv-parks.json` (Texas OHV parks), `roads.mjs` (routing roads), `match-rider-trails.mjs`.
-- `scripts/` — `supabase-admin.mjs` (Management API), `test-messages.mjs` (live DB test, 39 checks), others.
-- `.github/workflows/` — `web.yml` (build + deploy to GitHub Pages), `trails.yml` (weekly trail data),
-  `supabase.yml` (DB setup/tests, uses secrets), `db.yml` (SQL tests in CI), `ci.yml`, `tools.yml` (DON'T use, see below).
+- `supabase/` — `schema.sql` (= 001) + numbered SQL migrations (002…023; all re-runnable), `test-*.sql` checks, `functions/` (Edge Functions: push, demo).
+- `data/` — trail data build, runs on this Windows laptop with plain Node (no Linux tools, no packages):
+  `build-local.mjs` runs it all (≈20 min; OSM files cached in `data/cache/`, output `data/out/tiles/`, ~30k files,
+  ~126 MB). Parts: `osm.mjs` (reads .osm.pbf, replaces osmium), `tiles.mjs` (vector tiles, replaces tippecanoe),
+  `build-trails.mjs` (USFS MVUM + BLM + OSM), `parks.mjs` + `tx-ohv-parks.json`, `roads.mjs`, `match-rider-trails.mjs`.
+- `scripts/` — `supabase-admin.mjs` (Management API: connect/setup/status/auth/push-setup/admin), `upload-trails.mjs`
+  (tiles → R2; only for the copy being retired), `publish.mjs` (keep-alive worker only), `secret.mjs`
+  (hidden key prompts), `test-messages.mjs` (live DB test), others.
+- `web/functions/trails/[[path]].ts` — Pages Function serving /trails/... from R2 (same origin as the app).
+  `web/wrangler.toml` = Pages config + R2 binding. `workers/keepalive/` = cron worker (Mon+Thu) calling
+  `public.keepalive()` so the free Supabase project never pauses.
+- `.github/workflows/` — `web.yml` (build + publish), `ci.yml`, `db.yml`, `supabase.yml`, `trails.yml` + `tools.yml` (both disabled).
+
+## Hosting (decided 2026-12-26: GitHub Pages + the original Supabase project)
+- **App:** GitHub Pages → https://jasoncowart.github.io/TrailLink/ (Vite base `/TrailLink/`). A push to `main` runs
+  `web.yml`, which builds and publishes it. The account was suspended 2026-11-28 after heavy automated use and is
+  back; Jason disabled the "Tools" and "Trail data" workflows. Re-enable them only with Jason.
+- **Database:** original Supabase project https://yxcyqbxzggpejldkmdqe.supabase.co (has the riders and data; Jason's
+  login to it goes through GitHub). It paused in December.
+- **Keep-alive:** NOT covering the original project yet. The Cloudflare worker `traillink-keepalive` (Mon+Thu 15:17
+  UTC) still pings the Dec 24 project, and `023-keepalive.sql` is not applied to the original one.
+- **Trail data:** the `trail-data` branch, copied in by `web.yml`.
+- **Being retired (still live, don't publish to it):** the 2026-12-24 Cloudflare copy https://traillink.pages.dev/, its
+  R2 bucket `traillink-trails`, and Supabase project fybpjnkhjsivdjzwbkzl. Ask Jason before deleting any of them.
 
 ## Working rules (important)
-- **GitHub account was suspended on 2026-11-28** after a night of heavy automated use (dozens of Actions builds,
-  data-checking "Tools" jobs, repeated 100–200 MB tile pushes, constant API polling). Until Jason says it's back,
-  do not push. When it is back:
-  - Build and test **locally** (`cd web && npm install && npm run dev` / `npm run build`). Never use GitHub Actions
-    as a test machine. Never use `tools.yml` (outside data checks belong on this computer, not GitHub).
-  - Push to GitHub **only when Jason says "publish"**, one finished change at a time. No polling loops on runs.
-  - Trail data: weekly schedule only, or build locally and upload finished files.
-- Never print or commit secrets: Supabase service key, DB password, `SUPABASE_ACCESS_TOKEN`, SMTP user/pass,
-  VAPID keys. They live only in GitHub Actions secrets (and Supabase function secrets). The repo is public; logs must
-  show counts/yes-no only, never riders' emails or personal data.
+- Build and test **locally**. Never use GitHub Actions as a test machine and never use `tools.yml`.
+- Push to GitHub **only when Jason says "publish"**, one finished change at a time. No polling loops on runs.
+  Trail data: at most weekly.
+- **Keys:** Jason types every key/password himself into a hidden terminal prompt (`scripts/secret.mjs`). Never ask
+  him to paste one in chat, never put one in a file, log or command line. Keep all tools and scripts inside the
+  project folder (no global installs).
+- Never print or commit secrets: Supabase access token, DB password, R2 keys, SMTP user/pass, VAPID keys (those live
+  only in Supabase function secrets). The repo is public; logs must show counts/yes-no only, never riders' emails or
+  personal data.
 - Commit messages end with:
   `Co-Authored-By: Claude <noreply@anthropic.com>`
 - Ask Jason only when a choice is really his; otherwise pick the sensible default and say so in one line.
@@ -41,17 +58,13 @@ Project "UTV Application", doc `claude/traillink-decisions.md` (ask Jason to pas
   Block the service worker in tests (`service_workers='block'`) when intercepting requests.
 - Phone testing on the same Wi-Fi: `npm run dev -- --host`, open the laptop's IP on the phone. GPS/compass/
   notifications need https (iPhone), so test those on a published preview.
-- Supabase project: https://yxcyqbxzggpejldkmdqe.supabase.co (publishable key is in `web/src/config.ts`).
+- Supabase project and publishable key: `web/src/config.ts` (`node scripts/supabase-admin.mjs connect` rewrites them).
+- Local trail test: copy `data/out/tiles` to `web/public/trails` (gitignored), test, then delete it before publishing.
 
-## State at hand-off (2026-11-29)
-- Live app (built 2026-11-28 8:07 PM CT) = commit "Weather line: high/low for each day (65/40°)".
-- `main` here also has commits that are NOT live yet: the Weather Underground-style hourly charts in the weather
-  sheet (`web/src/wxcharts.ts` + wiring in `main.ts` `wxSheet()/loadGrid()/drawWxCharts()` + CSS at the end of
-  `styles.css`), this file, and two harmless tool-check commits. The chart module was checked visually with sample
-  data; still needs a full local build (`npm run build`) and an in-app check on the weather sheet with real NWS data
-  before Jason publishes it.
+## State (2026-12-26)
+- Live app (GitHub Pages) = the 2026-11-28 build. `main` here is ahead of GitHub: hourly weather charts, laptop/iPad
+  weather button, phone test server. Not published yet.
+- Plan and to-do order: `docs/ideas.md` ("First: settle the setup", one item at a time).
 - Next ideas Jason has approved or is weighing: trail speeds phase 2 (fastest Get me out, color trails by speed),
   real group test ride, App Store version (Capacitor), Meshtastic mesh radios, OHV parks still to place (Creekside
   Edge in Splendora, Escondido Draw, Rosita Flats, Trees Ranch, River Run, 281 Country Club).
-- If GitHub is not reinstated: don't make a new GitHub account; move to Cloudflare Pages (+R2 for tiles) and GitLab,
-  ideally behind Jason's own domain. Re-add secrets, update Supabase allowed sign-in URLs and join links.

@@ -18,9 +18,12 @@
     "qrcode-generator": "^1.4.4"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261223.1",
     "@types/geojson": "*",
     "@vitejs/plugin-basic-ssl": "^2.3.0",
     "typescript": "^5.6.0",
-    "vite": "*"
+    "vite": "*",
+    "web-push": "^4.0.0",
+    "wrangler": "^4.177.0"
   }
 }

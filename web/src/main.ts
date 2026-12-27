@@ -1664,7 +1664,7 @@ function badgeTrailForm(tid: string, existing?: BadgeTrail) {
 // ---------------------------------------------------------------- admin: approve and manage riders
 const APP_URL = `${location.origin}${location.pathname}`;
 const inviteText = (email: string) =>
-  `You're invited to TrailLink, our group's off-road trail map. Open ${APP_URL} on your phone, enter ${email} and tap "Email me a sign-in link". Then add it to your home screen.`;
+  `You're invited to TrailLink, our group's off-road trail map. Open ${APP_URL} on your phone, enter ${email}, tap "Email me a code" and type the 6-digit code from the email. Then add it to your home screen.`;
 const shortDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : '');
 
 function loadRiders() {

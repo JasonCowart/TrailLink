@@ -7,8 +7,9 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const REF = 'yxcyqbxzggpejldkmdqe';
-const TOKEN = process.env.SUPABASE_ACCESS_TOKEN;
+import { askSecret, project } from './secret.mjs';
+const { ref: REF } = await project();
+const TOKEN = await askSecret('SUPABASE_ACCESS_TOKEN', 'Supabase access token (hidden): ');
 const cfg = readFileSync('web/src/config.ts', 'utf8');
 const URL = cfg.match(/https:\/\/[a-z0-9]+\.supabase\.co/)[0];
 const KEY = cfg.match(/sb_publishable_[A-Za-z0-9_-]+/)[0];

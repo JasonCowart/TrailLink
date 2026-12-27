@@ -1,0 +1,10 @@
+# Keeps the free Supabase project awake (see index.js). Publish: node scripts/publish.mjs (it adds the
+# database address and public key from web/src/config.ts).
+name = "traillink-keepalive"
+account_id = "7e6699c4d7062e958cce49031695ee75"
+main = "index.js"
+workers_dev = false # runs on its schedule only; no public web address needed
+compatibility_date = "2026-12-01"
+
+[triggers]
+crons = ["17 15 * * 1,4"] # Mondays and Thursdays, 15:17 UTC

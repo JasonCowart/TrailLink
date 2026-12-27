@@ -1,15 +1,48 @@
-// TrailLink: manage the Supabase project through the Management API (run by GitHub Actions only).
-// Needs SUPABASE_ACCESS_TOKEN (a GitHub secret). The repo is public, so this script prints only
-// counts, yes/no settings and error codes: never riders' emails, names or any secret.
+// TrailLink: manage the Supabase project through the Management API, run on Jason's laptop.
+// Asks for a Supabase access token in the terminal (hidden, kept in memory only) unless SUPABASE_ACCESS_TOKEN is set.
+// Prints only counts, yes/no settings and error codes: never riders' emails, names or any secret.
+// The project is the one in web/src/config.ts.
+//   node scripts/supabase-admin.mjs connect https://<ref>.supabase.co   (point the app at a project: URL + public key)
+//   node scripts/supabase-admin.mjs setup       (all migrations in order, sign-in settings, admin's invite)
 //   node scripts/supabase-admin.mjs status
 //   node scripts/supabase-admin.mjs sql supabase/004-admin.sql
-//   node scripts/supabase-admin.mjs auth        (invite check hook, sign-in email, optional Gmail SMTP)
-import { readFileSync } from 'node:fs';
+//   node scripts/supabase-admin.mjs auth        (invite check hook, sign-in URLs, optional Gmail SMTP)
+//   node scripts/supabase-admin.mjs push-setup  (phone notifications: keys, database hook, Edge Functions)
+//   node scripts/supabase-admin.mjs admin       (after the admin's first sign-in: make that account the admin)
+//   node scripts/supabase-admin.mjs email       (sign-in emails from Gmail with the 6-digit code; asks for the Gmail
+//                                                address and a Gmail app password, hidden, never saved here)
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { askSecret, project } from './secret.mjs';
 
-const REF = 'yxcyqbxzggpejldkmdqe';
+let [cmd, arg] = process.argv.slice(2);
+// Why a request was refused, in words (Supabase names any permission the token is missing). Never includes the token.
+const why = async res => { const t = await res.text(); try { const j = JSON.parse(t); return j.missing_permissions ? `token is missing permission: ${j.missing_permissions.join(', ')}` : (j.message ?? t).slice(0, 200); } catch { return t.slice(0, 200); } };
+if (cmd === 'connect') {
+  // Only the public parts go in the file: the project address and its publishable key.
+  let m = /^https:\/\/([a-z0-9]+)\.supabase\.co\/?$/.exec(arg ?? '');
+  const token = await askSecret('SUPABASE_ACCESS_TOKEN', 'Supabase access token (hidden): ');
+  if (!m) {
+    // No URL given: use the account's only project (names and project ids are not secret).
+    const res = await fetch('https://api.supabase.com/v1/projects', { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) { console.error(`Could not list projects: HTTP ${res.status}, ${await why(res)}. (Or run again with the project URL: node scripts/supabase-admin.mjs connect https://<id>.supabase.co --then-setup)`); process.exit(1); }
+    const list = (await res.json()).filter(p => p.status !== 'INACTIVE' && p.status !== 'REMOVED');
+    if (list.length !== 1) { console.error(`Found ${list.length} projects: ${list.map(p => `${p.name} (https://${p.id}.supabase.co)`).join(', ')}. Run again with the right URL.`); process.exit(1); }
+    m = [null, list[0].id];
+    console.log(`Using project "${list[0].name}" (${list[0].id}), status ${list[0].status}.`);
+  }
+  const res = await fetch(`https://api.supabase.com/v1/projects/${m[1]}/api-keys`, { headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) { console.error(`Could not read the project's keys: HTTP ${res.status}, ${await why(res)}`); process.exit(1); }
+  const pub = (await res.json()).find(k => k.type === 'publishable')?.api_key;
+  if (!pub?.startsWith('sb_publishable_')) { console.error('The project has no publishable key yet (Supabase > Project Settings > API Keys).'); process.exit(1); }
+  const p = new URL('../web/src/config.ts', import.meta.url);
+  writeFileSync(p, readFileSync(p, 'utf8').replace(/https:\/\/[a-z0-9]+\.supabase\.co/, `https://${m[1]}.supabase.co`).replace(/sb_publishable_[A-Za-z0-9_-]+/, pub));
+  console.log(`App now points at project ${m[1]} (address and public key saved in web/src/config.ts).`);
+  if (process.argv.includes('--then-setup')) cmd = 'setup'; else process.exit(0);
+}
+
+const { ref: REF, url: PROJECT_URL, site: SITE_URL } = await project();
 const API = `https://api.supabase.com/v1/projects/${REF}`;
-const TOKEN = process.env.SUPABASE_ACCESS_TOKEN;
-if (!TOKEN) { console.error('::error::SUPABASE_ACCESS_TOKEN secret is missing'); process.exit(1); }
+const TOKEN = await askSecret('SUPABASE_ACCESS_TOKEN', 'Supabase access token (hidden): ');
 
 async function call(method, path, body) {
   const res = await fetch(API + path, {
@@ -37,8 +70,7 @@ async function showAuth() {
   return a;
 }
 
-const [cmd, arg] = process.argv.slice(2);
-try {
+async function run(cmd) {
   if (cmd === 'status') {
     const [row] = await sql(`select
       (select count(*) from auth.users)::int as accounts,
@@ -60,6 +92,8 @@ try {
   } else if (cmd === 'auth') {
     const cur = await call('GET', '/config/auth');
     const patch = {
+      // Where sign-in may send riders back to: the published app (and the laptop's test server).
+      ...(SITE_URL ? { site_url: SITE_URL, uri_allow_list: `${SITE_URL}**,http://localhost:5173/**,https://localhost:5173/**` } : {}),
       // Riders create their account the first time they sign in, but the database refuses any email
       // that isn't on the admin's invite list (public.before_user_created).
       hook_before_user_created_enabled: true,
@@ -95,6 +129,57 @@ try {
     if (!n) throw new Error('invite check function is missing; apply supabase/004-admin.sql first');
     await call('PATCH', '/config/auth', patch);
     console.log('Sign-in settings updated:'); await showAuth();
+  } else if (cmd === 'setup') {
+    // A new, empty project: every migration in order (schema.sql is migration 001), then sign-in settings.
+    // schema.sql can only run once (the numbered files can run again safely), so skip it when it's already in.
+    const [{ fresh }] = await sql(`select to_regclass('public.profiles') is null as fresh`);
+    const files = [...(fresh ? ['schema.sql'] : []), ...readdirSync('supabase').filter(f => /^\d{3}-.*\.sql$/.test(f)).sort()];
+    for (const f of files) { await sql(readFileSync(`supabase/${f}`, 'utf8')); console.log(`Applied ${f}`); }
+    const [{ invited }] = await sql(`select count(*)::int as invited from public.invites`);
+    if (!invited) {
+      // The invite list starts empty, so nobody could sign up. Put the admin's own email on it (typed, never printed).
+      const email = (await askSecret('ADMIN_EMAIL', 'Your email for signing in to TrailLink (hidden): ')).toLowerCase();
+      if (!/^[^@\s']+@[^@\s']+\.[^@\s']+$/.test(email)) throw new Error('that does not look like an email address');
+      await sql(`insert into public.invites (email) values ('${email}') on conflict do nothing`);
+      console.log('Your email is on the invite list.');
+    }
+    await run('auth');
+    await run('push-setup');
+    await run('status');
+  } else if (cmd === 'email') {
+    // Gmail sends the sign-in codes. Supabase keeps the address and app password (its own secret store); this
+    // script only passes them along from what Jason types.
+    const user = await askSecret('SMTP_USER', 'Gmail address that sends the sign-in emails (hidden): ');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(user)) throw new Error('that does not look like an email address');
+    const pass = (await askSecret('SMTP_PASS', 'Gmail app password, 16 letters (hidden): ')).replace(/\s/g, '');
+    if (!/^[a-z]{16}$/i.test(pass)) throw new Error(`a Gmail app password is 16 letters; that was ${pass.length} characters. Make one at myaccount.google.com/apppasswords`);
+    process.env.SMTP_PASS = pass;
+    await run('auth');
+  } else if (cmd === 'first-admin') {
+    // One run, one token: put the admin's email on the invite list, wait while they sign in, then make that
+    // account the admin. The email is typed hidden and never printed.
+    const email = (await askSecret('ADMIN_EMAIL', 'Your email for signing in to TrailLink (hidden): ')).toLowerCase();
+    if (!/^[^@\s']+@[^@\s']+\.[^@\s']+$/.test(email)) throw new Error('that does not look like an email address');
+    const [{ had }] = await sql(`select exists (select 1 from public.invites where email = '${email}') as had`);
+    if (!had) await sql(`insert into public.invites (email) values ('${email}')`);
+    const [{ n }] = await sql(`select count(*)::int as n from public.invites`);
+    console.log(had ? 'That email was already on the invite list.' : `Added to the invite list (the list now has ${n} ${n === 1 ? 'email' : 'emails'}).`);
+    console.log('Now sign in on the app with that email (code from your inbox). Then come back here and press Enter.');
+    for (;;) {
+      await askSecret(`WAIT_${Date.now()}`, 'Press Enter once you are signed in... ').catch(e => { if (/Ctrl-C/.test(e.message)) process.exit(1); });
+      const r = await sql(`update public.profiles p set is_admin = true from auth.users u
+        where u.id = p.id and lower(u.email) = '${email}' returning true as done`);
+      if (r[0]?.done) { console.log('Done: you are the admin. Reopen the app to see the admin tools.'); break; }
+      const [{ acct }] = await sql(`select exists (select 1 from auth.users where lower(email) = '${email}') as acct`);
+      console.log(acct ? 'Your account exists but has no profile yet: finish signing in (enter your name), then press Enter.'
+        : 'No sign-in with that email yet. Sign in on the app, then press Enter. (Ctrl-C to stop.)');
+    }
+  } else if (cmd === 'admin') {
+    // The first real account (not a test rider) becomes the admin. Run once after the admin's first sign-in.
+    const r = await sql(`update public.profiles set is_admin = true
+      where id = (select id from auth.users where coalesce(email, '') not like '%@test-riders.traillink.invalid'
+                   and coalesce(email, '') not like 'traillink-%-test-%' order by created_at limit 1) returning true as done`);
+    console.log(r[0]?.done ? 'The first account is now the admin.' : 'No account yet: sign in to the app once, then run this again.');
   } else if (cmd === 'test-email') {
     // Sends the admin a real sign-in email to prove the email setup works. The address is never printed.
     const [admin] = await sql(`select u.email from auth.users u join public.profiles p on p.id = u.id where p.is_admin order by u.created_at limit 1`);
@@ -113,10 +198,10 @@ try {
     const existing = (await call('GET', '/secrets')).map(x => x.name);
     const [{ configured }] = await sql(`select (to_regclass('private.push_config') is not null and exists (select 1 from private.push_config)) as configured`);
     if (!existing.includes('VAPID_PRIVATE_KEY') || !existing.includes('PUSH_HOOK_SECRET') || !configured) {
-      const wp = await import('web-push'); const webpush = wp.default?.generateVAPIDKeys ? wp.default : wp;
+      const { createRequire } = await import('node:module'); const wp = createRequire(new URL('../web/package.json', import.meta.url))('web-push'); const webpush = wp.default?.generateVAPIDKeys ? wp.default : wp;
       const keys = existing.includes('VAPID_PRIVATE_KEY') ? null : webpush.generateVAPIDKeys();
       const hook = randomBytes(24).toString('hex');
-      const secrets = [{ name: 'PUSH_HOOK_SECRET', value: hook }, { name: 'VAPID_SUBJECT', value: 'https://jasoncowart.github.io/TrailLink/' }];
+      const secrets = [{ name: 'PUSH_HOOK_SECRET', value: hook }, { name: 'VAPID_SUBJECT', value: SITE_URL }];
       if (keys) secrets.push({ name: 'VAPID_PUBLIC_KEY', value: keys.publicKey }, { name: 'VAPID_PRIVATE_KEY', value: keys.privateKey });
       await call('POST', '/secrets', secrets);
       await sql(`create extension if not exists pg_net`);
@@ -126,7 +211,20 @@ try {
     } else console.log('Notifications already set up.');
     const [{ pgnet }] = await sql(`select exists (select 1 from pg_extension where extname = 'pg_net') as pgnet`);
     console.log(`  pg_net installed: ${pgnet}`);
+    // The two Edge Functions, sent straight to the Management API (no Supabase CLI or Docker needed).
+    for (const [fn, verifyJwt] of [['push', false], ['demo', true]]) {
+      const form = new FormData();
+      form.append('metadata', JSON.stringify({ name: fn, entrypoint_path: 'index.ts', verify_jwt: verifyJwt }));
+      form.append('file', new Blob([readFileSync(`supabase/functions/${fn}/index.ts`)], { type: 'application/typescript' }), 'index.ts');
+      const res = await fetch(`${API}/functions/deploy?slug=${fn}`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` }, body: form });
+      console.log(`  function ${fn} deployed: ${res.ok}${res.ok ? '' : ` (HTTP ${res.status} ${(await res.text()).slice(0, 200)})`}`);
+    }
+    const ping = await fetch(`${PROJECT_URL}/functions/v1/push`).then(r => r.ok).catch(() => false);
+    console.log(`  push function answers: ${ping}`);
   } else throw new Error(`unknown command ${cmd}`);
+}
+try {
+  await run(cmd);
 } catch (e) {
   console.error(`::error::${e.message}`);
   process.exit(1);

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { defineConfig } from 'vite';
 import basicSsl from '@vitejs/plugin-basic-ssl';
 
-// Served from https://<user>.github.io/TrailLink/ on GitHub Pages.
+// Served from https://jasoncowart.github.io/TrailLink/ on GitHub Pages. BASE_PATH overrides it.
 // `npm run dev:phone` = test server on https over Wi-Fi, so an iPhone allows GPS (Safari blocks location on http).
 // Uses the laptop's own test certificate in ~/.traillink-cert (never in the repo) when it's there; the iPhone trusts
 // it once its profile is installed. Without it, falls back to a throwaway certificate Safari warns about.

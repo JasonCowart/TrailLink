@@ -13,3 +13,5 @@ data/cache/
 .wrangler/
 web/.wrangler/
 workers/**/.wrangler/
+# Notes and screenshots sent from the phone (web/sample/send.html)
+/inbox/

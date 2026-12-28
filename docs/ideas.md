@@ -26,6 +26,14 @@ For Claude Code on Jason's laptop: Jason will paste this in. Nothing here is app
 - Finish the Texas parks: Creekside Edge (Splendora), Escondido Draw, Rosita Flats, Trees Ranch, River Run, 281 Country Club.
 - (Done 2026-12-27) One-tap offline download for a whole park or trail system.
 
+## Menus (agreed with Jason 2026-12-27, tried out with web/sample/menus.html; nobody uses the app yet, so restructure freely)
+
+- Each menu answers one question: Ride = what am I doing (record, Get me out, back-by, get ready: plan and offline maps, past rides); Group = who is with me; Trails = where can I go (search, parks, colors); Me = my things (Settings, pins, stats, badges, garage, account).
+- Settings is one page. Things done on a ride stay on the map, in Ride or in Group. No pages inside pages.
+- What the test showed: getting ready for a ride is looked for under Ride (also under Map); pins under Me; stop buttons in the chat too; what the colors mean under Trails.
+- Order: (All published 2026-12-27) Settings, Me, Ride, Trails, Map sheet, map screen. Map screen: named buttons (Map, Center, Record), no Riders button, one Mark button for places and trail problems. Group page: riders first, rest under More; ready checklist moved to Ride, admin to Me > Account. Wording and flow pass over the whole app (built). Next: try it on real phones, the two-phone alert tests and a real ride.
+- 3D and other new features wait until this is done.
+
 ## UI/UX ideas (Jason asked for more map space in Nov)
 
 - (Done 2026-12-26) ⭐ Clean ride screen: while moving, side buttons, status pill and strips fade after a few seconds; tap the map to bring them back.

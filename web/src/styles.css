@@ -680,7 +680,6 @@ button.spotmark::after { content: ''; position: absolute; left: -4px; bottom: -4
 @media (prefers-reduced-motion: reduce) { #compass .cm.hazard, #compass .cm.hazard::after { animation: none; } }
 /* Side map buttons shrink, then drop Legend and Riders, when the map is short (panel open). */
 .fabs.compact { gap: 6px; } .fabs.compact .fab { width: 44px; height: 44px; } .fabs.compact .fab svg { width: 21px; height: 21px; }
-.fabs.nolegend #btn-legend, .fabs.noriders #btn-riders { display: none; }
 /* Strips over the map, stacked above the chat bar: elevation strip, then group line. */
 #mapstrips { position: absolute; z-index: 2; left: 104px; right: 98px; bottom: 102px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
 #mapwrap:has(#chatpill[hidden]) #mapstrips { bottom: 44px; }
@@ -919,7 +918,6 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 #btn-sos { width: 62px; height: 62px; border-width: 3px; left: 12px; bottom: 36px; }
 #btn-sos span { font-size: 20px; } #btn-sos small { font-size: 9px; }
 #btn-report { width: 56px; height: 56px; border-width: 3px; right: 12px; bottom: 39px; }
-#btn-report small { display: none; }
 #chatpill { left: 84px; right: 78px; }
 #mapstrips { left: 84px; right: 78px; }
 #mapwrap.chatopen #btn-sos { width: 56px; height: 56px; }
@@ -952,7 +950,7 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 #chatdrawer .cdhead .ibtn:not(.on) { background: rgba(26,31,27,.85); color: #E8EFE9; }
 #mapwrap.lighthud #chatdrawer .msg .msgtext { box-shadow: 0 1px 4px rgba(0,0,0,.25); }
 /* Riding mode: bigger compass, radar and SOS; map tools and extras step aside until you stop. */
-#mapwrap.riding #btn-layers, #mapwrap.riding #btn-riders, #mapwrap.riding #elevline, #mapwrap.riding .maplibregl-ctrl-top-left { display: none; }
+#mapwrap.riding #btn-layers, #mapwrap.riding #elevline, #mapwrap.riding .maplibregl-ctrl-top-left { display: none; }
 #mapwrap.riding #radar { width: 168px; height: 168px; }
 #mapwrap.riding #radar .rd-blip { width: 18px; height: 18px; margin: -9px 0 0 -9px; font-size: 8px; }
 #mapwrap.riding #btn-sos { width: 74px; height: 74px; } #mapwrap.riding #btn-sos span { font-size: 23px; }
@@ -1294,9 +1292,8 @@ button.statmark svg { stroke: #fff; flex: none; }
   #chatdrawer.ridemode #cdstatus { padding: 2px 0 0; } #chatdrawer.ridemode #cdstatus .qchip { min-height: 40px; }
   #chatdrawer:not(.ridemode) #cdsmart:not([hidden]) ~ .quickrow:not(#cdstatus) { display: none; } /* room for one row of suggestions and the status buttons */
 }
-@media (orientation: portrait) and (max-width: 520px) { #mapwrap.chatopen #btn-riders { visibility: hidden; } } /* Report sits there while the chat is open */
-/* Regular iPhones sideways have the tabs along the bottom: the side buttons go two by two, clear of Report. */
-@media (orientation: landscape) and (max-height: 520px) and (max-width: 899px) { #mapwrap .fabs { display: grid; grid-template-columns: auto auto; } }
+/* Regular iPhones sideways have the tabs along the bottom: the side buttons go in a row, clear of Mark. */
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 899px) { #mapwrap .fabs { flex-direction: row; } }
 
 /* Stopped? on the map, back-by times, following from home */
 button.stopchip { background: #B45309 !important; color: #fff !important; } button.stopchip.lunch { background: #15803D !important; } button.stopchip.scenic { background: #0E7490 !important; } button.stopchip.broke { background: #DC2626 !important; }
@@ -1312,3 +1309,24 @@ button.wide { width: 100%; min-height: 46px; margin: 10px 0 2px; font-weight: 70
 .stopsheet h3 + .quiet { display: none; }
 .statrow.four { grid-template-columns: repeat(2, 1fr); }
 @media (min-width: 700px) { .statrow.four { grid-template-columns: repeat(4, 1fr); } }
+/* Menu pages: a way back, and rows that open a page */
+.pagehead { margin: 0 0 4px; } .pagehead button { display: inline-flex; align-items: center; gap: 2px; min-height: 40px; padding: 0 12px 0 4px; border: 0; background: none; color: var(--pine); font-weight: 700; font-size: 15px; } html[data-theme="dark"] .pagehead button { color: #9FD8BA; }
+button.navrow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 2px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; text-align: left; font-weight: 400; }
+.navrow > svg { flex: none; color: var(--pine); } html[data-theme="dark"] .navrow > svg { color: #9FD8BA; } .navrow > svg:last-child { color: var(--quiet); }
+.navrow .grow { flex: 1; min-width: 0; } .navrow b { display: block; font-weight: 650; font-size: 16px; } .navrow .quiet { display: block; }
+h3.sethead { margin: 22px 0 2px; font-size: 17px; color: var(--pine); } html[data-theme="dark"] h3.sethead { color: #9FD8BA; }
+button.textlink { min-height: 0; padding: 0; border: 0; background: none; color: var(--pine); font: inherit; font-weight: 700; text-decoration: underline; } html[data-theme="dark"] button.textlink { color: #9FD8BA; }
+/* Map buttons say what they do */
+.fab { width: 60px; height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 15px; }
+.fab small { font-size: 12px; line-height: 1; font-weight: 700; color: #E8EFE9; }
+.fabs.compact .fab { width: 56px; height: 46px; gap: 1px; } .fabs.compact .fab small { font-size: 11px; }
+#btn-report { width: 64px; height: 64px; } #btn-report svg { margin: 0 auto; } #btn-report small { display: block; font-size: 12px; line-height: 1; margin-top: 1px; }
+#mapwrap.chatopen #btn-report { width: 60px; height: 60px; } #mapwrap.chatopen #btn-report small { display: block; }
+.reportgrid label { display: grid; justify-items: center; align-content: start; gap: 4px; min-height: 78px; padding: 6px 2px; border: 0; background: none; font-size: 12px; font-weight: 600; line-height: 1.15; text-align: center; cursor: pointer; }
+.fabs.norec #btn-rec:not(.rec), .fabs.nocenter #btn-center { display: none; }
+@media (orientation: portrait) and (max-width: 520px) { #mapwrap.chatopen .fabs { visibility: hidden; } } /* Mark sits there while the chat is open */
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 899px) { #app:not(.collapsed) .fabs { display: none; } } /* a menu is open: only a strip of map is left */
+.tghead { margin: 12px 0 6px; font-weight: 500; font-size: 15px; }
+button.pinmain .rstat { max-width: 100%; }
+button.pinmain div.quiet { font-weight: 500; }
+.dialog.sos > .quiet { color: #fff; }

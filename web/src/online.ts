@@ -245,7 +245,7 @@ export class OnlineCommunity implements Community {
   groupUpdated: string | null = read('traillink.groupUpdated', null);
   get sharing() { const me = this.session?.user.id; return !!this.group && this.members.some(m => m.riderId === me && m.sharing); }
   private saveGroup() { write('traillink.group', this.group); write('traillink.groupMembers', this.members); write('traillink.groupUpdated', this.groupUpdated); }
-  private needSignal() { if (!navigator.onLine) throw new Error('No signal. Try again when you have service.'); if (!this.session) throw new Error('Sign in first (Trails tab).'); }
+  private needSignal() { if (!navigator.onLine) throw new Error('No signal. Try again when you have service.'); if (!this.session) throw new Error('Sign in first (Me › Account).'); }
 
   async createGroup(name: string) {
     this.needSignal();

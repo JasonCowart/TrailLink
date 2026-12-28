@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Send to laptop</title>
+<!-- Test server only: notes and screenshots from the phone, saved in the project's inbox folder on the laptop. -->
+<style>*{box-sizing:border-box}body{margin:0 auto;max-width:560px;padding:24px 18px;background:#FFFDF8;color:#1D221D;font:17px/1.4 system-ui,sans-serif}h1{font-size:24px;margin:0 0 4px}p{color:#61685F;margin:4px 0 16px}label{display:block;font-weight:650;margin:16px 0 6px}textarea{width:100%;min-height:130px;font:inherit;padding:12px;border:1px solid #CFCBBF;border-radius:12px;background:#fff}input{font:inherit;width:100%;padding:12px;border:1px solid #CFCBBF;border-radius:12px;background:#fff}button{width:100%;min-height:54px;margin-top:20px;border:0;border-radius:14px;background:#B8400F;color:#fff;font:700 17px system-ui}#m{font-weight:650;margin-top:14px}</style></head><body>
+<h1>Send to laptop</h1><p>For TrailLink. Goes only to your laptop, over your Wi-Fi.</p>
+<label for="t">Note or pasted text</label><textarea id="t"></textarea>
+<label for="f">Screenshots</label><input id="f" type="file" accept="image/png,image/jpeg" multiple>
+<button id="b">Send</button><div id="m" role="status"></div>
+<script>
+const $=i=>document.getElementById(i),post=async(type,body)=>{const r=await fetch('../__inbox',{method:'POST',headers:{'content-type':type,'x-traillink':'inbox'},body});if(!r.ok)throw Error(await r.text())};
+$('b').onclick=async()=>{const t=$('t').value.trim(),f=[...$('f').files];if(!t&&!f.length){$('m').textContent='Add a note or a screenshot first.';return}
+ $('b').disabled=true;$('m').textContent='Sending…';try{if(t)await post('text/plain',t);for(const x of f)await post(x.type,x);$('m').textContent='Sent. Tell Claude "sent".';$('t').value='';$('f').value=''}catch(e){$('m').textContent='Didn\'t send: '+(e.message==='Failed to fetch'||e.message==='Load failed'?'check that you\'re on the same Wi-Fi.':e.message)}$('b').disabled=false};
+</script></body></html>

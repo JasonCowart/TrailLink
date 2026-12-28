@@ -100,7 +100,7 @@ export class GroupChat {
   /** Write a message: saved here at once, sent when there's signal. */
   send(kind: ChatMessage['kind'], body: string, at?: { lat: number; lon: number }, replyTo?: string) {
     const g = this.c.group, me = this.c.uid;
-    if (!g || !me) throw new Error('Join a ride group first.');
+    if (!g || !me) throw new Error('Join a group first (Group tab).');
     const text = body.trim().slice(0, 500);
     if (!text && kind !== 'location' && kind !== 'help' && kind !== 'spotclear') return;
     this.waiting.push({ id: uuid(), groupId: g.id, riderId: me, by: 'You', kind, body: text, lat: at?.lat, lon: at?.lon, sentAt: new Date().toISOString(), pending: true, replyTo });
@@ -110,7 +110,7 @@ export class GroupChat {
   /** Push-to-talk: keep the clip on the phone, then send it (clip first, then the message) when there's signal. */
   async sendVoice(blob: Blob, secs: number, replyTo?: string) {
     const g = this.c.group, me = this.c.uid;
-    if (!g || !me) throw new Error('Join a ride group first.');
+    if (!g || !me) throw new Error('Join a group first (Group tab).');
     const id = uuid();
     await saveClip(id, blob);
     this.waiting.push({ id, groupId: g.id, riderId: me, by: 'You', kind: 'voice', body: `Voice message · ${secs} s`, sentAt: new Date().toISOString(), pending: true, replyTo });
@@ -216,12 +216,12 @@ export class GroupChat {
   /** Must be called from a tap (browsers only ask for permission after a tap). */
   async enablePush(): Promise<void> {
     if (!this.pushSupported) throw new Error('This browser can\'t show notifications. On iPhone, open TrailLink from its Home Screen icon.');
-    if (!this.c.uid) throw new Error('Sign in first (Trails tab).');
+    if (!this.c.uid) throw new Error('Sign in first (Me › Account).');
     const perm = await Notification.requestPermission();
     if (perm !== 'granted') throw new Error('Notifications are blocked. Turn them on for TrailLink in your phone\'s Settings.');
     const res = await fetch(`${SUPABASE_URL}/functions/v1/push`).catch(() => null);
     const key = res?.ok ? ((await res.json()) as { publicKey?: string }).publicKey : undefined;
-    if (!key) throw new Error('Notifications aren\'t set up on the server yet. Try again later.');
+    if (!key) throw new Error('Alerts couldn\'t be turned on. Try again later.');
     const reg = await navigator.serviceWorker.ready;
     const sub = (await reg.pushManager.getSubscription()) ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64(key) as BufferSource });
     const j = sub.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } };

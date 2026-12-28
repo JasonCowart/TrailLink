@@ -78,6 +78,13 @@ const ICONS = {
   broke: ico('<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-8 8l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 8-8z"/>'),
   check: ico('<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/>'),
   medal: ico('<path d="M12 2.8l7.5 4.3v8.6L12 20l-7.5-4.3V7.1z"/><path d="M12 7.8l1.3 2.7 2.9.4-2.1 2 .5 2.9-2.6-1.4-2.6 1.4.5-2.9-2.1-2 2.9-.4z"/>'),
+  back: ico('<path d="M15 5l-7 7 7 7"/>'),
+  next: ico('<path d="M9 5l7 7-7 7"/>'),
+  gear: ico('<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>'),
+  route: ico('<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8 17c6 0 2-10 8-10"/>'),
+  car: ico('<path d="M3 16v-4l3-5h8l4 5h3v4z"/><circle cx="7.5" cy="17" r="2.2"/><circle cx="17" cy="17" r="2.2"/>'),
+  chart: ico('<path d="M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6"/>'),
+  person: ico('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-5 4-7 8-7s8 2 8 7"/>'),
   chevUp: ico('<path d="M6 15l6-6 6 6"/>'),
   chevDown: ico('<path d="M6 9l6 6 6-6"/>'),
 };
@@ -87,15 +94,28 @@ import { BADGE_COLORS as BADGE_TRAIL_COLORS, BADGE_ICONS, MILESTONES, badgeSvg, 
 import { bearingDeg, compass, distanceM } from '../../src/core/geo.ts';
 
 // ---------------------------------------------------------------- state
-type Tab = 'ride' | 'trails' | 'plans' | 'garage' | 'badges' | 'pins' | 'group' | 'stats' | 'account';
-/** Four tabs; Explore and Me each hold several views (a segmented switch at the top). */
-const TAB_GROUPS: Record<string, Tab[]> = { ride: ['ride'], group: ['group'], explore: ['trails', 'plans', 'pins'], me: ['stats', 'badges', 'garage', 'account'] };
-const groupOf = (t: Tab) => Object.keys(TAB_GROUPS).find(g => TAB_GROUPS[g].includes(t)) ?? 'ride';
-const lastSub: Record<string, Tab> = { ride: 'ride', group: 'group', explore: store.get('sub.explore', 'trails') as Tab, me: store.get('sub.me', 'stats') as Tab };
-function subSeg(t: Tab) {
-  const g = groupOf(t), subs = TAB_GROUPS[g]; if (subs.length < 2) return '';
-  const name: Record<string, string> = { trails: 'Trails', plans: 'Plans', pins: 'Pins', stats: 'Stats', badges: 'Badges', garage: 'Garage', account: 'Account' };
-  return `<div class="seg subseg" role="group" aria-label="Views" style="grid-template-columns:repeat(${subs.length},minmax(0,1fr))">${subs.map(k => `<button data-sub="${k}" aria-pressed="${k === t}">${name[k]}</button>`).join('')}</div>`;
+type Tab = 'ride' | 'group' | 'trails' | 'me' | 'plans' | 'offline' | 'colors' | 'settings' | 'stats' | 'badges' | 'garage' | 'pins' | 'account' | 'gmore' | 'admin';
+/** Four menus (docs/ideas.md, "Menus"): Ride = what am I doing, Group = who's with me, Trails = where can I go, Me = my
+ *  things and Settings. The other pages open from the menu named here. Never a page inside a page inside a page. */
+const PAGE_UP: Partial<Record<Tab, Tab>> = { plans: 'ride', offline: 'ride', colors: 'trails', settings: 'me', stats: 'me', badges: 'me', garage: 'me', pins: 'me', account: 'me', gmore: 'group', admin: 'me' };
+const MENU_NAMES: Partial<Record<Tab, string>> = { ride: 'Ride', group: 'Group', trails: 'Trails', me: 'Me' };
+const groupOf = (t: Tab) => PAGE_UP[t] ?? t;
+const pageHead = (t: Tab) => PAGE_UP[t] ? `<div class="pagehead"><button data-sub="${PAGE_UP[t]}">${inl(ICONS.back, 20)} ${MENU_NAMES[PAGE_UP[t]!]}</button></div>` : '';
+/** A row that opens a page (navRow) or does something (actRow). */
+const navRow = (icon: string, title: string, small: string, page: Tab) => actRow(icon, title, small, `data-sub="${page}"`);
+const actRow = (icon: string, title: string, small: string, attr: string) => `<button class="navrow" ${attr}>${icon}<span class="grow"><b>${title}</b>${small ? `<span class="quiet">${small}</span>` : ''}</span>${inl(ICONS.next, 18)}</button>`;
+/** "Show on the map": get the menu out of the way and stop following me, so what was asked for can be seen. */
+function lookAtMap() {
+  if (!$('#sheet').hidden) closeSheet();
+  setPanel(false); state.follow = false; $('#btn-center').classList.remove('active');
+}
+/** Open a page from anywhere: a menu, a sheet over the map, a link in a message. */
+function goPage(p: Tab) {
+  if (!$('#sheet').hidden) closeSheet();
+  if (state.detail) { state.detail = false; tapMarker.remove(); }
+  state.tab = p; setPanel(true);
+  if (p === 'pins') void community.fetchSharedPins().then(() => community.onChange());
+  render(); $('#pane').scrollTop = 0;
 }
 const state = {
   tab: 'ride' as Tab,
@@ -111,7 +131,7 @@ const state = {
   signin: null as null | { email: string; sent: boolean; busy: boolean; error?: string },
   admin: { riders: null as AdminRider[] | null, busy: false, error: '', invited: '' },
   rigMarks: store.get('rigMarks', true),
-  panel: null as null | 'layers' | 'basemap' | 'legend' | 'riders' | 'hud',
+  panel: null as null | 'basemap' | 'legend',
   openVehicles: new Set<string>(),
   groupBusy: false,
   groupError: '',
@@ -141,6 +161,9 @@ if (unfinished) state.recording = unfinished;
 
 const community = new OnlineCommunity();
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
+const NO_GPS = 'Waiting for GPS. Step into open sky.';
+/** GPS accuracy in feet, to the nearest 5 (the phone gives meters). */
+const accFt = (m: number) => `${Math.max(5, Math.round(m * 3.28084 / 5) * 5)} ft`;
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 (window as unknown as { __tlStarted?: boolean }).__tlStarted = true;
@@ -353,8 +376,8 @@ function trailExtrasHtml(): string {
   return `<div class="trailx">
     ${trailSpeedHtml(len * 1609.344)}
     <p class="quiet">${len >= 0.05 ? `About ${len.toFixed(1)} mi of it on screen` : ''}${state.pos ? ` · nearest point ${(Math.min(...pts.map(([x, y]) => distanceM(state.pos!, { lat: y, lon: x }))) / 1609.344).toFixed(1)} mi away` : ''}</p>
-    ${reports.length ? `<p><b>${reports.length} open report${reports.length > 1 ? 's' : ''} on this trail</b></p>${reports.slice(0, 4).map(r => `<div class="row">${pinIcon(r.kind, r.report, 26)}<div class="grow">${esc(sharedTitle(r))}<div class="quiet">${ago(r.createdAt)}</div></div></div>`).join('')}` : '<p class="quiet">No open hazard reports on it.</p>'}
-    <div class="btns"><button data-trailnav>${inl(ICONS.exit)} Navigate here</button><button data-trailsave>${inl(ICONS.download)} Save offline</button></div></div>`;
+    ${reports.length ? `<p><b>${reports.length} problem${reports.length > 1 ? 's' : ''} on this trail</b></p>${reports.slice(0, 4).map(r => `<div class="row">${pinIcon(r.kind, r.report, 26)}<div class="grow">${esc(sharedTitle(r))}<div class="quiet">${ago(r.createdAt)}</div></div></div>`).join('')}` : '<p class="quiet">No problems marked on it.</p>'}
+    <div class="btns"><button data-trailnav>${inl(ICONS.exit)} Navigate here</button><button data-trailsave>${inl(ICONS.download)} Save for offline</button></div></div>`;
 }
 // Phones: details go in the bottom panel (more room); tablets and desktops: a popup on the map.
 const useSheetDetails = () => window.matchMedia('(max-width: 899px), (orientation: portrait)').matches;
@@ -389,8 +412,7 @@ map.on('click', e => {
   const rider = map.getLayer('riders-dot') ? map.queryRenderedFeatures([[e.point.x - 16, e.point.y - 16], [e.point.x + 16, e.point.y + 16]], { layers: ['riders-dot'] })[0] : undefined;
   if (rider) {
     const m = community.members.find(x => x.riderId === rider.properties.id);
-    const st = m && statusOf(m.riderId);
-    if (m?.pos) toast(`${m.name}${st ? ` · ${st.text}` : ''} · seen ${ago(m.pos.at)}${state.pos ? ` · ${(distanceM(state.pos, m.pos) / 1609.344).toFixed(1)} mi ${compass(bearingDeg(state.pos, m.pos))} of you` : ''}`);
+    if (m) riderCard(m.riderId);
     return;
   }
   // Tapping one of your rides opens it in the Ride tab (chart, stats) and keeps it highlighted.
@@ -435,7 +457,7 @@ for (const el of ['#map', '#pane']) $(el).addEventListener('click', e => {
   if (b.dataset.badgeinfo) { badgeSheet(b.dataset.badgeinfo); return; }
   if (b.dataset.act === 'garage') { popup.remove(); if (state.detail) { state.detail = false; tapMarker.remove(); } state.tab = 'garage'; setPanel(true); render(); $('#pane').scrollTop = 0; return; }
   if (b.dataset.rate) openRateSheet(b.dataset.rate);
-  if (b.dataset.confirm) { void community.confirmTrail(b.dataset.confirm).then(() => { refreshPopup(); toast('Thanks! Three confirmations make a trail verified.'); }); }
+  if (b.dataset.confirm) { void community.confirmTrail(b.dataset.confirm).then(() => { refreshPopup(); toast('Thanks! Once 3 riders say so, it shows as confirmed.'); }); }
   if (b.dataset.closedetail != null) closeDetails();
 });
 map.on('mousemove', e => {
@@ -473,7 +495,7 @@ function applyRigMarks() {
 function openRateSheet(tid: string) {
   const title = popupProps?.name || (popupProps?.num ? `route ${popupProps.num}` : community.trails().find(t => `RIDER:${t.id}` === tid)?.name) || 'this trail';
   const vs = community.garage(), v = community.activeVehicle();
-  const rigLine = !v ? '<p class="quiet">Tip: add your vehicle in Me › Garage so your rating helps riders with a similar setup.</p>'
+  const rigLine = !v ? '<p class="quiet">Tip: add your vehicle in Me › My garage so your rating helps riders with a similar setup.</p>'
     : vs.length > 1 ? `<label class="rigpick">Rode it in <select id="ratevehicle">${vs.map(x => `<option value="${x.id}" ${x.id === v.id ? 'selected' : ''}>${esc(x.nickname)} (${rigClass(rigScore(x)).toLowerCase()})</option>`).join('')}</select></label>`
     : `<p class="quiet">Rode it in your ${badge(v.color)}<b>${esc(v.nickname)}</b> (${rigClass(rigScore(v)).toLowerCase()}, ${rigScore(v)}/10).</p>`;
   sheet(rateSheetHtml(tid, title, community.myRatings().get(tid), rigLine));
@@ -484,24 +506,24 @@ async function vote(tid: string, n: number | null) {
   map.setFeatureState(target, { mine: n, comm: community.scores().get(tid)?.avg ?? null });
   closeSheet(); refreshPopup();
   const rode = community.activeVehicle();
-  toast(n == null ? 'Rating removed.' : `Rated ${n} (${levelOf(n).band})${rode ? ` in your ${rode.nickname}` : ''}.${state.colorBy === 'access' ? ' Use the layers button to color trails by difficulty.' : ''}`);
+  toast(n == null ? 'Rating removed.' : `Rated ${n} (${levelOf(n).band})${rode ? ` in your ${rode.nickname}` : ''}.${state.colorBy === 'access' ? ' To color trails by difficulty, tap Map.' : ''}`);
   if (n != null) checkBadges();
 }
 
 // ---------------------------------------------------------------- rider account (share trails and ratings)
 function accountHtml(): string {
   const pending = community.pendingCount();
-  const status = { offline: 'Offline: changes will upload when you have signal.', syncing: 'Syncing…', 'up-to-date': 'Up to date.', error: "Couldn't reach the TrailLink database. Will retry." }[community.syncState];
+  const status = { offline: 'No signal: your changes go out when you have it.', syncing: 'Updating…', 'up-to-date': 'Up to date.', error: "Couldn't connect. It will try again by itself." }[community.syncState];
   if (community.signedIn) {
-    return `<h2>Sharing with riders</h2>
+    return `<h2>Account</h2>
       <div class="card"><b>${esc(community.me()?.name ?? 'Rider')}</b><div class="quiet">${esc(community.email ?? '')}</div>
-      <p class="quiet">${pending ? `${pending} change${pending === 1 ? '' : 's'} waiting to upload. ` : ''}${status}${community.lastSynced ? ` Last synced ${new Date(community.lastSynced).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : ''}</p>
-      <div class="btns"><button data-act="sync">Sync now</button><button data-act="rename">Change name</button><button data-act="signout">Sign out</button></div>
-      ${community.isAdmin ? '<div class="btns"><button data-act="admin">Manage riders (admin)</button></div>' : ''}</div>
+      <p class="quiet">${pending ? `${pending} change${pending === 1 ? '' : 's'} waiting to upload. ` : ''}${status}${community.lastSynced ? ` Last updated ${new Date(community.lastSynced).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : ''}</p>
+      <div class="btns"><button data-act="sync">Update now</button><button data-act="rename">Change name</button><button data-act="signout">Sign out</button></div>
+      ${community.isAdmin ? '<div class="btns"><button data-act="admin">Manage riders</button></div>' : ''}</div>
       ${backupHtml()}`;
   }
   const si = state.signin;
-  return `<h2>Share with other riders</h2>
+  return `<h2>Sign in</h2>
     <p class="quiet">Sign in to share your trails and ratings and see everyone else's. No password: we email you a 6-digit code.${pending ? ` ${pending} change${pending === 1 ? '' : 's'} on this phone will upload when you sign in.` : ''}</p>
     ${si?.sent ? `<form id="codeform" class="form">
         <p><b>We emailed a 6-digit code to ${esc(si.email)}.</b> Type it here. You don't need to tap anything in the email.</p>
@@ -515,120 +537,147 @@ function accountHtml(): string {
         ${si?.error ? `<p class="quiet" style="color:var(--red)">${esc(si.error)}</p>` : ''}
         <div class="btns"><button class="primary" ${si?.busy ? 'disabled' : ''}>Email me a code</button></div>
       </form>`}
-    <p class="quiet">${community.mode === 'online' ? 'Connected: you can already see other riders\' ratings and trails.' : status}</p>`;
+    <p class="quiet">${community.mode === 'online' ? 'You can already see other riders\' ratings and trails.' : status}</p>`;
 }
 
 // ---------------------------------------------------------------- map panels (layers button and base map button)
 function layersPanelHtml(): string {
   const v = community.activeVehicle();
   const modeNote = state.colorBy === 'mine' ? 'Trails you rated show your rating; the rest show the riders\' rating.'
-    : state.colorBy === 'rig' ? (v ? `Forecast for your <b>${esc(v.nickname)}</b>: the riders' rating, adjusted for how their rigs compare to yours.` : 'Add your vehicle in Me › Garage to see trails colored for your rig.')
-    : state.colorBy === 'community' ? 'The riders\' rating. Grey trails aren\'t rated yet.' : 'Who may legally ride each route.';
-  return `<h3>Trails</h3>
-      <label class="tg">OHV trails and roads <input type="checkbox" data-set="trails" ${state.trails ? 'checked' : ''}></label>
-      <label class="tg">Forest Service map image (official MVUM drawing) <input type="checkbox" data-set="mvum" ${state.mvum ? 'checked' : ''}></label>
-      <label class="tg">Public land (who manages it) <input type="checkbox" data-set="publand" ${state.publand ? 'checked' : ''}></label>
-      <label class="tg">Rain radar (last 2 hours, needs signal) <input type="checkbox" data-set="rainradar" ${state.rainRadar ? 'checked' : ''}></label>
-      ${state.publand ? `<div class="landkey">${PUBLAND_LEGEND.map(([c, n]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}</div><p class="quiet">Uncoloured land is private or unknown. Public land isn't always open to vehicles: ride only on routes open to you. Saved with offline areas when on.</p>` : ''}
-      <p class="quiet" style="margin:12px 0 4px"><b>Color trails by</b></p>
+    : state.colorBy === 'rig' ? (v ? `How hard each trail should be in your <b>${esc(v.nickname)}</b>, worked out from the riders' ratings.` : 'Add your vehicle in Me › My garage to see how hard trails are for it.')
+    : state.colorBy === 'community' ? 'The riders\' rating. Gray trails aren\'t rated yet.' : 'Which vehicles are allowed on each trail.';
+  return `<h2>Show</h2>
+      <label class="tg">Trails and roads <input type="checkbox" data-set="trails" ${state.trails ? 'checked' : ''}></label>
+      <label class="tg">Official Forest Service map <input type="checkbox" data-set="mvum" ${state.mvum ? 'checked' : ''}></label>
+      <label class="tg">Public land <input type="checkbox" data-set="publand" ${state.publand ? 'checked' : ''}></label>
+      <label class="tg">Rain radar <input type="checkbox" data-set="rainradar" ${state.rainRadar ? 'checked' : ''}></label>
+      ${state.publand ? `<div class="landkey">${PUBLAND_LEGEND.map(([c, n]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}</div><p class="quiet">Land with no color is private or unknown. Public land isn't always open to vehicles: ride only on routes open to you. Saved with offline areas when on.</p>` : ''}
+      <h2>Color trails by</h2>
       <div class="seg seg4" role="group" aria-label="Color trails by">
         <button data-colorby="access" aria-pressed="${state.colorBy === 'access'}">Who can ride</button>
-        <button data-colorby="community" aria-pressed="${state.colorBy === 'community'}">Difficulty: riders</button>
-        <button data-colorby="rig" aria-pressed="${state.colorBy === 'rig'}">Difficulty: my rig</button>
-        <button data-colorby="mine" aria-pressed="${state.colorBy === 'mine'}">Difficulty: mine</button>
+        <button data-colorby="community" aria-pressed="${state.colorBy === 'community'}">Difficulty</button>
+        <button data-colorby="rig" aria-pressed="${state.colorBy === 'rig'}">For my vehicle</button>
+        <button data-colorby="mine" aria-pressed="${state.colorBy === 'mine'}">My ratings</button>
       </div>
       <p class="quiet">${modeNote}</p>
-      <label class="tg"><span><span class="mk harder">▲</span><span class="mk easier">▼</span> Mark trails that are harder or easier for my rig</span> <input type="checkbox" data-set="rigMarks" ${state.rigMarks ? 'checked' : ''}></label>
-      ${state.rigMarks && !v ? '<p class="quiet">Markers appear once you add a vehicle in Me › Garage.</p>' : ''}
-      <details class="about"><summary>${inl(ICONS.info, 16)} About the trail data</summary><p class="quiet">Tap any trail for details and to rate it. Sources: Forest Service Motor Vehicle Use Maps and BLM travel plans (legal designations), plus OpenStreetMap (community data, not a legal designation). Covers ${state.trailMeta ? `${state.trailMeta.counts ? Object.values(state.trailMeta.counts).reduce((a, b) => a + b, 0).toLocaleString() : ''} routes in ${stateList(state.trailMeta.states)}, updated ${new Date(state.trailMeta.built).toLocaleDateString()}` : 'the states loaded so far'}. Always follow posted signs.</p></details>
+      <label class="tg"><span><span class="mk harder">▲</span><span class="mk easier">▼</span> Mark trails that are harder or easier for my vehicle</span> <input type="checkbox" data-set="rigMarks" ${state.rigMarks ? 'checked' : ''}></label>
+      ${state.rigMarks && !v ? '<p class="quiet">Shows once you add a vehicle in Me › My garage.</p>' : ''}
+      <details class="about"><summary>${inl(ICONS.info, 16)} About the trail data</summary><p class="quiet">Tap any trail for details and to rate it. Sources: Forest Service and BLM maps (official rules), plus OpenStreetMap (mapped by volunteers, not official). Covers ${state.trailMeta ? `${state.trailMeta.counts ? Object.values(state.trailMeta.counts).reduce((a, b) => a + b, 0).toLocaleString() : ''} routes in ${stateList(state.trailMeta.states)}, updated ${new Date(state.trailMeta.built).toLocaleDateString()}` : 'the states loaded so far'}. Always follow posted signs.</p></details>
 `;
 }
-function legendPanelHtml(): string {
-  const mode = { access: 'Who can ride', community: 'Difficulty: riders', rig: 'Difficulty: my rig', mine: 'Difficulty: mine' }[state.colorBy];
+function legendPanelHtml(page = false): string {
+  const mode = { access: 'Who can ride', community: 'Difficulty', rig: 'For my vehicle', mine: 'My ratings' }[state.colorBy];
   const sw = (svg: string, label: string) => `<span class="lg">${svg}${label}</span>`;
   const line = (c: string, dash = '') => `<svg viewBox="0 0 34 8" aria-hidden="true"><line x1="2" y1="4" x2="32" y2="4" stroke="${c}" stroke-width="4" stroke-linecap="round" ${dash ? `stroke-dasharray="${dash}"` : ''}/></svg>`;
-  return `<h3>Legend</h3>
+  return `${page ? '' : `<div class="pagehead"><button data-panel="basemap">${inl(ICONS.back, 20)} Map</button></div>`}<h2>What the colors mean</h2>
       <p class="quiet" style="margin-bottom:4px">Trails are colored by <b>${mode}</b>${state.trails ? '' : ' (trails are turned off)'}.</p>
       ${state.colorBy === 'access' ? legendHtml() : difficultyLegendHtml()}
       <p class="quiet" style="margin:12px 0 4px"><b>Also on the map</b></p>
       <div class="legend">
-        ${sw(line('#E8501A', '6 3'), 'Rider-created trail (dashed until verified)')}
-        ${sw(`<span class="lgpin">${pinIcon('report', 'tree', 26)}</span>`, 'Pin or trail report (tap it for details)')}
-        ${sw(`<span class="lgpin shared">${pinIcon('report', 'water', 26)}</span>`, 'Dashed ring: shared by another rider')}
+        ${sw(line('#E8501A', '6 3'), 'Trail added by a rider (dashed until others confirm it)')}
+        ${sw(`<span class="lgpin">${pinIcon('report', 'tree', 26)}</span>`, 'Pin or trail problem (tap it for details)')}
+        ${sw(`<span class="lgpin shared">${pinIcon('report', 'water', 26)}</span>`, 'Dashed ring: from another rider')}
         ${sw(`<span class="lgpin">${pinIcon('regroup', undefined, 26)}<i class="hasphoto">${ICONS.camera}</i></span>`, 'Camera badge: pin has photos')}
-        ${sw(`<span class="lgpin">${pinIcon('camp', undefined, 26)}</span>`, 'Campsite (green diamond on the compass and radar)')}
-        ${sw('<span class="mk harder">▲</span>', 'Harder for your rig')}
-        ${sw('<span class="mk easier">▼</span>', 'Easier for your rig')}
+        ${sw(`<span class="lgpin">${pinIcon('camp', undefined, 26)}</span>`, 'Campsite')}
+        ${sw('<span class="mk harder">▲</span>', 'Harder for your vehicle')}
+        ${sw('<span class="mk easier">▼</span>', 'Easier for your vehicle')}
         ${sw('<span class="lgdot">12</span>', 'Zoomed out: number of trails nearby (tap to zoom in)')}
         ${sw(line('#0EA5E9'), 'The ride you are recording now')}
-        ${sw(line('#8B5CF6'), 'Your past rides (tap one to open it; bold = the one picked)')}
-        ${sw('<span class="lgdot rider">JC</span>', 'Group rider sharing location (faded: not seen for 10+ min)')}
+        ${sw(line('#8B5CF6'), 'Your past rides (tap one to see its climb chart)')}
+        ${sw('<span class="lgdot rider">JC</span>', 'Someone in your group (faded: not seen for 10+ min)')}
       </div>
-      <div class="btns"><button data-panel="layers">Change trail colors</button><button class="primary" data-close>Done</button></div>`;
+      ${page ? '<div class="btns"><button data-panel="basemap">Change trail colors</button></div>' : ''}`;
 }
 function basemapPanelHtml(): string {
-  const areas = savedAreas();
-  const d = state.download;
-  return `<h3>Base map</h3>
-      <div class="seg" role="group" aria-label="Base map">${(Object.keys(BASE_MAPS) as BaseMapId[]).map(id => `<button data-base="${id}" aria-pressed="${state.base === id}">${BASE_MAPS[id].label}</button>`).join('')}</div>
-      <h2>Dark mode</h2>
-      <div class="seg seg3" role="group" aria-label="Dark mode">${(['auto', 'light', 'dark'] as Theme[]).map(t => `<button data-theme="${t}" aria-pressed="${state.theme === t}">${t === 'auto' ? 'Auto' : t === 'light' ? 'Light' : 'Dark'}</button>`).join('')}</div>
-      <p class="quiet">Auto follows your phone's setting. Dark also dims the map for night riding.</p>
-      <h2>Offline maps</h2>
-      <p class="quiet">Save the area on screen to use it with no signal.</p>
+  return `<h3>Map</h3>
+      <h2>Map type</h2>
+      <div class="seg" role="group" aria-label="Map type">${(Object.keys(BASE_MAPS) as BaseMapId[]).map(id => `<button data-base="${id}" aria-pressed="${state.base === id}">${BASE_MAPS[id].label}</button>`).join('')}</div>
+      ${layersPanelHtml()}
+      <h2>More</h2>
+      <button class="navrow" data-panel="legend">${ICONS.info}<span class="grow"><b>What the colors mean</b></span>${inl(ICONS.next, 18)}</button>
+      ${navRow(ICONS.download, 'Offline maps', 'Save the map before you lose signal', 'offline')}
+      ${navRow(ICONS.gear, 'Settings', 'Compass, radar and what else shows', 'settings')}`;
+}
+/** Ride › Offline maps. */
+function offlineHtml(): string {
+  const areas = savedAreas(), d = state.download;
+  return `<h2>Offline maps</h2>
+      <p class="quiet">Save the map before you lose signal. It keeps working out there.</p>
       ${d ? `<div class="card"><b>Saving ${esc(d.name)}… ${d.done} of ${d.total}</b><div class="bar"><i style="width:${Math.round((d.done / Math.max(1, d.total)) * 100)}%"></i></div><div class="btns"><button data-act="cancel-dl">Cancel</button></div></div>`
-          : `<div class="btns"><button class="primary" data-act="save-area">Save the area on screen</button>${state.pos ? '<button data-act="save-around">Save 10 miles around me</button>' : ''}</div>
-            <p class="quiet">Or open a park, a trail or a ride plan and save that with one tap.</p>`}
-      ${areas.map(a => `<div class="row"><div class="grow"><b>${esc(a.name)}</b><div class="quiet">Zoom ${a.minZ}–${a.maxZ} · ${a.tiles.toLocaleString()} pieces · ${new Date(a.savedAt).toLocaleDateString()}</div></div>
-        <button class="ibtn" data-showarea="${a.id}" aria-label="Show on map">${ICONS.target}</button><button data-forget="${a.id}" aria-label="Remove from list" class="ibtn">${ICONS.x}</button></div>`).join('')}
+          : `<div class="btns">${state.pos ? '<button class="primary" data-act="save-around">Save 10 miles around me</button>' : ''}<button data-act="save-area">Save the area on the map</button></div>
+            <p class="quiet">Going to a park, a trail or a planned ride? Open it and tap <b>Save for offline</b>.</p>`}
+      <h2>Saved</h2>
+      ${areas.map(a => `<div class="row"><div class="grow"><b>${esc(a.name)}</b><div class="quiet">Saved ${new Date(a.savedAt).toLocaleDateString()}</div></div>
+        <button class="ibtn" data-showarea="${a.id}" aria-label="Show on map">${ICONS.target}</button><button data-forget="${a.id}" aria-label="Remove from list" class="ibtn">${ICONS.x}</button></div>`).join('') || '<p class="quiet">Nothing saved yet.</p>'}
       <p class="quiet" id="storage"></p>
-      ${areas.length ? '<div class="btns"><button data-act="clear-tiles">Delete all saved maps</button></div>' : ''}
-      <div class="btns"><button data-close>Done</button></div>`;
+      ${areas.length ? '<div class="btns"><button data-act="clear-tiles">Delete all saved maps</button></div>' : ''}`;
 }
-/** The Map sheet: one place for the base map, trail data, what shows on screen, and the legend. */
-type MapPanel = 'basemap' | 'layers' | 'hud' | 'legend';
-let lastMapPanel: MapPanel = store.get('mapPanel', 'basemap') as MapPanel;
-function mapSeg(on: MapPanel) {
-  const b = (k: MapPanel, label: string) => `<button data-panel="${k}" aria-pressed="${on === k}">${label}</button>`;
-  return `<div class="seg mapseg" role="group" aria-label="Map settings">${b('basemap', 'Base map')}${b('layers', 'Trails')}${b('hud', 'On screen')}${b('legend', 'Legend')}</div>`;
+/** Me › Settings: every setting that's set once, on one page. What you do on a ride stays on the map and in Ride and Group. */
+function settingsHtml(): string {
+  const sw = (key: string, on: boolean, title: string, small = '') => `<label class="tg"><span>${title}${small ? `<br><span class="quiet">${small}</span>` : ''}</span><input type="checkbox" data-set="${key}" ${on ? 'checked' : ''}></label>`;
+  return `<h2>Settings</h2>
+      <h3 class="sethead">Show on the map</h3>
+      ${sw('compass', state.compass, 'Compass at the top')}
+      ${sw('radar', state.radar, 'Radar', 'Riders around you')}
+      ${sw('groupLine', state.groupLine, 'Group line', 'Who\'s ahead and who\'s falling behind')}
+      ${sw('elevLine', state.elevLine, 'Climb chart', 'For the ride you\'re recording or looking at')}
+      ${sw('myRides', state.myRides, 'My past rides', 'Purple lines')}
+      <h3 class="sethead">Dark mode</h3>
+      <div class="seg seg3" role="group" aria-label="Dark mode">${(['auto', 'light', 'dark'] as Theme[]).map(t => `<button data-theme="${t}" aria-pressed="${state.theme === t}">${t === 'auto' ? 'Auto' : t === 'light' ? 'Light' : 'Dark'}</button>`).join('')}</div>
+      <p class="quiet">Auto follows your phone. Dark also dims the map for night riding.</p>
+      <h3 class="sethead">While riding</h3>
+      ${sw('cleanRide', store.get('cleanRide', true), 'Clear the screen', 'Buttons fade once you\'re moving. Tap the map to bring them back.')}
+      ${sw('dashRide', store.get('dashRide', true), 'Dashboard when sideways', 'Big speed, heading, elevation and nearest rider')}
+      ${sw('keepAwake', state.keepAwake, 'Keep the screen on')}
+      <p class="tghead">Bigger buttons<br><span class="quiet">Large compass, radar and chat buttons. Now ${rideMode ? 'on' : 'off'}.</span></p>
+      <div class="seg seg3" role="group" aria-label="Bigger buttons">${(['auto', 'riding', 'planning'] as const).map(m => `<button data-mode="${m}" aria-pressed="${modeLock === m}">${m === 'auto' ? 'Automatic' : m === 'riding' ? 'Always on' : 'Always off'}</button>`).join('')}</div>
+      <p class="quiet">Automatic: on when you ride, off when you stop.</p>
+      <h3 class="sethead">Alerts and sound</h3>
+      ${alertSwitches()}
+      ${sw('dayWarn', store.get('dayWarn', true), 'Tell me when it\'s time to turn back', 'So you\'re out before dark, at your group\'s pace')}
+      ${sw('readAloud', readAloud, 'Read messages aloud', 'While TrailLink is open')}
+      <h3 class="sethead">Sharing and backup</h3>
+      ${sw('shareNewPins', store.get('shareNewPins', false), 'Share my new pins with my group', 'Trail problems always go to all riders')}
+      ${sw('photoBackup', store.get('photoBackup', true), 'Back up photos', 'Uses mobile data')}`;
 }
+/** OHV parks, nearest first (the same list as the park markers). */
+let parks: { p: ParkProps; at: [number, number] }[] | null = null, parksAsked = false;
+function nearParks(): string {
+  if (!parks && !parksAsked) { parksAsked = true;
+    void fetch(TRAIL_TILES.replace('{z}/{x}/{y}.pbf', 'parks.geojson')).then(x => x.json()).then((g: FeatureCollection) => { parks = g.features.map(f => ({ p: f.properties as ParkProps, at: (f.geometry as Point).coordinates as [number, number] })); if (state.tab === 'trails' && !typingIn('#pane')) renderPane(); }, () => { parksAsked = false; }); }
+  const me = state.pos ?? { lat: map.getCenter().lat, lon: map.getCenter().lng };
+  const near = (parks ?? []).map(k => ({ ...k, d: distanceM(me, { lat: k.at[1], lon: k.at[0] }) })).filter(k => k.d < 150 * 1609).sort((a, b) => a.d - b.d).slice(0, 5);
+  return near.length ? `<h2>Parks near ${state.pos ? 'you' : 'the map'}</h2>${near.map(k => `<button class="navrow" data-nearpark="${esc(String(k.p.id))}">${ICONS.flag}<span class="grow"><b>${esc(k.p.name)}</b><span class="quiet">${Math.round(k.d / 1609.344).toLocaleString()} mi</span></span>${inl(ICONS.next, 18)}</button>`).join('')}` : '';
+}
+/** The Map sheet: map type and trail layers; the legend is its second page. */
+type MapPanel = 'basemap' | 'legend';
 function panelHtml() {
-  if (state.panel === 'riders') return groupHtml(true);
-  const k = (state.panel ?? 'basemap') as MapPanel;
-  return mapSeg(k) + (k === 'layers' ? layersPanelHtml() : k === 'legend' ? legendPanelHtml() : k === 'hud' ? hudPanelHtml() : basemapPanelHtml());
+  return state.panel === 'legend' ? legendPanelHtml() : basemapPanelHtml();
 }
-function openPanel(p: 'layers' | 'basemap' | 'legend' | 'riders' | 'hud') {
-  if (p !== 'riders') { lastMapPanel = p; store.set('mapPanel', p); }
+function openPanel(p: MapPanel) {
   if ($('#sheet').hidden || state.panel === null) sheet('', 'panel');
-  state.panel = p; refreshPanel();
-}
-function hudPanelHtml(): string {
-  return `<h3>On screen</h3>
-      <p class="quiet">What floats over the map. Turn off what you don't use.</p>
-      <label class="tg">Compass bar <input type="checkbox" data-set="compass" ${state.compass ? 'checked' : ''}></label>
-      <label class="tg">Radar (riders around you) <input type="checkbox" data-set="radar" ${state.radar ? 'checked' : ''}></label>
-      <label class="tg">Group line (who's falling behind) <input type="checkbox" data-set="groupLine" ${state.groupLine ? 'checked' : ''}></label>
-      <label class="tg">Elevation strip (ride you're recording or picked) <input type="checkbox" data-set="elevLine" ${state.elevLine ? 'checked' : ''}></label>
-      <label class="tg">My recorded rides (purple lines) <input type="checkbox" data-set="myRides" ${state.myRides ? 'checked' : ''}></label>`;
+  state.panel = p; refreshPanel(); $('#sheet-body').scrollTop = 0;
 }
 /** Keep an open panel current (download progress, toggles). */
 function refreshPanel() {
   if (!state.panel || $('#sheet').hidden || typingIn('#sheet')) return;
   const body = $('#sheet-body'), top = body.scrollTop;
-  body.innerHTML = framed(panelHtml()); body.scrollTop = top; fillStorage(); afterChat();
+  const open = [...body.querySelectorAll('details')].map(d => d.open); // unfolded sections stay unfolded
+  body.innerHTML = framed(panelHtml()); body.querySelectorAll('details').forEach((d, i) => { d.open = open[i] ?? d.open; });
+  body.scrollTop = top; afterChat();
 }
-function fillStorage() { if (state.panel === 'basemap') void storageSummary().then(s => { const el = document.getElementById('storage'); if (el) el.textContent = s; }); }
+function fillStorage() { if (state.tab === 'offline') void storageSummary().then(s => { const el = document.getElementById('storage'); if (el) el.textContent = s; }); }
 
 // ---------------------------------------------------------------- garage: your vehicles and their setup
 function garageHtml(): string {
   const vs = community.garage(), active = community.activeVehicle();
-  return `<h2>Your garage</h2>
+  return `<h2>My garage</h2>
     ${vs.map(v => { const sc = rigScore(v), on = v.id === active?.id, open = state.openVehicles.has(v.id); return `<div class="vehicle${on ? ' on' : ''}">
       <button class="vhead" data-togglevehicle="${v.id}" aria-expanded="${open}">${badge(v.color)}<b>${esc(v.nickname)}</b>${on ? ' <span class="tag">Riding</span>' : ''}<span class="chev" aria-hidden="true">${open ? ICONS.chevUp : ICONS.chevDown}</span></button>
       ${open ? `<div class="vbody">
         ${vehicleTitle(v) !== v.nickname ? `<div><b>${esc(vehicleTitle(v).slice(v.nickname.length + 3))}</b></div>` : ''}
         <div class="quiet">${esc(vehicleSummary(v))}</div>
-        <div class="quiet"><b>${rigClass(sc)}</b> · rig score ${sc}/10</div>
+        <div class="quiet"><b>${rigClass(sc)}</b> · build score ${sc}/10</div>
         <div class="btns">${on || vs.length < 2 ? '' : `<button data-ridevehicle="${v.id}">Ride this</button>`}<button data-editvehicle="${v.id}">Edit</button><button data-delvehicle="${v.id}">Remove</button></div>
       </div>` : ''}</div>`; }).join('')}
     <div class="btns"><button class="${vs.length ? '' : 'primary'}" data-act="addvehicle">Add a vehicle</button></div>`;
@@ -670,7 +719,7 @@ function vehicleForm(v?: Vehicle) {
 function vehicleFromForm(f: FormData): Omit<Vehicle, 'id' | 'updatedAt'> & { id?: string } {
   const year = Number(f.get('year'));
   return {
-    id: String(f.get('vid') ?? '') || undefined, nickname: String(f.get('nickname') ?? '').trim() || 'My rig',
+    id: String(f.get('vid') ?? '') || undefined, nickname: String(f.get('nickname') ?? '').trim() || 'My vehicle',
     make: String(f.get('make') ?? '').trim(), model: String(f.get('model') ?? '').trim(), year: year >= 1980 && year <= 2100 ? year : undefined,
     widthIn: Number(f.get('widthIn')) as Vehicle['widthIn'], tireIn: Number(f.get('tireIn')), liftIn: Number(f.get('liftIn')),
     lockers: f.get('lockers') as Vehicle['lockers'], winch: f.has('winch'), skids: f.has('skids'), sliders: f.has('sliders'),
@@ -681,7 +730,7 @@ function updateRigPreview() {
   const form = document.getElementById('vehicleform') as HTMLFormElement | null, out = document.getElementById('rigpreview');
   if (!form || !out) return;
   const sc = rigScore(vehicleFromForm(new FormData(form)));
-  out.innerHTML = `Rig score <b>${sc}/10 · ${rigClass(sc)}</b>. Tires and lift count most, then lockers, then armor.`;
+  out.innerHTML = `Build score <b>${sc}/10 · ${rigClass(sc)}</b>. Tires and lift count most, then lockers, then armor.`;
 }
 function afterGarageChange() { applyRatingStates(); applyRigMarks(); refreshPopup(); if (!state.detail) renderPane(); }
 
@@ -760,7 +809,7 @@ function drawGroupLine() {
   }
 }
 function fmtDistShort(m: number) { const mi = m / 1609.344; return mi < 0.1 ? `${Math.round(m * 3.28084 / 10) * 10} ft` : `${mi.toFixed(1)} mi`; }
-lineEl.addEventListener('click', () => { openPanel('riders'); });
+lineEl.addEventListener('click', () => { goPage('group'); });
 
 let lastShare = 0, lastSharedAt: { lat: number; lon: number } | null = null;
 /** While sharing: send my position every 15 s when moving, at least once a minute when parked. */
@@ -774,23 +823,35 @@ function maybeSharePosition() {
 }
 setInterval(maybeSharePosition, 30000);
 
-function memberRow(m: GroupMember): string {
+/** Where a rider is, in one line. */
+function riderWhere(m: GroupMember): string {
   const me = m.riderId === community.session?.user.id;
-  const where = m.watching ? 'Following from home' : me ? (m.sharing ? 'Sharing your location' : 'Not sharing')
+  return m.watching ? 'Following from home' : me ? (m.sharing ? 'Sharing your location' : 'Not sharing')
     : !m.sharing ? 'Not sharing location'
     : !m.pos ? 'Sharing, waiting for a position'
     : `${state.pos ? `${(distanceM(state.pos, m.pos) / 1609.344).toFixed(1)} mi ${compass(bearingDeg(state.pos, m.pos))} · ` : ''}seen ${ago(m.pos.at)}`;
+}
+/** A rider in the group: tapped on the map or in the list. */
+function riderCard(id: string) {
+  const m = community.members.find(x => x.riderId === id); if (!m) return;
+  const st = statusOf(id), at = m.sharing && m.pos ? m.pos : m.back?.late ? lastPlace(m) : null;
+  sheet(`<h3>${shortName(m.name)}</h3>${st ? `<div class="rstat ${st.kind}">${inl(ICONS[st.kind], 15)} ${st.text} · ${ago(st.msg.sentAt)}</div>` : ''}${backLine(m)}<p class="quiet">${riderWhere(m)}</p>
+    ${at ? `<div class="btns"><button data-act2="ridershow" data-id="${id}">${inl(ICONS.target)} Show on map</button><button data-act2="ridernav" data-id="${id}">${inl(ICONS.exit)} Navigate here</button></div>` : ''}
+    <div class="btns"><button data-openchat>${inl(ICONS.chat)} Group chat</button></div>`);
+}
+function memberRow(m: GroupMember): string {
+  const me = m.riderId === community.session?.user.id, where = riderWhere(m);
   const st = statusOf(m.riderId);
   const stale = m.pos && Date.now() - Date.parse(m.pos.at) > STALE_MIN * 60000;
   return `<div class="row member"><span class="avatar${m.sharing && m.pos && !stale ? ' live' : ''}">${esc(initials(m.name))}</span>
-    <div class="grow"><b>${esc(m.name)}${me ? ' (you)' : ''}</b>${st ? `<div class="rstat ${st.kind}">${inl(ICONS[st.kind], 15)} ${st.text} · ${ago(st.msg.sentAt)}</div>` : ''}${backLine(m)}<div class="quiet">${where}</div></div>
+    ${me ? '<div class="grow">' : `<button class="pinmain grow" data-ridercard="${m.riderId}">`}<b>${me ? 'You' : esc(m.name)}</b>${st ? `<div class="rstat ${st.kind}">${inl(ICONS[st.kind], 15)} ${st.text} · ${ago(st.msg.sentAt)}</div>` : ''}${backLine(m)}<div class="quiet">${where}</div>${me ? '</div>' : '</button>'}
     ${!me && !m.sharing && m.back?.late && m.back.spot ? `<button class="ibtn" data-bbgo="${m.riderId}" aria-label="Show where ${esc(m.name)} was last">${ICONS.target}</button>` : ''}${!me && m.sharing && m.pos ? `<button class="ibtn" data-rider="${m.riderId}" aria-label="Show ${esc(m.name)} on map">${ICONS.target}</button>` : ''}</div>`;
 }
 
 const pretendButton = () => import.meta.env.DEV ? '<div class="btns"><button data-pretend>Use the pretend group (test version only)</button></div>' : '';
-function groupHtml(compact: boolean): string {
+function groupHtml(): string {
   if (!community.signedIn) return `<h2>Ride group</h2><p class="quiet">Sign in (Me › Account) to ride with a group.</p>${pretendButton()}`;
-  const g = community.group, err = state.groupError ? `<p class="quiet" style="color:var(--red)">${esc(state.groupError)}</p>` : '';
+  const g = community.group, err = state.groupError ? `<p class="quiet" style="color:var(--red)">${esc(plain(state.groupError))}</p>` : '';
   if (!g) return `<h2>Ride group</h2>
     <p class="quiet">Start a group for a ride and share its code, or join one. You choose when the group can see your location.</p>
     <form id="groupstart" class="form"><label>Start a group<input name="name" required maxlength="40" placeholder="e.g. Saturday at Taylor Park"></label>
@@ -798,27 +859,38 @@ function groupHtml(compact: boolean): string {
     <div class="btns"><button data-act="groupscan">${inl(ICONS.qr)} Scan a group's QR code</button></div>
     <form id="groupjoin" class="form"><label>Or type the code<input name="code" required maxlength="8" autocapitalize="characters" autocomplete="off" placeholder="6-letter code" style="text-transform:uppercase;letter-spacing:3px"></label>
       <label class="tg small"><span>I'm not riding, just following from home</span><input type="checkbox" name="follow"></label>
-      <div class="btns"><button ${state.groupBusy ? 'disabled' : ''}>Join group</button></div></form>${err}${pretendButton()}${compact ? '' : rideLogHtml()}`;
+      <div class="btns"><button ${state.groupBusy ? 'disabled' : ''}>Join group</button></div></form>${err}${pretendButton()}${rideLogHtml()}`;
   const me = community.session?.user.id;
   const members = [...community.members].sort((a, b) => (a.riderId === me ? -1 : b.riderId === me ? 1 : a.name.localeCompare(b.name)));
-  const sharingCount = members.filter(m => m.sharing).length, home = members.filter(m => m.watching), riding = members.filter(m => !m.watching), watching = community.watching;
+  const home = members.filter(m => m.watching), riding = members.filter(m => !m.watching), watching = community.watching;
+  // Who needs looking at first, then the nearest; you last.
+  const trouble = (m: GroupMember) => (m.back?.late ? 2 : 0) + (statusOf(m.riderId)?.kind === 'broke' ? 1 : 0), far = (m: GroupMember) => state.pos && m.pos && m.sharing ? distanceM(state.pos, m.pos) : 1e9;
+  riding.sort((a, b) => (a.riderId === me ? 1 : 0) - (b.riderId === me ? 1 : 0) || trouble(b) - trouble(a) || far(a) - far(b) || a.name.localeCompare(b.name));
+  const mine = statusOf(community.uid);
   return `<h2>${esc(g.name)}</h2>
-    <div class="row"><div class="grow"><div class="quiet">Join code</div><b class="code">${esc(g.code)}</b></div><button class="ibtn" data-act="groupqr" aria-label="Show QR code to join" title="QR code">${ICONS.qr}</button><button data-act="groupshare">Share</button></div>
-    ${watching ? followHtml() : ''}
-    ${watching ? '' : `<label class="tg"><span><b>Share my location</b><br><span class="quiet">${community.sharing ? 'The group can see where you are.' : 'Off: the group can\'t see you.'}</span></span>
+    ${watching ? followHtml() : `<label class="tg"><span><b>Share my location</b><br><span class="quiet">${community.sharing ? 'The group can see where you are.' : 'Off: the group can\'t see you.'}</span></span>
       <input type="checkbox" data-set="sharing" ${community.sharing ? 'checked' : ''} ${state.groupBusy ? 'disabled' : ''}></label>`}
-    ${err}
-    ${watching ? '' : statusPicker() + backHtml()}
-    ${compact ? '' : `<div class="btns"><button data-openchat>${inl(ICONS.chat)} Group chat</button></div>
-    ${watching ? '' : alertSwitches()}`}
-    <p class="quiet" style="margin:12px 0 4px"><b>Riders (${riding.length})</b> · ${sharingCount} sharing${community.groupUpdated ? ` · updated ${ago(community.groupUpdated)}` : ''}${navigator.onLine ? '' : ' · no signal'}</p>
+    ${err}${watching ? '' : alertNudge()}${mine ? statusPicker() : ''}
+    <h2>Riders (${riding.length})</h2>${navigator.onLine ? '' : '<p class="quiet">No signal: these are the last known spots.</p>'}
     ${riding.map(memberRow).join('') || (home.length ? '<p class="quiet">Nobody is riding yet.</p>' : '<p class="quiet">Loading…</p>')}
-    ${home.length ? `<p class="quiet" style="margin:12px 0 4px"><b>Following from home (${home.length})</b></p>${home.map(memberRow).join('')}` : ''}
-    ${watching ? '' : `<label class="tg small"><span>I'm not riding, just following from home</span><input type="checkbox" data-set="watching" ${state.groupBusy ? 'disabled' : ''}></label>`}
-    <div class="btns">${compact ? '' : '<button data-act="grouprefresh">Refresh</button>'}<button data-grouprecap="${g.id}">Ride recap</button><button class="danger" data-act="groupleave">Leave group</button></div>
-    ${compact || watching ? '' : checklistHtml()}
-    ${compact ? '' : testRidersHtml()}
-    ${compact ? '' : rideLogHtml()}`;
+    ${home.length ? `<h2>Following from home (${home.length})</h2>${home.map(memberRow).join('')}` : ''}
+    <h2>With the group</h2>
+    ${actRow(ICONS.chat, 'Group chat', '', 'data-openchat')}
+    ${watching || mine ? '' : actRow(ICONS.fuel, 'Stopped? Tell the group', 'Fuel, lunch, scenic or broke down', 'data-stopped')}
+    ${actRow(ICONS.qr, 'Invite someone', `Code ${esc(g.code)}`, 'data-act="groupqr"')}
+    ${navRow(ICONS.info, 'More', watching ? 'Ride recap, leave the group' : 'Ride recap, follow from home, leave', 'gmore')}`;
+}
+/** Group › More: what you need once in a while. */
+function groupMoreHtml(): string {
+  const g = community.signedIn ? community.group : null;
+  if (!g) return rideLogHtml() || '<p class="quiet">You\'re not in a group.</p>';
+  return `<h2>${esc(g.name)}</h2>
+    ${actRow(ICONS.chart, 'Ride recap', 'Miles, stops and messages from this ride', `data-grouprecap="${g.id}"`)}
+    <label class="tg"><span><b>I'm not riding, just following from home</b><br><span class="quiet">You see the riders and the chat. You're not on the map.</span></span><input type="checkbox" data-set="watching" ${community.watching ? 'checked' : ''} ${state.groupBusy ? 'disabled' : ''}></label>
+    ${rideLogHtml()}
+    <details class="about"><summary>${inl(ICONS.info, 16)} No signal?</summary><p class="quiet">Positions update when a phone has cell signal. Out of range, the map shows each rider's last known spot and how long ago it was. Agree on a regroup point (Mark button) before you split up.</p></details>
+    ${testRidersHtml()}
+    <div class="btns"><button class="danger" data-act="groupleave">Leave group</button></div>`;
 }
 
 // ---------------------------------------------------------------- group messages (kept as a ride log)
@@ -860,8 +932,8 @@ function chatHtml(groupId: string, readonly: boolean): string {
 function rideLogHtml(): string {
   const past = chat.log.filter(l => l.id !== community.group?.id);
   if (!past.length) return '';
-  return `<details class="about"><summary>${inl(ICONS.info, 16)} Ride log (${past.length})</summary>
-    ${past.map(l => `<div class="row"><button class="pinmain" data-chatlog="${l.id}"><b>${esc(l.name)}</b><span class="quiet">${new Date(l.joinedAt).toLocaleDateString()}</span></button><button class="ibtn" data-grouprecap="${l.id}" aria-label="Recap of ${esc(l.name)}" title="Recap">${ICONS.info}</button></div>`).join('')}</details>`;
+  return `<details class="about"><summary>${inl(ICONS.info, 16)} Past groups (${past.length})</summary>
+    ${past.map(l => `<div class="row"><button class="pinmain" data-grouprecap="${l.id}"><b>${esc(l.name)}</b><span class="quiet">${new Date(l.joinedAt).toLocaleDateString()}</span></button></div>`).join('')}</details>`;
 }
 /** After the chat is drawn: scroll to the newest message and count it as read. */
 function afterChat() {
@@ -872,7 +944,7 @@ function afterChat() {
 }
 /** Unread messages are shown only on the chat bar on the map (owner: the Riders button and Group tab don't open the chat). */
 function updateUnread() {
-  for (const el of [document.querySelector('#tabs button[data-tab="group"]'), $('#btn-riders')]) el?.removeAttribute('data-unread');
+  document.querySelector('#tabs button[data-tab="group"]')?.removeAttribute('data-unread');
 }
 // ---- Chat on the map: a slim pill between SOS and Report shows the latest message; tap it for a short drawer
 // over the bottom of the map (the map stays visible and usable above it). New messages also pop up as a speech
@@ -1089,7 +1161,7 @@ function setRideMode(on: boolean) {
   rideMode = on; if (on) fullChat = false;
   $('#mapwrap').classList.toggle('riding', on);
   renderMapChat(); renderChips(); drawHeading();
-  if (on && !clean) toast('Riding mode: extras hidden. Stop for 30 s to bring them back.');
+  if (on && !clean) toast('Bigger buttons while you ride. Everything comes back when you stop.');
 }
 function updateRideMode() {
   if (modeLock !== 'auto') { setRideMode(modeLock === 'riding'); return; }
@@ -1099,7 +1171,7 @@ function updateRideMode() {
 }
 function setModeLock(m: ModeLock) { modeLock = m; store.set('modeLock', m); fastSince = slowSince = 0; if (m !== 'auto') setRideMode(m === 'riding'); else setRideMode((state.pos?.speed ?? 0) > 2.2); }
 // ---- Clean ride screen: 5 s after you start moving (and 5 s after your last touch) the buttons, strips and bottom bar
-// fade, leaving the map, your speed, SOS, Report, alerts and directions. A tap on the map brings everything back; so does
+// fade, leaving the map, your speed, SOS, Mark, alerts and directions. A tap on the map brings everything back; so does
 // stopping for 10 s, so a short pause at a gate or a rock doesn't make the screen flicker.
 const CLEAN_AFTER = 5000, CLEAN_STOP = 10000;
 let clean = false, movingSince = 0, stoppedSince = 0, lastTouch = Date.now(), swallowUntil = 0, pressing = false;
@@ -1221,7 +1293,7 @@ headsUpEl.addEventListener('click', () => { headsUpEl.hidden = true; setChatOpen
 let pressTimer = 0, pressAt: { x: number; y: number } | null = null;
 function spotSheet(lngLat: { lng: number; lat: number }) {
   if (planning || state.draw) return; // drawing: a slow tap is still a tap
-  if (!community.group) { toast('Join a ride group to message a spot.'); return; }
+  if (!community.group) { toast('Join a group first (Group tab).'); return; }
   pendingSpot = { lat: lngLat.lat, lon: lngLat.lng };
   const far = state.pos ? ` · ${(distanceM(state.pos, pendingSpot) / 1609.344).toFixed(1)} mi ${compass(bearingDeg(state.pos, pendingSpot))} of you` : '';
   sheet(`<h3 class="withicon">${inl(ICONS.pin, 26)} Message this spot</h3><p class="quiet">The group sees it in the chat and on the map${far}.</p>
@@ -1326,7 +1398,7 @@ function drawStatus() {
     let mk = statusMarkers.get(id);
     if (!mk) {
       const el = document.createElement('button');
-      el.addEventListener('click', ev => { ev.stopPropagation(); openPanel('riders'); });
+      el.addEventListener('click', ev => { ev.stopPropagation(); if (me) goPage('group'); else riderCard(id); });
       mk = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([at.lon, at.lat]).addTo(map); statusMarkers.set(id, mk);
     }
     const el = mk.getElement(); for (const k of STATUS_KINDS) el.classList.toggle(k, k === s.kind); el.classList.add('statmark');
@@ -1351,7 +1423,7 @@ function whoIsTold(): string {
   const others = community.members.filter(m => m.riderId !== community.uid), home = others.filter(m => m.watching), to = home.length ? home : others;
   const ok = to.filter(m => community.alertReady.includes(m.riderId)), not = to.filter(m => !community.alertReady.includes(m.riderId));
   if (!to.length) return '<p class="bbwarn">Nobody else is in this group yet, so nobody would be alerted. Share the code with someone at home.</p>';
-  return `${ok.length ? `<p class="quiet">${names(ok)} ${ok.length > 1 ? 'get' : 'gets'} an alert if you haven't tapped "I'm back" 30 minutes after your time.</p>` : ''}${not.length && (home.length || !ok.length) ? `<p class="bbwarn">${names(not)} ${not.length > 1 ? 'haven\'t' : 'hasn\'t'} turned on notifications, so an alert can't reach them. Ask them to turn on alerts in the Group tab.</p>` : ''}${home.length ? '' : '<p class="quiet">Nobody is following from home, so the other riders would be told.</p>'}`;
+  return `${ok.length ? `<p class="quiet">${names(ok)} ${ok.length > 1 ? 'get' : 'gets'} an alert if you haven't tapped "I'm back" 30 minutes after your time.</p>` : ''}${not.length && (home.length || !ok.length) ? `<p class="bbwarn">${names(not)} ${not.length > 1 ? 'haven\'t' : 'hasn\'t'} turned on safety alerts, so an alert can't reach them. Ask them to turn on safety alerts in the Group tab.</p>` : ''}${home.length ? '' : '<p class="quiet">Nobody is following from home, so the other riders would be told.</p>'}`;
 }
 function backHtml(): string {
   const b = community.myBack, wait = community.backWaiting;
@@ -1359,25 +1431,31 @@ function backHtml(): string {
   return `<div class="mystat ${b.late ? 'broke' : 'back'}">${inl(ICONS.flag, 22)}<div class="grow"><b>Back by ${dayTime(b.by)}</b><span class="quiet">${b.late ? 'Overdue alert sent' : wait ? 'Not on yet: waiting for signal' : 'Tap when you\'re off the trail'}</span></div><button data-bbback>I'm back</button></div>
     <div class="btns"><button data-bbset>Change the time</button></div>${wait ? '<p class="bbwarn">Nobody will be alerted by this time until your phone has signal.</p>' : whoIsTold()}`;
 }
+/** In the group: nothing when alerts are on; one tap to turn them on when they're off. */
+function alertNudge(): string {
+  if (chat.pushOn) return community.watching ? navRow(ICONS.bell, 'Alerts are on', 'Overdue, SOS and breakdowns. Chat messages: see Settings', 'settings') : '';
+  return `<div class="bbwarn"><b>Safety alerts are off on this phone.</b> You won't hear an SOS, a breakdown or an overdue rider with the app closed.<div class="btns">${chat.pushSupported ? '<button class="primary" data-act="pushon">Turn on</button>' : '<button data-act="installhelp">Add TrailLink to the Home Screen first</button>'}</div></div>`;
+}
 /** Two switches: safety alerts always come once this phone allows them; chat notifications only if wanted. */
 function alertSwitches(): string {
   if (!chat.pushSupported) return '<p class="bbwarn">This browser can\'t get alerts. On iPhone, add TrailLink to the Home Screen and open it from there.</p>';
-  const on = chat.pushOn;
-  return `<label class="tg"><span><b>Safety alerts on this phone</b><br><span class="quiet">${community.watching ? 'SOS, breakdowns, and when someone is overdue.' : 'SOS, breakdowns, "Are you back?" and overdue riders.'} Works with the app closed.</span></span><input type="checkbox" data-set="pushOn" ${on ? 'checked' : ''}></label>
-    <label class="tg"><span>Also notify me of chat messages<br><span class="quiet">${on ? (community.mySelf?.chatAlerts ? 'On: your phone buzzes for every message.' : 'Off: read them in the chat when you like.') : 'Turn on safety alerts first.'}</span></span><input type="checkbox" data-set="chatAlerts" ${on && community.mySelf?.chatAlerts ? 'checked' : ''} ${on && !state.groupBusy ? '' : 'disabled'}></label>`;
+  if (!community.signedIn) return '<p class="quiet">Sign in (Me › Account) to get alerts on this phone.</p>';
+  const on = chat.pushOn, group = !!community.group;
+  return `<label class="tg"><span>Safety alerts on this phone<br><span class="quiet">${community.watching ? 'SOS, breakdowns, and when someone is overdue.' : 'SOS, breakdowns, "Are you back?" and overdue riders.'} Works with the app closed.</span></span><input type="checkbox" data-set="pushOn" ${on ? 'checked' : ''}></label>
+    <label class="tg"><span>Chat notifications<br><span class="quiet">${!group ? 'Join a group first (Group tab).' : on ? (community.mySelf?.chatAlerts ? 'On: your phone buzzes for every message.' : 'Off: read them in the chat when you like.') : 'Turn on safety alerts first.'}</span></span><input type="checkbox" data-set="chatAlerts" ${on && community.mySelf?.chatAlerts ? 'checked' : ''} ${on && group && !state.groupBusy ? '' : 'disabled'}></label>`;
 }
 /** For someone following from home. */
 function followHtml(): string {
   return `<div class="mystat back">${inl(ICONS.bell, 22)}<div class="grow"><b>You're following from home</b><span class="quiet">You see the riders who share their location, and the chat. You're not on the map.</span></div></div>
-    ${alertSwitches()}
-    <div class="btns"><button class="primary" data-bball>${inl(ICONS.target)} Show everyone on the map</button><button data-bbride>I'm riding</button></div>`;
+    ${alertNudge()}
+    <div class="btns"><button class="primary" data-bball>${inl(ICONS.target)} Show everyone on the map</button></div>`;
 }
 function backChip(): string {
   const b = community.signedIn && community.group && !rideMode ? community.myBack : undefined;
   return b ? `<button class="statpill backchip${b.late ? ' late' : ''}" data-bbset>${inl(ICONS.flag, 15)}<span>Back by ${timeOf(b.by)}</span></button>` : '';
 }
 function backSheet() {
-  if (!community.group) { toast('Join a ride group first.'); return; }
+  if (!community.group) { toast('Join a group first (Group tab).'); return; }
   const b = community.myBack, sun = state.pos ? nextSun(state.pos.lat, state.pos.lon) : null, t = b ? new Date(b.by) : new Date(Date.now() + 4 * 3600e3);
   const set = sun && !sun.dark && sun.set ? sun.set : null;
   sheet(`<h3 class="withicon">${inl(ICONS.flag, 26)} ${b ? 'Change your back-by time' : 'When will you be back?'}</h3>
@@ -1392,7 +1470,7 @@ function setBack(ms: number) {
   void community.setBackBy(d, state.pos).then(() => { const wait = community.backWaiting; toast(wait ? 'No signal: your back-by time is NOT on yet. It turns on by itself when you have signal.' : `Back by ${dayTime(d.toISOString())}. Tap "I'm back" when you're off the trail.`); renderChips(); drawHelp(); }, (err: Error) => { toast(`Your back-by time was NOT set. ${err.message}`); renderChips(); drawHelp(); renderPane(); });
 }
 document.addEventListener('click', e => {
-  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-bbset],[data-bbback],[data-bbat],[data-bbgo],[data-bball],[data-bbride]'); if (!b) return;
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-bbset],[data-bbback],[data-bbat],[data-bbgo],[data-bball]'); if (!b) return;
   const d = b.dataset;
   if (d.bbset != null) backSheet();
   else if (d.bbat) setBack(Number(d.bbat));
@@ -1403,7 +1481,7 @@ document.addEventListener('click', e => {
     if (!at.length) { toast('Nobody is sharing their location right now.'); return; }
     closeSheet(); setPanel(false); state.follow = false; $('#btn-center').classList.remove('active');
     map.fitBounds([[Math.min(...at.map(p => p.lon)), Math.min(...at.map(p => p.lat))], [Math.max(...at.map(p => p.lon)), Math.max(...at.map(p => p.lat))]], { padding: viewPad(60), maxZoom: 14.5, duration: 600 });
-  } else if (d.bbride != null) void community.setWatching(false).then(() => { toast('You\'re riding with the group.'); renderPane(); refreshPanel(); }, (err: Error) => toast(err.message));
+  }
 });
 document.addEventListener('submit', e => {
   const f = e.target as HTMLFormElement; if (f.id !== 'bbform') return;
@@ -1455,10 +1533,10 @@ function riderBubble(m: ChatMessage) {
   setTimeout(() => { el.classList.add('out'); setTimeout(() => mk.remove(), 600); }, 12000);
 }
 chat.onChange = () => {
+  { const el = document.getElementById('sosline'), t = el ? sosLine() : ''; if (el && t) el.innerHTML = t; }
   updateUnread(); renderMapChat(); drawHelp(); drawHeading(); drawSpots(); drawStatus(); renderChips();
   if (typingIn('#pane') || typingIn('#sheet')) { afterChat(); return; }
   if (state.tab === 'group' && !state.detail) renderPane();
-  if (state.panel === 'riders') refreshPanel();
   afterChat();
 };
 // ---- Smart quick replies: suggestions that fit the newest message from someone else (last 15 min), sent as a
@@ -1494,7 +1572,7 @@ function pttBar(text: string, cls = '', ms = 0) {
 rec.onTick = s => { if (!pttCancel) pttBar(`● ${Math.floor(s)} s · let go to send · slide away to cancel${s > MAX_SECS - 5 ? ` · ${Math.ceil(MAX_SECS - s)} s left` : ''}`, 'live'); };
 rec.onLimit = () => void endPtt(false);
 async function startPtt(btn: HTMLElement) {
-  if (pttBtn || rec.recording || !community.group) { if (!community.group) toast('Join a ride group first.'); return; }
+  if (pttBtn || rec.recording || !community.group) { if (!community.group) toast('Join a group first (Group tab).'); return; }
   const press = ++pttPress; // this hold; the iPhone's "Allow microphone?" question ends it before the microphone is on
   pttBtn = btn; pttCancel = false; btn.classList.add('rec'); stopClip(); speechSynthesis?.cancel();
   pttBar('Starting the microphone…');
@@ -1562,14 +1640,14 @@ chat.onIncoming = m => {
 };
 const chatMarker = new maplibregl.Marker({ element: Object.assign(document.createElement('div'), { className: 'tapmark' }) });
 document.addEventListener('click', e => {
-  if ((e.target as HTMLElement).closest('[data-openchat]')) { if (state.panel) closeSheet(); setPanel(false); setChatOpen(true); return; }
-  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-quick],[data-chatloc],[data-chatgo],[data-chatlog]');
+  if ((e.target as HTMLElement).closest('[data-openchat]')) { if (!$('#sheet').hidden) closeSheet(); setPanel(false); setChatOpen(true); return; }
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-quick],[data-chatloc],[data-chatgo],[data-chatlog],[data-grouprecap]');
   if (!b) return;
   try {
     const to = b.dataset.smartto || replyTo || undefined;
     if (b.dataset.quick === 'Need help') { sendHelp(); setReply(null); }
     else if (b.dataset.quick) { chat.send('quick', b.dataset.quick, undefined, to); setReply(null); }
-    if (b.hasAttribute('data-chatloc')) { if (!state.pos) { toast('Waiting for GPS.'); return; } chat.send('location', '', state.pos, to); setReply(null); }
+    if (b.hasAttribute('data-chatloc')) { if (!state.pos) { toast(NO_GPS); return; } chat.send('location', '', state.pos, to); setReply(null); }
   } catch (err) { toast((err as Error).message); return; }
   if (b.dataset.chatgo) {
     const m = Object.values(community.group ? [chat.thread(community.group.id)] : []).flat().find(x => x.id === b.dataset.chatgo)
@@ -1594,7 +1672,7 @@ document.addEventListener('change', e => {
   const t = e.target as HTMLInputElement;
   if (t.dataset.set !== 'pushOn') return;
   (t.checked ? chat.enablePush().then(() => toast('Safety alerts are on for this phone.')) : chat.disablePush().then(() => toast('All alerts are off on this phone, SOS too.')))
-    .catch((err: Error) => { t.checked = false; toast(err.message); });
+    .catch((err: Error) => { t.checked = false; toast(err.message); }).finally(renderPane);
 });
 
 // ---------------------------------------------------------------- test riders (admin): try the group features alone
@@ -1637,9 +1715,9 @@ function qrSvg(text: string): string {
 }
 function showGroupQr() {
   const g = community.group!;
-  sheet(`<h3>Join ${esc(g.name)}</h3><p class="quiet">Riders scan this in TrailLink (Group › Scan a group's QR code), or with the phone's camera.</p>
+  sheet(`<h3>Invite to ${esc(g.name)}</h3><p class="quiet">They scan this with the phone's camera, or type the code in TrailLink under Group. Someone at home can join too, just to follow.</p>
     <div class="qrbox">${qrSvg(joinLink(g.code))}</div><p class="bigcode">${esc(g.code)}</p>
-    <div class="btns"><button data-act="groupshare">Share link</button></div>`);
+    <div class="btns"><button class="primary" data-act="groupshare">Send the code</button></div>`);
 }
 /** A join code from a scanned QR (our link) or plain text. */
 function codeFrom(text: string): string | null {
@@ -1696,15 +1774,15 @@ function checklistHtml(): string {
   const me = community.members.find(m => m.riderId === community.uid);
   const items: [boolean, string, string][] = [
     [standalone, 'Opened from the Home Screen icon', standalone ? '' : '<button data-act="installhelp">How</button>'],
-    [community.signedIn, 'Signed in', ''],
+    [community.signedIn, 'Signed in', community.signedIn ? '' : '<button data-sub="account">Sign in</button>'],
     [!!state.pos, 'GPS location on', state.pos ? '' : '<span class="quiet">Allow location</span>'],
-    [!!community.group && !!me?.sharing, 'In a group, sharing location', ''],
+    [!!community.group && !!me?.sharing, 'In a group, sharing location', community.group && me?.sharing ? '' : '<button data-sub="group">Open</button>'],
     [chat.pushOn, 'Safety alerts on', chat.pushOn || !chat.pushSupported ? '' : '<button data-act="pushon">Turn on</button>'],
     [savedAreas().length > 0, 'Offline map saved for the ride area', savedAreas().length ? '' : '<button data-act="offlinehelp">Save</button>'],
-    [community.garage().length > 0, 'Vehicle in the Garage (optional)', ''],
+    [community.garage().length > 0, 'Vehicle in My garage (optional)', community.garage().length ? '' : '<button data-sub="garage">Add</button>'],
   ];
   const done = items.filter(i => i[0]).length;
-  return `<details class="about checklist"${done < items.length ? ' open' : ''}><summary>${inl(ICONS.check, 16)} Ready to ride? ${done}/${items.length}</summary>
+  return `<details class="about checklist"><summary>${inl(ICONS.check, 16)} Ready to ride? ${done}/${items.length}</summary>
     ${items.map(([ok, label, fix]) => `<div class="ckrow${ok ? ' ok' : ''}"><i>${ok ? ICONS.check : ''}</i><span>${label}</span>${ok ? '' : fix}</div>`).join('')}
     <div class="btns"><button data-act="sharesetup">Send setup steps to a rider</button></div></details>`;
 }
@@ -1716,8 +1794,8 @@ async function shareSetup() {
 2. Add it to your Home Screen (Share › Add to Home Screen) and open it from there.
 3. Sign in with the 6-digit code that's emailed to you (I approve your email first: tell me which one).
 4. Allow location${g ? `, then join our group: ${joinLink(g.code)} (code ${g.code})` : ', then join our group with the code I send'}.
-5. In the chat, tap the bell to turn on notifications.
-6. Before we lose signal: Base map button › Offline maps › save the ride area.`;
+5. In Group, turn on safety alerts.
+6. Before we lose signal: Ride › Offline maps, and save the ride area.`;
   if (navigator.share) { try { await navigator.share({ title: 'TrailLink setup', text }); return; } catch (e) { if ((e as Error).name === 'AbortError') return; } }
   location.href = `sms:?&body=${encodeURIComponent(text)}`;
 }
@@ -1736,12 +1814,12 @@ function getOutDests(): Dest[] {
   return here ? out.sort((a, b) => (a.kind === 'start' ? -1 : 0) - (b.kind === 'start' ? -1 : 0) || distanceM(here, a.at) - distanceM(here, b.at)) : out;
 }
 function getOutSheet() {
-  if (!state.pos) { toast('Waiting for GPS. Step into open sky.'); return; }
+  if (!state.pos) { toast(NO_GPS); return; }
   const here = state.pos, dests = getOutDests();
   sheet(`<h3 class="withicon">${inl(ICONS.exit, 26)} Get me out</h3>
     <p class="quiet">Pick where to go. The route uses the trails saved on your phone and your recorded ride, so it works with no signal.</p>
-    ${dests.length ? dests.slice(0, 12).map((d, i) => `<div class="row"><button class="pinmain" data-getout="${i}"><b>${esc(d.name)}</b><span class="quiet">${(distanceM(here, d.at) / 1609.344).toFixed(1)} mi ${compass(bearingDeg(here, d.at))} · ${d.kind === 'start' ? 'trailhead / where you parked' : d.kind === 'rider' ? 'group rider' : 'your pin'}</span></button></div>`).join('')
-      : '<p>No destinations yet. Record your ride (Ride tab) so TrailLink knows where you started, or drop a Regroup pin at camp or the trailhead.</p>'}`);
+    ${dests.length ? dests.slice(0, 12).map((d, i) => `<div class="row"><button class="pinmain" data-getout="${i}"><b>${esc(d.name)}</b><span class="quiet">${(distanceM(here, d.at) / 1609.344).toFixed(1)} mi ${compass(bearingDeg(here, d.at))} · ${d.kind === 'start' ? 'where you started' : d.kind === 'rider' ? 'in your group' : 'your pin'}</span></button></div>`).join('')
+      : '<p>Nowhere to go yet. Record your ride (Ride tab) so TrailLink knows where you started, or mark a regroup point at camp or the trailhead (Mark button).</p>'}`);
   getOutChoices = dests;
 }
 let getOutChoices: Dest[] = [];
@@ -1916,15 +1994,15 @@ function badgesHtml(): string {
     const sub = a ? `Earned ${new Date(a.at).toLocaleDateString()}` : m.goal > 1 && m.unit ? `${fmt(v)} / ${fmt(m.goal)} ${m.unit}` : m.how;
     return badgeTile(`m:${m.key}`, m.name, m.icon, m.color, sub, m.goal > 1 && m.unit ? v / m.goal : undefined);
   }).join('');
-  return `<h2>Badge wall</h2>
+  return `<h2>Badges</h2>
     <p class="quiet"><b>${earned} of ${total}</b> badges earned</p><details class="about"><summary>${inl(ICONS.info, 16)} How to earn badge trails</summary><p class="quiet">Ride a badge trail with recording on: cover most of it and the badge is yours. Works with no signal.</p></details>
     <h2>Badge trails</h2>
     ${trails.length ? `<div class="badgegrid">${trailTiles}</div>` : `<p class="quiet">${community.signedIn ? 'No badge trails yet.' : 'Sign in (Me › Account) to see the badge trails.'}</p>`}
     ${community.isAdmin ? '<p class="quiet">Admin: to add a badge trail, tap a trail on the map, then <b>Make this a badge trail</b>.</p>' : ''}
     <h2>Milestones</h2>
     <div class="badgegrid">${msTiles}</div>
-    <div class="btns"><button data-act="checkrides">Check my recorded rides</button></div>
-    <p class="quiet">Printable badges for your rig are coming later.</p>`;
+    <div class="btns"><button data-act="checkrides">Check my past rides for badges</button></div>
+    <p class="quiet">Printable badges for your vehicle are coming later.</p>`;
 }
 function badgeSheet(key: string) {
   const a = community.awards[key];
@@ -1937,7 +2015,7 @@ function badgeSheet(key: string) {
       ${t.difficulty ? `<p><span class="dchip" style="--c:${levelOf(t.difficulty).color}">${t.difficulty} · ${levelOf(t.difficulty).band}</span></p>` : ''}
       ${t.description ? `<p>${esc(t.description)}</p>` : ''}
       ${earned || `<p class="quiet">Not earned yet. Record a ride that covers at least ${t.minCoverage}% of the trail.${best > 0.02 ? ` Your best so far: ${Math.round(best * 100)}%.` : ''}</p>`}
-      <div class="btns"><button data-act2="badgemap" data-id="${t.id}">Show on map</button>${community.isAdmin ? `<button data-act2="badgeedit" data-id="${t.id}">Edit</button><button class="danger" data-act2="badgeremove" data-id="${t.id}">Remove</button>` : ''}<button class="primary" data-close>Done</button></div></div>`);
+      <div class="btns"><button data-act2="badgemap" data-id="${t.id}">Show on map</button>${community.isAdmin ? `<button data-act2="badgeedit" data-id="${t.id}">Edit</button><button class="danger" data-act2="badgeask" data-id="${t.id}">Remove</button>` : ''}<button class="primary" data-close>Done</button></div></div>`);
     return;
   }
   const m = MILESTONES.find(x => `m:${x.key}` === key); if (!m) return;
@@ -1997,7 +2075,7 @@ const shortDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateStrin
 function loadRiders() {
   const a = state.admin; a.busy = true; a.error = '';
   community.adminRiders().then(r => { a.riders = r; }, (e: Error) => { a.error = e.message; })
-    .finally(() => { a.busy = false; if (state.tab === 'group' && !state.detail) renderPane(); });
+    .finally(() => { a.busy = false; if (state.tab === 'admin' && !state.detail) renderPane(); });
 }
 
 function adminHtml(): string {
@@ -2053,9 +2131,9 @@ function riderTrailHtml(t: RiderTrail) {
     <dl><dt>Vehicles</dt><dd>${esc(VEHICLE_FIT[t.vehicles])}</dd><dt>Length</dt><dd>${lengthMiles(t.coords).toFixed(1)} mi</dd>
       <dt>Created by</dt><dd>${esc(t.createdBy)}</dd><dt>When</dt><dd>${esc(when)}</dd>${t.notes ? `<dt>Notes</dt><dd>${esc(t.notes)}</dd>` : ''}</dl>
     ${ratingHtml(`RIDER:${t.id}`, ratingInfo(`RIDER:${t.id}`))}
-    ${t.verified ? '<div class="tp-status" style="--c:#15803D">Verified by riders</div>' : ''}
+    ${t.verified ? '<div class="tp-status" style="--c:#15803D">Confirmed by riders</div>' : ''}
     ${!community.isMine(t) && !t.verified ? (community.hasConfirmed(t.id) ? '<p class="quiet">You confirmed this trail. Thanks!</p>' : community.signedIn ? `<button data-confirm="${t.id}">I rode this, it's real</button>` : '<p class="quiet">Sign in (Me › Account) to confirm this trail.</p>') : ''}
-    <div class="tp-src">${t.verified ? 'Rider-created trail, confirmed by other riders.' : `Rider-created trail, not yet verified${t.confirmations ? ` (${t.confirmations} of 3 confirmations)` : ''}.`} Check that it's legal to ride before you go.</div>`;
+    <div class="tp-src">${t.verified ? 'Added by a rider and confirmed by others.' : `Added by a rider. Not confirmed yet${t.confirmations ? ` (${t.confirmations} of 3 riders)` : ''}.`} Check that it's legal to ride before you go.</div>`;
 }
 function drawGeo(): FeatureCollection {
   const c = state.draw?.coords ?? [];
@@ -2342,7 +2420,7 @@ function drawPins() {
     pinMarkers.set(p.id, new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([p.lon, p.lat]).addTo(map));
   }
 }
-const PIN_NAMES = { camp: 'Campsite', regroup: 'Regroup point', hazard: 'Hazard', note: 'Note', photo: 'Photo', report: 'Report' } as const;
+const PIN_NAMES = { camp: 'Campsite', regroup: 'Regroup point', hazard: 'Trail problem', note: 'Note', photo: 'Photo', report: 'Trail problem' } as const;
 /** Pin name; with icon=true, report pins start with their icon (for the map). */
 function pinTitle(p: Pin) {
   const r = p.kind === 'report' && p.report ? REPORTS[p.report as ReportType] : null;
@@ -2351,7 +2429,7 @@ function pinTitle(p: Pin) {
 /** Drop a pin where you are, or at a spot picked on the map. */
 function addPin(kind: Pin['kind'], note?: string, photos?: string[], at?: { lat: number; lon: number }, report?: ReportType) {
   const where = at ?? state.pos;
-  if (!where) { toast('Waiting for a GPS fix. Or use "Place on map".'); return null; }
+  if (!where) { toast(NO_GPS); return null; }
   const pin: Pin = { id: String(Date.now()), kind, lat: where.lat, lon: where.lon, t: Date.now(), note: note?.trim() || undefined, photos, report };
   state.pins.unshift(pin);
   // Hazard reports are shared with all riders. Other pins go to the ride group only if the rider turned that on.
@@ -2365,7 +2443,7 @@ function addPin(kind: Pin['kind'], note?: string, photos?: string[], at?: { lat:
 // ---------------------------------------------------------------- sharing pins (hazards: all riders; others: the group, if chosen)
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`.padEnd(36, '0'));
 function shareOwnPin(pin: Pin, to: 'all' | 'group') {
-  if (to === 'group' && !community.group) { toast('Join a ride group to share pins with it.'); return; }
+  if (to === 'group' && !community.group) { toast('Join a group first (Group tab).'); return; }
   pin.sid ??= newId(); pin.share = to; pin.groupId = to === 'group' ? community.group!.id : undefined;
   pushPin(pin);
 }
@@ -2411,7 +2489,7 @@ function sharedTitle(p: SharedPin) {
 }
 function hazardStatus(p: SharedPin): string {
   if (p.status === 'cleared') return `Cleared by ${esc(community.nameOf(p.clearedBy))} ${p.clearedAt ? ago(p.clearedAt) : ''}`;
-  const reported = `Reported by ${esc(p.riderId === myId() ? 'you' : p.by)} ${ago(p.createdAt)}`;
+  const reported = `Marked by ${esc(p.riderId === myId() ? 'you' : p.by)} ${ago(p.createdAt)}`;
   return p.confirmations ? `${reported} · still there ${ago(p.lastConfirmed)} (${p.confirmations} rider${p.confirmations === 1 ? '' : 's'})` : reported;
 }
 function voteButtons(p: SharedPin) {
@@ -2427,7 +2505,7 @@ function remotePinSheet(id: string) {
     <p class="quiet">${hazard ? hazardStatus(p) : `Shared with your group by ${esc(p.by)} ${ago(p.createdAt)}`}${state.pos ? ` · ${(distanceM(state.pos, p) / 1609.344).toFixed(1)} mi ${compass(bearingDeg(state.pos, p))}` : ''}</p>
     ${(p.photos ?? []).map(ph => `<figure class="pinphoto"><img data-photo="sp:${p.id}/${ph}" alt="Photo from ${esc(p.by)}"></figure>`).join('')}
     ${hazard ? `<p class="quiet">Rode past it? Let other riders know.</p>${voteButtons(p)}` : ''}
-    <div class="btns"><button data-act2="gotoshared" data-id="${p.id}">Show on map</button>${community.isReviewer ? `<button class="danger" data-act2="removeshared" data-id="${p.id}">Remove for everyone</button>` : ''}<button class="primary" data-close>Done</button></div>`);
+    <div class="btns"><button data-act2="gotoshared" data-id="${p.id}">Show on map</button>${community.isReviewer ? `<button class="danger" data-act2="sharedask" data-id="${p.id}">Remove for everyone</button>` : ''}<button class="primary" data-close>Done</button></div>`);
   hydratePhotos($('#sheet-body'));
 }
 const remoteMarkers = new Map<string, maplibregl.Marker>();
@@ -2451,7 +2529,14 @@ function drawRemotePins() {
 }
 
 // ---------------------------------------------------------------- placing and moving pins: slide the map under a crosshair
-type Place = { mode: 'new'; report?: ReportType; kind?: 'regroup' | 'camp' } | { mode: 'move'; pinId: string };
+/** Anything the Mark button makes. Every kind works the same: it goes where you are (or, with no GPS, where you put the
+ *  crosshair), then a card offers to move it. */
+interface Mark { kind?: 'regroup' | 'camp' | 'note' | 'photo'; report?: ReportType; note?: string; photos?: string[] }
+function dropMark(m: Mark, at?: { lat: number; lon: number }) {
+  if (!at && !state.pos) { startPlacing({ mode: 'new', ...m }); return; }
+  closeSheet(); reported(addPin(m.report ? 'report' : m.kind ?? 'note', m.note, m.photos, at, m.report));
+}
+type Place = ({ mode: 'new' } & Mark) | { mode: 'move'; pinId: string };
 let place: Place | null = null;
 function startPlacing(p: Place, center?: [number, number]) {
   closeSheet(); popup.remove(); place = p; state.follow = false;
@@ -2471,7 +2556,7 @@ function refreshPlaceBar() {
   const pin = place.mode === 'move' ? state.pins.find(x => x.id === (place as { pinId: string }).pinId) : null;
   const what = pin ? pinTitle(pin) : place.mode === 'new' && place.report ? REPORTS[place.report].label : place.mode === 'new' && place.kind ? PIN_NAMES[place.kind] : 'pin';
   $('#mapwrap').insertAdjacentHTML('beforeend', `<div id="crosshair" aria-hidden="true"></div>
-    <div id="placebar"><b>${place.mode === 'move' ? `Move ${esc(what)}` : `Place ${esc(what)}`}</b><span>Slide the map until the crosshair is on the spot.</span>${import.meta.env.DEV ? '<span><b>Test version: pin fix 2</b></span>' : ''}
+    <div id="placebar"><b>${place.mode === 'move' ? `Move ${esc(what)}` : `Place ${esc(what)}`}</b><span>Slide the map until the crosshair is on the spot.</span>
     <div class="btns"><button data-place="cancel">Cancel</button><button class="primary" data-place="ok">${place.mode === 'move' ? 'Save new spot' : 'Drop pin here'}</button></div></div>`);
 }
 $('#mapwrap').addEventListener('click', e => {
@@ -2482,45 +2567,46 @@ $('#mapwrap').addEventListener('click', e => {
   if (p.mode === 'move') {
     const pin = state.pins.find(x => x.id === p.pinId); if (!pin) return;
     pin.lat = at.lat; pin.lon = at.lon; pushPin(pin); store.savePins(state.pins); drawPins(); renderPane(); toast('Pin moved.');
-  } else if (p.report) reported(addPin('report', undefined, undefined, at, p.report));
-  else if (p.kind) reported(addPin(p.kind, undefined, undefined, at));
+  } else if (p.report || p.kind) dropMark(p, at);
   else pinChooser(at);
 });
 
 /** What kind of pin to drop at a picked spot. */
 function pinChooser(at: { lat: number; lon: number }) {
   pendingAt = at;
-  sheet(`<h3>What's here?</h3>
-    <div class="btns"><button data-act2="pinat" data-kind="note">Note…</button></div>
-    ${reportGridHtml('pinat')}
-    <div class="btns"><button data-close>Cancel</button></div>`);
+  sheet(`<h3>What's here?</h3>${markGrid()}`, 'report');
 }
 let pendingAt: { lat: number; lon: number } | null = null;
 let pendingNoteAt: { lat: number; lon: number } | null = null;
 function noteSheet(at?: { lat: number; lon: number }) {
   pendingNoteAt = at ?? null;
-  sheet(`<h3>Add a note ${at ? 'there' : 'here'}</h3><form id="noteform"><input id="notetext" maxlength="60" placeholder="e.g. Water crossing, go slow" style="width:100%;min-height:48px;border:1px solid var(--line);border-radius:12px;padding:0 12px;font-size:16px"><div class="btns"><button class="primary">Save note</button><button type="button" data-close>Cancel</button></div></form>`);
+  sheet(`<h3 class="withicon">${pinIcon('note', undefined, 36)}Note</h3><form id="noteform"><input id="notetext" maxlength="60" placeholder="e.g. Water crossing, go slow" style="width:100%;min-height:48px;border:1px solid var(--line);border-radius:12px;padding:0 12px;font-size:16px"><div class="btns"><button class="primary">Next</button><button type="button" data-close>Cancel</button></div></form>`);
 }
 
-// ---------------------------------------------------------------- quick trail reports (the map's Report button)
-function reportGridHtml(act: string) {
-  return `<p class="rg-sub">Spots</p><div class="reportgrid">${(['regroup', 'camp'] as const).map(k => `<button data-act2="${act}" data-pinkind="${k}">${pinIcon(k, undefined, 50)}${PIN_NAMES[k]}</button>`).join('')}</div>
-    <p class="rg-sub">Trail problems</p><div class="reportgrid">${REPORT_TYPES.map(t => `<button data-act2="${act}" data-report="${t}">${reportIcon(t, 50)}${REPORTS[t].label}</button>`).join('')}</div>`;
+// ---------------------------------------------------------------- marking a spot: places and trail problems (the map's Mark button)
+/** Places first (short), then trail problems. */
+function markGrid(): string {
+  return `<p class="rg-sub">A place</p><div class="reportgrid">${(['regroup', 'camp'] as const).map(k => `<button data-act2="report" data-pinkind="${k}">${pinIcon(k, undefined, 50)}${PIN_NAMES[k]}</button>`).join('')}<button data-act2="marknote">${pinIcon('note', undefined, 50)}Note</button>${photoInput('data-newphotopin', `${pinIcon('photo', undefined, 50)}Photo`)}</div>
+    <p class="quiet">${store.get('shareNewPins', false) && community.group ? 'Your group sees these.' : 'Only you see these.'}</p>
+    <p class="rg-sub">A problem on the trail</p><div class="reportgrid">${REPORT_TYPES.map(k => `<button data-act2="report" data-report="${k}">${reportIcon(k, 50)}${REPORTS[k].label}</button>`).join('')}</div>
+    <p class="quiet">All TrailLink riders see these.</p>`;
 }
 function openReport() {
-  sheet(`<h3>Report on the trail</h3>
-    <p class="quiet">${state.pos ? 'Tap one to pin it where you are.' : 'Waiting for GPS: you can place it on the map.'} Tip: press and hold the Report button to drop your most-used one instantly.</p>
-    ${reportGridHtml('report')}
-    <div class="btns"><button data-act2="reportplace">Place on map instead</button><button data-close>Cancel</button></div>`, 'report');
+  pendingAt = null;
+  sheet(`<h3>Mark a spot</h3>
+    <p class="quiet">${state.pos ? 'Tap one. It goes where you are, then you can move it.' : 'Waiting for GPS: you\'ll place it on the map.'}</p>
+    ${markGrid()}
+    <div class="btns"><button data-act2="reportplace">Put it somewhere else on the map</button></div>
+    <p class="quiet">Shortcut: press and hold <b>Mark</b> to drop the one you use most.</p>`, 'report');
 }
 /** After a report: quick follow-ups (photo, move) without getting in the way. */
 function reported(pin: Pin | null) {
   if (!pin) return;
   if (checkBadges()) return;
-  sheet(`<h3 class="withicon">${pinIcon(pin.kind, pin.report, 36)}${esc(pinTitle(pin))} pinned</h3>
-    <p class="quiet">Add a photo or a name, or move the pin if it's not quite right.</p>
-    <div class="btns">${photoInput(`data-addphoto="${pin.id}"`, `${inl(ICONS.camera)} Add photo`)}<button data-act2="pinnote" data-id="${pin.id}">${inl(ICONS.pencil)} Add name</button></div>
-    <div class="btns"><button data-act2="movepin" data-id="${pin.id}">Move pin</button><button data-act2="undopin" data-id="${pin.id}">Undo</button><button class="primary" data-close>Done</button></div>`);
+  sheet(`<h3 class="withicon">${pinIcon(pin.kind, pin.report, 36)}${esc(pinTitle(pin))} is on the map</h3>
+    <p class="quiet">Not quite the right spot? Move it. You can add a photo${pin.kind === 'note' ? '' : ' or a name'} too.</p>
+    <div class="btns">${photoInput(`data-addphoto="${pin.id}"`, `${inl(ICONS.camera)} Add photo`)}<button data-act2="pinnote" data-id="${pin.id}">${inl(ICONS.pencil)} ${pin.kind === 'note' ? 'Change text' : 'Add name'}</button></div>
+    <div class="btns"><button data-act2="movepin" data-id="${pin.id}">Move it</button><button data-act2="undopin" data-id="${pin.id}">Undo</button><button class="primary" data-close>Done</button></div>`);
 }
 
 // ---------------------------------------------------------------- pin photos (kept on this phone)
@@ -2529,12 +2615,6 @@ function photoInputChanged(t: HTMLInputElement) {
   if (t.hasAttribute('data-newphotopin')) void photoPin(files);
   else if (t.dataset.addphoto) void addPhotosTo(t.dataset.addphoto, files);
 }
-// Pins list rows: the camera is a plain button that opens one shared, hidden photo picker. (A picker hidden
-// inside each row could catch a tap meant for the X next to it when the list redraws mid-tap on iPhone.)
-const pickEl = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', multiple: true, hidden: true });
-document.body.append(pickEl);
-pickEl.addEventListener('change', () => { if (pickEl.dataset.addphoto) photoInputChanged(pickEl); pickEl.value = ''; });
-function pickPhotoFor(pinId: string) { pickEl.dataset.addphoto = pinId; pickEl.click(); }
 const photoInput = (attr: string, label: string, cls = '') =>
   `<label class="filebtn ${cls}">${label}<input type="file" accept="image/*" multiple ${attr}></label>`;
 /** Photos taken in the last two minutes were probably just shot with the camera (not picked from the library). */
@@ -2564,9 +2644,9 @@ async function libraryResult(files: File[]) {
 }
 /** New photo pin where you are. */
 async function photoPin(files: FileList | null) {
-  if (!state.pos) { toast('Waiting for a GPS fix.'); return; }
+  const at = pendingAt ?? undefined; pendingAt = null;
   const ids = await storePhotos(files);
-  if (ids.length) addPin('photo', undefined, ids);
+  if (ids.length) dropMark({ kind: 'photo', photos: ids }, at);
 }
 async function addPhotosTo(pinId: string, files: FileList | null) {
   const wasViewing = !$('#sheet').hidden && !!$('#sheet-body').querySelector('[data-pinsheet]');
@@ -2591,7 +2671,7 @@ function unpinPhoto(pinId: string, photoId: string) {
   pin.photos = (pin.photos ?? []).filter(x => x !== photoId);
   keepLoose(pin, [photoId]); pushPin(pin);
   store.savePins(state.pins); drawPins(); renderPane(); pinSheet(pinId);
-  toast('Photo taken off the pin. It\'s kept under "Photos from deleted pins".');
+  toast('Photo taken off the pin. It\'s kept under "Photos without a pin".');
 }
 function removePin(pinId: string) {
   const pin = state.pins.find(p => p.id === pinId);
@@ -2614,13 +2694,13 @@ function sharedPinsHtml(): string {
     ? `<div class="row">${reportIcon(p.report, 34)}<div class="grow"><b>${esc(pinTitle(m))}</b> <span class="tag">Yours</span><div class="quiet">${hazardStatus(p)}</div></div><button data-openpin="${m.id}">Open</button></div>`
     : row(p); };
   return `${group.length ? `<h2>Shared by your group</h2>${group.slice(0, 30).map(row).join('')}` : ''}
-    <h2>Trail reports from riders</h2>
-    ${hazards.length ? hazards.slice(0, 40).map(row).join('') : '<p class="quiet">No open reports from other riders.</p>'}
-    ${cleared.length ? `<details class="cleared"><summary>Cleared hazards, last 30 days (${cleared.length})</summary><p class="quiet">Off the map for everyone. Open one and tap <b>Still there</b> if it's back, or delete your own.</p>${cleared.slice(0, 40).map(clearedRow).join('')}</details>` : ''}`;
+    <h2>Trail problems from riders</h2>
+    ${hazards.length ? hazards.slice(0, 40).map(row).join('') : '<p class="quiet">None right now.</p>'}
+    ${cleared.length ? `<details class="cleared"><summary>Cleared problems, last 30 days (${cleared.length})</summary><p class="quiet">Off the map for everyone. Open one and tap <b>Still there</b> if it's back, or delete your own.</p>${cleared.slice(0, 40).map(clearedRow).join('')}</details>` : ''}`;
 }
 function loosePhotosHtml(): string {
   if (!loosePhotos.length) return '';
-  return `<h2>Photos from deleted pins</h2>
+  return `<h2>Photos without a pin</h2>
     <p class="quiet">Photos are never deleted with a pin. Tap one to save it to your phone's photos.</p>
     <div class="thumbs">${loosePhotos.map(l => `<button class="thumb" data-loose="${l.id}" aria-label="Photo from ${esc(l.from)}"><img data-photo="${l.id}" alt=""></button>`).join('')}</div>`;
 }
@@ -2646,14 +2726,15 @@ function pinSheet(pinId: string) {
   const sp = sharedOf(pin), hazard = REPORT_KINDS.has(pin.kind);
   const sharing = hazard
     ? `<div class="card"><b>Shared with all riders</b><div class="quiet">${sp ? hazardStatus(sp) : !community.signedIn ? 'Sign in (Me › Account) to share it.' : navigator.onLine ? 'Sending to other riders… Still there / Cleared appear once it arrives.' : 'Uploads when you have signal.'}</div>${sp ? voteButtons(sp) : ''}</div>`
-    : `<label class="tg"><span><b>Share with my group</b><br><span class="quiet">${pin.share === 'group' ? 'Your ride group can see this pin.' : community.group ? `Private. Turn on to show it to ${esc(community.group.name)}.` : 'Private. Join a ride group to share it.'}</span></span>
+    : `<label class="tg"><span><b>Share with my group</b><br><span class="quiet">${pin.share === 'group' ? 'Your ride group can see this pin.' : community.group ? `Private. Turn on to show it to ${esc(community.group.name)}.` : 'Private. Join a group to share it.'}</span></span>
         <input type="checkbox" data-pinshare="${pin.id}" ${pin.share === 'group' ? 'checked' : ''} ${community.group || pin.share ? '' : 'disabled'}></label>`;
   sheet(`<div data-pinsheet="${pin.id}"><h3 class="withicon">${pinIcon(pin.kind, pin.report, 36)}${esc(pinTitle(pin))}</h3>
     <p class="quiet">${when} · ${pin.lat.toFixed(5)}, ${pin.lon.toFixed(5)}</p>
     ${sharing}
     ${(pin.photos ?? []).map(ph => `<figure class="pinphoto"><img data-photo="${ph}" alt="Pin photo">
       <div class="btns"><button class="small" data-act2="savephoto" data-id="${ph}" data-t="${pin.t}">Save to Photos</button><button class="small" data-act2="unpinphoto" data-pin="${pin.id}" data-id="${ph}">Take off pin</button></div></figure>`).join('') || '<p class="quiet">No photos yet.</p>'}
-    <div class="btns">${photoInput(`data-addphoto="${pin.id}"`, `${inl(ICONS.camera)} Add photo`)}<button data-act2="pinnote" data-id="${pin.id}" data-back="1">${inl(ICONS.pencil)} ${pin.note ? 'Rename' : 'Add name'}</button><button data-act2="movepin" data-id="${pin.id}">${inl(ICONS.move)} Move pin</button></div>
+    <div class="btns">${photoInput(`data-addphoto="${pin.id}"`, `${inl(ICONS.camera)} Add photo`)}<button data-act2="pinnote" data-id="${pin.id}" data-back="1">${inl(ICONS.pencil)} ${pin.note ? 'Rename' : 'Add name'}</button><button data-act2="movepin" data-id="${pin.id}">${inl(ICONS.move)} Move it</button></div>
+    <div class="btns"><button data-act2="pinshow" data-id="${pin.id}">${inl(ICONS.target)} Show on map</button><button class="danger" data-act2="pinask" data-id="${pin.id}">Delete</button></div>
     <div class="btns"><button class="primary" data-close>Done</button></div></div>`);
   hydratePhotos($('#sheet-body'));
 }
@@ -2679,12 +2760,13 @@ function pickRide(id: string) {
   popup.remove();
   if (state.tab === 'ride' && !$('#app').classList.contains('collapsed')) renderPane(); else afterRidePane();
 }
+/** The ride's climb chart, on the Ride page. */
 function openRide(id: string) {
-  state.viewRide = id; state.scrubI = null; scrubMarker.remove();
-  if (state.detail) { state.detail = false; tapMarker.remove(); }
-  popup.remove(); state.follow = false; $('#btn-center').classList.remove('active');
-  state.tab = 'ride'; setPanel(true); render(); $("#pane").scrollTop = 0;
-  const t = state.tracks.find(x => x.id === id); if (t) toast(t.name);
+  state.viewRide = id; state.scrubI = null; scrubMarker.remove(); popup.remove(); state.follow = false; $('#btn-center').classList.remove('active');
+  goPage('ride'); $('#pane').scrollTop = Math.max(0, ($('#pane').querySelector<HTMLElement>('.phead')?.offsetTop ?? 0) - $('#pane').offsetTop - 8);
+}
+function showRide(id: string) {
+  state.viewRide = id; state.scrubI = null; scrubMarker.remove(); popup.remove(); lookAtMap(); afterRidePane(); fitRide();
 }
 function viewRideGeo(): FeatureCollection {
   // In the Ride tab: the ride in the chart. Elsewhere: the ride you picked, until you tap the map away from it.
@@ -2727,9 +2809,10 @@ function profileHtml(): string {
       <div class="stat"><b>${(pr.total / MI).toFixed(1)}</b><span>miles</span></div>
       <div class="stat"><b>${fmtDur(pr.t[pr.t.length - 1] - pr.t[0])}</b><span>total time</span></div>
     </div>
-    ${live ? '' : `<div class="btns"><button data-act="fitride">${inl(ICONS.target)} Show whole ride on map</button></div>`}`;
+    ${live ? '' : `<div class="btns"><button data-act="fitride">${inl(ICONS.target)} Show on map</button></div>`}`;
 }
-function fmtDur(ms: number) { const m = Math.round(ms / 60000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; }
+/** Every length of time in the app reads the same: "45 min" or "1h 15m". */
+function fmtDur(ms: number) { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)}h ${m % 60}m`; }
 
 const scrubEl = document.createElement('div');
 scrubEl.className = 'scrubpin';
@@ -2801,14 +2884,14 @@ function startRecording() {
   const t: Track = { id: String(Date.now()), name: `Ride ${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`, points: [], startedAt: Date.now() };
   state.viewRide = null; state.scrubI = null;
   state.tracks.unshift(t); state.recording = t; persistTracks(); refreshTrack(); render(); updateRecBtn();
-  toast(state.keepAwake ? 'Recording. Tap the red square to stop and name the ride.' : 'Recording. Tip: turn on "Keep screen on" so recording does not pause.');
+  toast(state.keepAwake ? 'Recording. Tap Stop when you\'re done, then name the ride.' : 'Recording. Tip: turn on "Keep screen on" so recording doesn\'t pause.');
 }
 /** Stop asks for a name first (optional): "Campground to the falls" beats a date. Keep recording backs out. */
 function askStopRecording() {
   const r = state.recording; if (!r) return;
-  const st = stats(r.points), mins = Math.round((Date.now() - r.startedAt) / 60000);
+  const st = stats(r.points);
   sheet(`<h3>Stop and save this ride?</h3>
-    <p class="quiet">${st.miles.toFixed(1)} mi · ${Math.floor(mins / 60)}h ${mins % 60}m</p>
+    <p class="quiet">${st.miles.toFixed(1)} mi · ${fmtDur(Date.now() - r.startedAt)}</p>
     <form id="stopform" class="form"><label>Name the ride (optional)<input name="name" maxlength="60" autocomplete="off" enterkeyhint="done" placeholder="Campground to the waterfall"></label>
     <div class="btns"><button type="button" data-close>Keep recording</button><button class="danger">Stop and save</button></div></form>`);
 }
@@ -2830,7 +2913,7 @@ const rideWhen = (t: Track) => `${new Date(t.startedAt).toLocaleDateString([], {
 const rideShort = (t: Track) => t.named ? t.name : new Date(t.startedAt).toLocaleDateString([], { month: 'short', day: 'numeric' });
 function updateRecBtn() {
   const b = $('#btn-rec'), on = !!state.recording;
-  b.classList.toggle('rec', on);
+  b.classList.toggle('rec', on); b.querySelector('small')!.textContent = on ? 'Stop' : 'Record';
   b.setAttribute('aria-label', on ? 'Stop recording (asks first, then you can name the ride)' : 'Start recording a ride');
 }
 $('#btn-rec').addEventListener('click', () => { if (state.recording) askStopRecording(); else startRecording(); });
@@ -2886,9 +2969,9 @@ async function saveOffline(name: string, boxes: Box[], fromZ = 10): Promise<bool
   try {
     await downloadArea(name, base, boxes, fromZ, state.mvum, (done, total, failed) => {
       if (state.download) Object.assign(state.download, { done, total, failed });
-      if (done % 5 === 0 || done === total) { refreshPanel(); downloadBar(); }
+      if (done % 5 === 0 || done === total) { if (state.tab === 'offline') renderPane(); downloadBar(); }
     }, ctrl.signal, state.publand);
-    toast(state.download && state.download.failed ? `Saved, but ${state.download.failed} pieces failed. Try again with signal.` : `${name} is saved for offline use.`);
+    toast(state.download && state.download.failed ? 'Some of the map didn\'t save. Try again with good signal.' : `${name} is saved for offline use.`);
     ok = !state.download?.failed;
   } catch { toast('Download stopped.'); }
   state.download = null; renderPane(); refreshPanel(); downloadBar();
@@ -2896,7 +2979,7 @@ async function saveOffline(name: string, boxes: Box[], fromZ = 10): Promise<bool
 }
 
 function saveAround() {
-  const p = state.pos; if (!p) { toast('Waiting for GPS.'); return; }
+  const p = state.pos; if (!p) { toast(NO_GPS); return; }
   closeSheet(); void saveOffline('10 miles around you', [padBox({ w: p.lon, s: p.lat, e: p.lon, n: p.lat }, 16093)]);
 }
 
@@ -3080,12 +3163,12 @@ function openPlan(id: string) {
   sheet(`<div data-plansheet="${id}"></div><h3>${esc(p.name)}</h3>
     ${!mine && shared ? `<p class="quiet">Shared by ${esc(shared.by)}</p>` : shared ? '<p class="quiet">Shared with your group</p>' : ''}
     <div class="stats"><div class="stat"><b>${(p.m / MI).toFixed(1)}</b><span>miles</span></div><div class="stat"><b>${planTime(p.m)}</b><span>riding</span></div><div class="stat"><b>${pr ? Math.round(pr.climb * FT).toLocaleString() : '–'}</b><span>ft climb</span></div><div class="stat"><b>${pr ? Math.round(pr.high * FT).toLocaleString() : '–'}</b><span>ft highest</span></div></div>
-    ${pr ? `<div class="planchart">${profileSvg(pr)}</div>` : planBusy.has(id) ? '<p class="quiet">Getting the climbs from the USGS. This can take up to a minute.</p>' : `<div class="btns"><button data-plan="climbs" data-id="${id}">Get the climb chart</button></div>`}
+    ${pr ? `<div class="planchart">${profileSvg(pr)}</div>` : planBusy.has(id) ? '<p class="quiet">Working out the climbs. This can take up to a minute.</p>' : `<div class="btns"><button data-plan="climbs" data-id="${id}">Get the climb chart</button></div>`}
     ${gap > 50 ? `<p><b>${(gap / MI).toFixed(1)} mi has no trail in the map data</b> (dashed line). Check that part before you ride it.</p>` : ''}
-    ${road > 200 ? `<p class="quiet">${(road / MI).toFixed(1)} mi is on roads (orange). Check that your rig is allowed there.</p>` : ''}
+    ${road > 200 ? `<p class="quiet">${(road / MI).toFixed(1)} mi is on roads (orange). Check that your vehicle is allowed there.</p>` : ''}
     <p class="quiet">Time is riding only, at ${Math.round(myPace())} mph. Add time for stops, and check for closures before you go.</p>
     <div class="btns"><button class="primary" data-plan="ride" data-id="${id}">Ride it</button><button data-plan="rideback" data-id="${id}">Ride it backwards</button></div>
-    <div class="btns"><button data-plan="show" data-id="${id}">${inl(ICONS.target)} Show on map</button><button data-plan="maps" data-id="${id}">${saved ? `${inl(ICONS.check)} Saved offline` : `${inl(ICONS.download)} Save its maps`}</button></div>
+    <div class="btns"><button data-plan="show" data-id="${id}">${inl(ICONS.target)} Show on map</button><button data-plan="maps" data-id="${id}">${saved ? `${inl(ICONS.check)} Saved offline` : `${inl(ICONS.download)} Save for offline`}</button></div>
     ${mine ? `<div class="btns">${shared ? `<button data-plan="unshare" data-id="${id}">Stop sharing</button>` : `<button data-plan="share" data-id="${id}">Share with my group</button>`}<button data-plan="edit" data-id="${id}">Change route</button><button class="danger" data-plan="del" data-id="${id}">Delete</button></div>`
       : `<div class="btns"><button data-plan="copy" data-id="${id}">Keep a copy</button></div>`}`);
 }
@@ -3097,7 +3180,7 @@ function showPlan(p: Plan) {
 /** A climb chart for riding the plan the other way. */
 function mirror(pr: Profile): Profile { const T = pr.total, r = <X>(a: X[]) => [...a].reverse(); return { ...pr, d: r(pr.d).map(d => T - d), e: r(pr.e), g: r(pr.g).map(g => -g), lat: r(pr.lat), lon: r(pr.lon), climb: pr.descent, descent: pr.climb, steepUp: -pr.steepDown, steepDown: -pr.steepUp }; }
 function ridePlan(p: Plan, backwards = false) {
-  if (!state.pos) { toast('Waiting for GPS. Step into open sky.'); return; }
+  if (!state.pos) { toast(NO_GPS); return; }
   if (goBusy) return;
   closeSheet(); setPanel(false); planShown = null; drawPlan();
   const pr = planProfile(p), end = backwards ? p.pts[0] : p.pts[p.pts.length - 1];
@@ -3106,7 +3189,7 @@ function ridePlan(p: Plan, backwards = false) {
   guideEl.hidden = false; $('#mapwrap').classList.add('guideon'); drawRoute(); goFlag.setLngLat(end).addTo(map);
   state.follow = true; $('#btn-center').classList.add('active'); map.easeTo({ center: [state.pos.lon, state.pos.lat], zoom: Math.max(map.getZoom(), 14) });
   speak(`Following ${p.name}: ${(p.m / MI).toFixed(1)} miles.`); updateGuide(); void updateDaylight();
-  if (!state.recording) toast('Following your plan. Tap the red dot if you want to record the ride too.');
+  if (!state.recording) toast('Following your plan. Tap Record if you want to record the ride too.');
 }
 let plansAsked = 0;
 function plansHtml(): string {
@@ -3117,7 +3200,7 @@ function plansHtml(): string {
     <p class="quiet">Tap points on the map and the route follows the trails between them. You'll see the miles, the climbing and the time, and you can share it with your group.</p>
     <div class="btns"><button class="primary" data-act="plan">${inl(ICONS.pencil)} Plan a new ride</button></div>
     ${community.group ? `<h2>From ${esc(community.group.name)}</h2>${g.length ? g.map(x => row(x.plan, x.by)).join('') : '<p class="quiet">Nobody has shared a plan yet.</p>'}` : ''}
-    <h2>Your plans</h2>${plans.length ? plans.map(p => row(p)).join('') : '<p class="quiet">None yet.</p>'}`;
+    <h2>My plans</h2>${plans.length ? plans.map(p => row(p)).join('') : '<p class="quiet">None yet.</p>'}`;
 }
 document.addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-plan]'); if (!b || b.disabled) return;
@@ -3136,18 +3219,20 @@ document.addEventListener('click', e => {
   else if (act === 'maps') { closeSheet(); void saveOffline(p.name, corridor(planRoute(p)), 9); }
   else if (act === 'edit') { startPlanning(p); showPlanBounds(p); }
   else if (act === 'copy') { const c: Plan = { ...p, id: newId(), at: Date.now() }; plans = [c, ...plans]; savePlans(); openPlan(c.id); renderPane(); toast('Saved to your plans.'); }
-  else if (act === 'del') { if (b.dataset.sure) { plans = plans.filter(x => x.id !== id); savePlans(); if (planShown?.id === id) { planShown = null; drawPlan(); } if (community.groupPlans.some(g => g.id === id)) void community.unsharePlan(id).catch(() => {}); closeSheet(); renderPane(); toast('Plan deleted.'); } else { b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; } }
+  else if (act === 'del') ask(`Delete ${esc(p.name)}?`, community.groupPlans.some(g => g.id === id) ? 'Your group won\'t see it anymore either.' : 'The plan is gone from your phone and your backup.', 'Delete', 'delplan', id);
   else if (act === 'share') {
     b.disabled = true;
-    void community.sharePlan(p).then(() => { chat.send('text', `Shared a ride plan: ${p.name} (${(p.m / MI).toFixed(1)} mi). See Explore › Plans.`); toast('Shared with your group.'); openPlan(id); }, (err: Error) => { b.disabled = false; toast(err.message); });
+    void community.sharePlan(p).then(() => { chat.send('text', `Shared a ride plan: ${p.name} (${(p.m / MI).toFixed(1)} mi). See Ride › Plan a ride.`); toast('Shared with your group.'); openPlan(id); }, (err: Error) => { b.disabled = false; toast(err.message); });
   } else if (act === 'unshare') void community.unsharePlan(id).then(() => { openPlan(id); toast('Your group no longer sees it.'); }, (err: Error) => toast(err.message));
 });
 function showPlanBounds(p: Plan) { const b = new maplibregl.LngLatBounds(); for (const c of p.pts) b.extend(c); map.fitBounds(b, { padding: viewPad(60), maxZoom: 15, duration: 0 }); }
 document.addEventListener('submit', e => { const f = e.target as HTMLFormElement; if (f.id !== 'planform') return; e.preventDefault(); void savePlan(String(new FormData(f).get('name') ?? '')); });
 
 // ---------------------------------------------------------------- UI
+/** Errors from the phone or the database, in plain words. */
+const plain = (msg: string) => /failed to fetch|load failed|networkerror|network request|timed? ?out/i.test(msg) ? 'Couldn\'t connect. Check your signal and try again.' : /jwt|row-level security|PGRST|violates|schema cache|duplicate key/i.test(msg) ? 'That didn\'t work. Try again in a minute.' : msg;
 function toast(msg: string) {
-  const t = $('#toast'); t.textContent = msg; t.hidden = false;
+  const t = $('#toast'); t.textContent = plain(msg); t.hidden = false;
   clearTimeout((toast as unknown as { h?: number }).h);
   (toast as unknown as { h?: number }).h = window.setTimeout(() => { t.hidden = true; }, 4500);
 }
@@ -3178,31 +3263,33 @@ function renderChips() {
   const sleepy = state.recording && (!state.keepAwake || !awake.held);
   const mins = state.recording ? Math.floor((Date.now() - state.recording.startedAt) / 60000) : 0;
   const mph = Math.round((p?.speed ?? 0) * 2.23694);
-  const text = rideMode && p?.speed != null ? `${mph} mph${state.recording ? ' · REC' : ''}` : state.recording ? `REC ${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}` : !state.online ? 'Offline' : p ? `GPS ±${p.acc} m` : 'GPS…';
-  $('#chips').innerHTML = `<button class="statpill${sleepy ? ' warn' : ''}" data-status aria-label="Status: ${state.online ? 'online' : 'offline'}, GPS ${p ? `±${p.acc} m` : 'searching'}${state.recording ? ', recording' : ''}${sleepy ? ', screen may sleep' : ''}. Tap for details.">
+  const text = rideMode && p?.speed != null ? `${mph} mph${state.recording ? ' · REC' : ''}` : state.recording ? `REC ${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}` : !state.online ? 'Offline' : p ? `GPS ±${accFt(p.acc)}` : 'GPS…';
+  $('#chips').innerHTML = `<button class="statpill${sleepy ? ' warn' : ''}" data-status aria-label="Status: ${state.online ? 'online' : 'offline'}, GPS ${p ? `good to ${accFt(p.acc)}` : 'searching'}${state.recording ? ', recording' : ''}${sleepy ? ', screen may sleep' : ''}. Tap for details.">
     <i class="sd ${state.online ? 'ok' : 'warn'}"></i><i class="sd ${gps}"></i>${state.recording ? '<i class="sd rec"></i>' : ''}<span>${text}</span>${sleepy ? '<b>!</b>' : ''}</button>${dayNote('chip')}${stoppedChip()}${backChip()}${state.rainRadar && rain.frames.length ? `<button class="statpill rainchip" data-rainplay aria-label="${rain.playing ? 'Stop the radar loop' : 'Play the last 2 hours of radar'}">${rain.playing ? ICONS.pause : ICONS.play}<span>Radar ${new Date(rain.time * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${rain.at === rain.frames.length - 1 ? ` · ${Math.max(0, Math.round((Date.now() / 1000 - rain.time) / 60))} min ago` : ''}</span></button>` : ''}`;
 }
 function statusSheet() {
   const p = state.pos, r = state.recording, st = r ? stats(r.points) : null;
   const row = (dot: string, name: string, val: string) => `<div class="strow"><i class="sd ${dot}"></i><b>${name}</b><span>${val}</span></div>`;
   const when = backup.lastAt ? new Date(backup.lastAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'not yet';
-  sheet(`<h3>Status</h3>
-    ${row(state.online ? 'ok' : 'warn', 'Connection', state.online ? 'Online' : 'Offline: everything saves on the phone and sends later')}
-    ${row(!p ? 'bad' : p.acc <= 15 ? 'ok' : p.acc <= 50 ? 'warn' : 'bad', 'GPS', p ? `±${p.acc} m${p.alt != null ? ` · ${Math.round(p.alt * 3.28084).toLocaleString()} ft` : ''}` : 'Searching. Step into open sky.')}
-    ${row(r ? 'rec' : 'off', 'Recording', r && st ? `${st.miles.toFixed(1)} mi · ${Math.round((Date.now() - r.startedAt) / 60000)} min · ▲${st.gainFt.toLocaleString()} ft` : 'Not recording')}
-    ${row(!state.keepAwake ? 'warn' : awake.held ? 'ok' : 'warn', 'Screen', !state.keepAwake ? 'Can sleep (Keep screen on is off)' : awake.held ? 'Kept on' : 'May sleep: tap the map once')}
-    ${row(backup.lastAt ? 'ok' : 'off', 'Backup', `Last backed up ${when}`)}
+  sheet(`<h3>GPS and signal</h3>
+    ${row(state.online ? 'ok' : 'warn', 'Signal', state.online ? 'Connected' : 'No signal: everything saves on the phone and sends later')}
+    ${row(!p ? 'bad' : p.acc <= 15 ? 'ok' : p.acc <= 50 ? 'warn' : 'bad', 'GPS', p ? `Good to ${accFt(p.acc)}${p.alt != null ? ` · elevation ${Math.round(p.alt * 3.28084).toLocaleString()} ft` : ''}` : NO_GPS)}
+    ${row(r ? 'rec' : 'off', 'Recording', r && st ? `${st.miles.toFixed(1)} mi · ${fmtDur(Date.now() - r.startedAt)} · ▲${st.gainFt.toLocaleString()} ft` : 'Not recording')}
+    ${row(!state.keepAwake ? 'warn' : awake.held ? 'ok' : 'warn', 'Screen', !state.keepAwake ? 'Can sleep (see Settings)' : awake.held ? 'Kept on' : 'May sleep: tap the map once')}
+    ${row(backup.lastAt ? 'ok' : 'off', 'Backup', backup.lastAt ? `Last backed up ${when}` : 'Not backed up yet')}
     ${day ? row(day.stage === 'late' ? 'bad' : day.stage === 'fine' ? 'ok' : 'warn', 'Daylight', dayLine()) : ''}
-    <p class="quiet" style="margin:14px 0 6px"><b>Screen mode</b> · now ${rideMode ? 'Riding' : 'Planning'}</p>
-    <div class="seg" role="group" aria-label="Screen mode" style="grid-template-columns:repeat(3,minmax(0,1fr))">${(['auto', 'riding', 'planning'] as const).map(m => `<button data-act2="mode" data-m="${m}" aria-pressed="${modeLock === m}">${m === 'auto' ? 'Automatic' : m === 'riding' ? 'Riding' : 'Planning'}</button>`).join('')}</div>
-    <p class="quiet">Automatic switches to Riding after 20 s above 5 mph, and back after 30 s stopped.</p>
-    <label class="tg">Clear the screen while riding <input type="checkbox" data-set="cleanRide" ${store.get('cleanRide', true) ? 'checked' : ''}></label>
-    <p class="quiet">Buttons fade 5 s after you start moving. Tap the map to bring them back. SOS, Report, alerts, directions and the group line always stay.</p>
-    <label class="tg">Dashboard when sideways <input type="checkbox" data-set="dashRide" ${store.get('dashRide', true) ? 'checked' : ''}></label>
-    <p class="quiet">While riding with the phone or tablet turned sideways: big speed, heading, elevation and nearest rider beside the map.</p>
-    <label class="tg">Warn me when it's time to turn back <input type="checkbox" data-set="dayWarn" ${store.get('dayWarn', true) ? 'checked' : ''}></label>
-    <p class="quiet">Works out the way back to where your ride started, at your group's pace, and tells you before it gets dark.</p>
-    <div class="btns">${r ? '<button class="danger" data-act2="statstop">Stop recording</button>' : '<button class="primary" data-act2="statrec">Start recording</button>'}</div>`);
+    <div class="btns">${r ? '<button class="danger" data-act2="statstop">Stop recording</button>' : '<button class="primary" data-act2="statrec">Start recording</button>'}</div>
+    ${navRow(ICONS.gear, 'Settings', '', 'settings')}`);
+}
+/** A trail a rider added. Only your own can be deleted. */
+function trailRow(t: RiderTrail, own: boolean): string {
+  const on = community.matches[t.id];
+  return `<div class="row"><span class="dchip" style="--c:${levelOf(t.difficulty).color}">${t.difficulty}</span><div class="grow"><b>${esc(t.name)}</b><div class="quiet">${lengthMiles(t.coords).toFixed(1)} mi · ${own ? '' : `by ${esc(t.createdBy)} · `}${new Date(t.createdAt).toLocaleDateString()}${on ? ` · now on the official map${on.name ? ` as ${esc(on.name)}` : ''}` : ''}</div></div>
+    <button class="ibtn" data-showtrail="${t.id}" aria-label="Show ${esc(t.name)} on map">${ICONS.target}</button>${own ? `<button data-deltrail="${t.id}" aria-label="Delete ${esc(t.name)}" class="ibtn">${ICONS.x}</button>` : ''}</div>`;
+}
+/** Deleting always asks the same way: what goes, a button that keeps it, a red button that doesn't. */
+function ask(title: string, text: string, yes: string, act2: string, id = '', no = 'Keep it') {
+  sheet(`<h3>${title}</h3><p>${text}</p><div class="btns"><button data-close>${no}</button><button class="danger" data-act2="${act2}" data-id="${esc(id)}">${yes}</button></div>`);
 }
 const views: Record<Tab, () => string> = {
   ride() {
@@ -3220,50 +3307,68 @@ const views: Record<Tab, () => string> = {
       </div>
       <div class="btns">
         ${state.recording ? '<button class="danger" data-act="stop">Stop recording</button>' : '<button class="primary" data-act="record">Start recording</button>'}
-        <button data-act="regroup">Regroup point here</button>
       </div>
       <div class="btns">${goRoute ? '<button data-act="getoutstop">Stop route</button>' : `<button class="getoutbtn" data-act="getout">${inl(ICONS.exit)} Get me out</button>`}</div>
-      <label class="tg">Keep screen on during the ride <input type="checkbox" data-set="keepAwake" ${state.keepAwake ? 'checked' : ''}></label>
-      ${p ? `<p class="quiet">You: ${p.lat.toFixed(5)}, ${p.lon.toFixed(5)} · ±${p.acc} m</p>` : '<p class="quiet">Waiting for GPS. Step into open sky.</p>'}
+      ${community.group && community.signedIn ? (community.watching ? '' : backHtml()) : `<button class="navrow" data-sub="group">${ICONS.flag}<span class="grow"><b>Set a back-by time</b><span class="quiet">Someone at home is alerted if you're overdue. Start or join a group first.</span></span>${inl(ICONS.next, 18)}</button>`}
+      <h2>Get ready for a ride</h2>
+      ${navRow(ICONS.route, 'Plan a ride', 'Draw a route, see miles and climbs', 'plans')}
+      ${navRow(ICONS.download, 'Offline maps', 'Save the map before you lose signal', 'offline')}
+      ${checklistHtml()}
+      ${p ? `<p class="quiet">You: ${p.lat.toFixed(5)}, ${p.lon.toFixed(5)} · good to ${accFt(p.acc)}</p>` : '<p class="quiet">Waiting for GPS. Step into open sky.</p>'}
       ${profileHtml()}
       ${pastRides.length ? `<h2>Past rides</h2>${pastRides.slice(0, 20).map(t => { const st = stats(t.points); const on = profileRide()?.id === t.id; return `
-        <div class="row ride${on ? ' on' : ''}"><button class="pinmain grow" data-viewride="${t.id}" aria-pressed="${on}"><b>${esc(t.name)}</b><span class="quiet">${t.named ? `${esc(rideWhen(t))} · ` : ''}${st.miles.toFixed(1)} mi · ${st.movingMin} min moving · ${st.gainFt.toLocaleString()} ft climbed${on ? ' · in the chart' : ''}</span></button>
-        <button class="ibtn" data-ridename="${t.id}" aria-label="Name ${esc(t.name)}" title="Name this ride">${ICONS.tag}</button><button class="ibtn" data-recap="${t.id}" aria-label="Recap of ${esc(t.name)}" title="Recap">${ICONS.info}</button><button class="ibtn" data-ridetrail="${t.id}" aria-label="Make trails from ${esc(t.name)}" title="Make trails from this ride">${ICONS.pencil}</button><button class="ibtn" data-gpx="${t.id}" aria-label="Export ${esc(t.name)} as GPX" title="Export GPX">${ICONS.download}</button><button class="ibtn" data-delride="${t.id}" aria-label="Delete ${esc(t.name)}">${ICONS.x}</button></div>`; }).join('')}
-      <p class="quiet">Your rides stay on the map as purple lines. Tap one on the map to open it here. Turn them off with <b>My recorded rides</b> in the Layers panel.</p>` : ''}`;
+        <div class="row ride${on ? ' on' : ''}"><button class="pinmain grow" data-recap="${t.id}"><b>${esc(t.name)}</b><span class="quiet">${t.named ? `${esc(rideWhen(t))} · ` : ''}${st.miles.toFixed(1)} mi · ${fmtDur(st.movingMin * 60000)} moving · ${st.gainFt.toLocaleString()} ft climbed</span></button>
+        <button class="ibtn" data-rideshow="${t.id}" aria-label="Show ${esc(t.name)} on the map" title="Show on map">${ICONS.target}</button></div>`; }).join('')}
+      <p class="quiet">Your rides stay on the map as purple lines. Tap one on the map to see its climb chart. Turn them off in Settings (My past rides).</p>` : ''}`;
   },
   trails() {
-    const mine = community.trails();
+    const all = community.trails(), mine = all.filter(t => community.isMine(t)), others = all.filter(t => !community.isMine(t));
     const rides = state.tracks.filter(t => t.endedAt && t.points.length > 1);
     const rated = community.myRatings().size;
     return `
       <div class="searchbox"><input id="trailsearch" type="search" placeholder="Search trails and roads by name" aria-label="Search trails by name" autocomplete="off" value="${esc(trailQuery)}"></div>
       <div id="searchres">${searchResultsHtml()}</div>
+      ${navRow(ICONS.info, 'What the colors mean', '', 'colors')}
+      ${navRow(ICONS.pin, 'My pins', 'Camps, regroup points and notes', 'pins')}
+      ${nearParks()}
       <h2>Add a trail</h2>
       <div class="btns"><button class="primary" data-act="draw">Draw on the map</button>
-        ${rides.length ? `<select id="fromride" aria-label="Pick a recorded ride" style="flex:1 1 140px;min-height:44px;border-radius:12px;border:1px solid var(--line);padding:0 10px;background:var(--paper)"><option value="">From a recorded ride…</option>${rides.slice(0, 30).map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select>` : ''}</div>
-      <h2>Your trails</h2>
-      ${mine.length ? mine.map(t => { const l = levelOf(t.difficulty); return `<div class="row"><span class="dchip" style="--c:${l.color}">${t.difficulty}</span><div class="grow"><b>${esc(t.name)}</b><div class="quiet">${lengthMiles(t.coords).toFixed(1)} mi · by ${esc(t.createdBy)} · ${new Date(t.createdAt).toLocaleDateString()}${community.matches[t.id] ? ` · now in the official data${community.matches[t.id].name ? ` as ${esc(community.matches[t.id].name!)}` : ''}` : ''}</div></div>
-        <button class="ibtn" data-showtrail="${t.id}" aria-label="Show ${esc(t.name)} on map">${ICONS.target}</button><button data-deltrail="${t.id}" aria-label="Delete ${esc(t.name)}" class="ibtn">${ICONS.x}</button></div>`; }).join('') : '<p class="quiet">None yet.</p>'}
-      <h2>Your ratings</h2>
+        ${rides.length ? `<select id="fromride" aria-label="Pick a past ride" style="flex:1 1 140px;min-height:44px;border-radius:12px;border:1px solid var(--line);padding:0 10px;background:var(--paper)"><option value="">From a past ride…</option>${rides.slice(0, 30).map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select>` : ''}</div>
+      <h2>My trails</h2>
+      ${mine.length ? mine.map(t => trailRow(t, true)).join('') : '<p class="quiet">None yet.</p>'}
+      ${others.length ? `<h2>Added by other riders</h2>${others.slice(0, 30).map(t => trailRow(t, false)).join('')}` : ''}
+      <h2>My ratings</h2>
       <p class="quiet">${rated ? `You've rated ${rated} trail${rated === 1 ? '' : 's'}.` : 'Tap any trail on the map and choose "Rate difficulty".'}</p>`;
   },
   plans() { return plansHtml(); },
+  offline() { return offlineHtml(); },
+  colors() { return legendPanelHtml(true); },
+  settings() { return settingsHtml(); },
+  me() {
+    const open = state.pins.filter(p => !isCleared(p)).length, v = community.activeVehicle();
+    return `<h2>${esc(community.me()?.name ?? 'Me')}</h2>
+      ${navRow(ICONS.gear, 'Settings', 'What shows on the map, dark mode, alerts, backup', 'settings')}
+      ${navRow(ICONS.pin, 'My pins', open ? `${open} on the map` : 'Camps, regroup points and notes', 'pins')}
+      ${navRow(ICONS.chart, 'My stats', 'Miles, hours and climbing', 'stats')}
+      ${navRow(ICONS.medal, 'Badges', '', 'badges')}
+      ${navRow(ICONS.car, 'My garage', v ? esc(v.nickname) : 'Your vehicles', 'garage')}
+      ${navRow(ICONS.person, 'Account', community.signedIn ? 'Name, backup, sign out' : 'Sign in', 'account')}`;
+  },
   account() { return accountHtml(); },
   stats() { return statsHtml(); },
   badges() { return badgesHtml(); },
   garage() {
     return `${garageHtml()}
-      <details class="about"><summary>${inl(ICONS.info, 16)} How the forecast works</summary>
-      <p class="quiet">Each rating saves the vehicle it was ridden in. For your rig, TrailLink starts from the riders' rating and adjusts it by how their vehicles compare to yours: a trail rated 7 in stock rigs may be a 4 in a full build, and the reverse.</p>
-      <p class="quiet">Rig score: tires and lift count most, then lockers, then skid plates and rock sliders. A winch helps you recover, not climb, so it doesn't change the score.</p>
-      <p class="quiet">See it on the map: tap the layers button on the map, then Color trails by › Difficulty: my rig. The ▲ harder / ▼ easier markers can be turned on there too.</p></details>`;
+      <details class="about"><summary>${inl(ICONS.info, 16)} How we work out difficulty for your vehicle</summary>
+      <p class="quiet">Each rating saves the vehicle it was ridden in. For yours, TrailLink starts from the riders' rating and adjusts it by how their vehicles compare: a trail rated 7 in stock vehicles may be a 4 in a full build, and the reverse.</p>
+      <p class="quiet">Build score: tires and lift count most, then lockers, then skid plates and rock sliders. A winch helps you recover, not climb, so it doesn't change the score.</p>
+      <p class="quiet">See it on the map: tap <b>Map</b> on the map screen, then Color trails by › For my vehicle. The ▲ harder / ▼ easier markers can be turned on there too.</p></details>`;
   },
   pins() {
     const p = state.pos;
     return `
-      <h2>Drop a pin where you are</h2>
-      <div class="btns"><button class="primary" data-act="regroup">Regroup</button><button class="danger" data-act="report">Report…</button><button data-act="note">Note…</button>${photoInput('data-newphotopin', `${inl(ICONS.camera)} Photo`)}</div>
-      <div class="btns"><button data-act="placepin">${inl(ICONS.pin)} Place a pin on the map</button></div>
+      <h2>My pins</h2>
+      <div class="btns"><button class="primary" data-act="report">${inl(ICONS.pin)} Mark a spot</button></div>
       ${state.pins.some(p => !isCleared(p)) ? state.pins.filter(p => !isCleared(p)).map(pin => {
         const d = p ? `${(distanceM(p, pin) / 1609.344).toFixed(1)} mi ${compass(bearingDeg(p, pin))}` : '';
         const ph = pin.photos ?? [];
@@ -3273,22 +3378,16 @@ const views: Record<Tab, () => string> = {
         // One compact line: icon · name (+ distance, time, sharing) · icon buttons.
         return `<div class="pinrow"><div class="pinline">${pinIcon(pin.kind, pin.report, 32)}
           <button class="pinmain" data-openpin="${pin.id}"><b>${esc(pinTitle(pin))}</b><span class="quiet">${[d, when, ph.length ? `${inl(ICONS.camera, 14)} ${ph.length}` : '', shareTag].filter(Boolean).join(' · ')}</span></button>
-          <span class="ibtns">
-            <button class="ibtn" data-goto="${pin.id}" aria-label="Show ${esc(pinTitle(pin))} on the map" title="Show on map">${ICONS.target}</button>
-            <button class="ibtn" data-movepin="${pin.id}" aria-label="Move ${esc(pinTitle(pin))}" title="Move">${ICONS.move}</button>
-            <button class="ibtn" data-pickphoto="${pin.id}" title="Add photo" aria-label="Add a photo to ${esc(pinTitle(pin))}">${ICONS.camera}</button>
-            <button class="ibtn" data-delpin="${pin.id}" aria-label="Delete ${esc(pinTitle(pin))}" title="Delete">${ICONS.x}</button>
-          </span></div>
+          <button class="ibtn" data-goto="${pin.id}" aria-label="Show ${esc(pinTitle(pin))} on the map" title="Show on map">${ICONS.target}</button></div>
           ${ph.length ? `<div class="thumbs">${ph.map(id => `<button class="thumb" data-openpin="${pin.id}" aria-label="View photo"><img data-photo="${id}" alt=""></button>`).join('')}</div>` : ''}</div>`;
-      }).join('') : (state.pins.length ? '<p class="quiet">No open pins. Cleared hazards are below.</p>' : '<p class="quiet">No pins yet. Pins work offline and back up to your account when you have signal.</p>')}
-      ${community.signedIn ? `<label class="tg"><span>Share my new pins with my group<br><span class="quiet">${community.group ? `Regroup points, notes and photo pins go to ${esc(community.group.name)}. Hazard reports always go to all riders.` : 'Join a ride group first (Group tab). Hazard reports always go to all riders.'}</span></span><input type="checkbox" data-set="shareNewPins" ${store.get('shareNewPins', false) ? 'checked' : ''}></label>` : ''}
+      }).join('') : (state.pins.length ? '<p class="quiet">None on the map. Cleared problems are below.</p>' : '<p class="quiet">No pins yet. Pins work offline and back up to your account when you have signal.</p>')}
+      ${community.signedIn ? `<p class="quiet">New pins ${store.get('shareNewPins', false) ? 'are shared with your group' : 'stay private'}; trail problems go to all riders. <button class="textlink" data-sub="settings">Change</button></p>` : ''}
       ${sharedPinsHtml()}
       ${loosePhotosHtml()}`;
   },
-  group() {
-    return `${community.isAdmin && community.signedIn ? adminHtml() : ''}
-      ${groupHtml(false)}
-      <details class="about"><summary>${inl(ICONS.info, 16)} No signal?</summary><p class="quiet">Positions update when a phone has cell signal. Out of range, the map shows each rider's last known spot and how long ago it was. Agree on a Regroup point (Report button) before you split up.</p></details>`;
+  group() { return groupHtml(); },
+  gmore() { return groupMoreHtml(); },
+  admin() { return community.isAdmin && community.signedIn ? adminHtml() : '<p class="quiet">Only the admin can manage riders.</p>';
   },
 };
 
@@ -3351,7 +3450,7 @@ function installHelp() {
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
   sheet(`<h3>Add TrailLink to your home screen</h3>
     ${ios ? `<p>In Safari:</p><ol class="steps"><li>Tap the <b>Share</b> button (the square with an arrow).</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>, then open TrailLink from its new icon.</li></ol>
-      <p class="quiet">Your first sign-in on the home-screen app needs the 6-digit code from the email (the link opens Safari instead).</p>`
+      <p class="quiet">You'll sign in once more there, with a new 6-digit code from your email.</p>`
     : `<p>In Chrome:</p><ol class="steps"><li>Tap the <b>⋮</b> menu at the top right.</li><li>Tap <b>Add to Home screen</b> or <b>Install app</b>.</li><li>Open TrailLink from its new icon.</li></ol>`}
     <p class="quiet">From the home screen it opens full screen, with no address bar, and works offline.</p>
     <div class="btns"><button class="primary" data-close>Got it</button></div>`);
@@ -3371,16 +3470,17 @@ function renderPane() {
   const pane = $('#pane');
   const scroll = pane.scrollTop;
   if (state.detail && popupProps) {
-    pane.innerHTML = `<div class="detail">${popupHtml(popupProps)}<div class="btns"><button data-closedetail>Close</button></div></div>`;
+    pane.innerHTML = `<div class="pagehead"><button data-closedetail>${inl(ICONS.back, 20)} Back</button></div><div class="detail">${popupHtml(popupProps)}</div>`;
     return;
   }
   // Keep folded sections (Cleared hazards, Ride log, …) open or closed as the rider left them when the tab redraws.
   const dkey = (d: Element) => `${state.tab}:${(d.querySelector('summary')?.textContent ?? '').replace(/[\d/()]+/g, '').trim()}`;
   pane.querySelectorAll('details').forEach(d => detailsOpen.set(dkey(d), (d as HTMLDetailsElement).open));
-  pane.innerHTML = subSeg(state.tab) + views[state.tab]();
+  pane.innerHTML = pageHead(state.tab) + views[state.tab]();
   pane.querySelectorAll('details').forEach(d => { const o = detailsOpen.get(dkey(d)); if (o != null) (d as HTMLDetailsElement).open = o; });
   pane.scrollTop = scroll;
   hydratePhotos(pane);
+  if (state.tab === 'offline') fillStorage();
   refreshPanel();
   afterRidePane();
   afterChat();
@@ -3393,12 +3493,14 @@ function render() {
 $('#tabs').addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-tab]'); if (b) {
   // Tapping the open tab hides the panel; any other tab opens it.
   const g = b.dataset.tab!;
-  if (g === groupOf(state.tab) && !panelCollapsed() && !state.detail) { setPanel(false); return; }
-  setPanel(true); state.tab = lastSub[g] ?? (g as Tab); if (state.tab === 'pins') void community.fetchSharedPins().then(() => community.onChange()); if (state.detail) { state.detail = false; tapMarker.remove(); } render(); } });
+  if (g === state.tab && !panelCollapsed() && !state.detail) { setPanel(false); return; }
+  goPage(g as Tab); } });
 
 function paneClick(e: Event) {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button'); if (!b) return;
-  if (b.dataset.sub) { const t = b.dataset.sub as Tab, g = groupOf(t); lastSub[g] = t; store.set(`sub.${g}`, t); state.tab = t; if (t === 'pins') void community.fetchSharedPins().then(() => community.onChange()); $('#pane').scrollTop = 0; render(); return; }
+  if (b.dataset.sub) { goPage(b.dataset.sub as Tab); return; }
+  if (b.dataset.mode) { setModeLock(b.dataset.mode as ModeLock); renderPane(); return; }
+  if (b.dataset.nearpark) { const k = parks?.find(x => String(x.p.id) === b.dataset.nearpark); if (k) { state.follow = false; $('#btn-center').classList.remove('active'); setPanel(false); map.jumpTo({ center: k.at, zoom: 13 }); parkCard(k.p, k.at); } return; }
   if (b.dataset.panel) { openPanel(b.dataset.panel as MapPanel); return; }
   const act = b.dataset.act;
   if (act === 'record') startRecording();
@@ -3409,9 +3511,9 @@ function paneClick(e: Event) {
   else if (act === 'save-around') saveAround();
   else if (act === 'save-area') void saveVisibleArea();
   else if (act === 'cancel-dl') state.download?.ctrl.abort();
-  else if (act === 'clear-tiles') sheet(`<h3>Delete all saved maps?</h3><p>You'll need signal to see maps until you save areas again.</p><div class="btns"><button class="danger" data-act2="confirm-clear">Delete</button><button data-close>Keep them</button></div>`);
+  else if (act === 'clear-tiles') ask('Delete all saved maps?', 'You\'ll need signal to see maps until you save areas again.', 'Delete', 'confirm-clear', '', 'Keep them');
   if (b.dataset.base) setBase(b.dataset.base as BaseMapId);
-  if (b.dataset.theme) { state.theme = b.dataset.theme as Theme; store.set('theme', state.theme); applyTheme(); refreshPanel(); }
+  if (b.dataset.theme) { state.theme = b.dataset.theme as Theme; store.set('theme', state.theme); applyTheme(); renderPane(); }
   if (b.dataset.colorby) { state.colorBy = b.dataset.colorby as ColorBy; store.set('colorBy', state.colorBy); applyColorBy(); renderPane(); }
   if (act === 'draw') startDrawing();
   if (act === 'plan') startPlanning();
@@ -3423,18 +3525,17 @@ function paneClick(e: Event) {
   if (act === 'groupscan') { void scanQr(); return; }
   if (act === 'getout') { getOutSheet(); return; }
   if (act === 'installhelp') { installHelp(); return; }
-  if (act === 'offlinehelp') { openPanel('basemap'); return; }
+  if (act === 'offlinehelp') { goPage('offline'); return; }
   if (act === 'pushon') { chat.enablePush().then(() => { toast('Safety alerts are on for this phone.'); renderPane(); }, (err: Error) => toast(err.message)); return; }
-  if (act === 'getoutstop') { stopGetOut(); return; }
+  if (act === 'getoutstop') { stopGetOut(); toast('Route stopped.'); renderPane(); return; }
   if (act === 'sharesetup') { void shareSetup(); return; }
   if (act === 'groupleave' && community.group) sheet(`<h3>Leave ${esc(community.group.name)}?</h3><p>The group won't see you anymore. You can rejoin with the code.</p><div class="btns"><button data-close>Stay</button><button class="danger" data-act2="leavegroup">Leave</button></div>`);
-  if (act === 'grouprefresh') void community.refreshGroup();
-  if (b.dataset.rider) { const m = community.members.find(x => x.riderId === b.dataset.rider); if (m?.pos) { state.follow = false; if (state.panel) closeSheet(); map.flyTo({ center: [m.pos.lon, m.pos.lat], zoom: Math.max(map.getZoom(), 14) }); } }
+  if (b.dataset.rider) { const m = community.members.find(x => x.riderId === b.dataset.rider); if (m?.pos) { lookAtMap(); map.flyTo({ center: [m.pos.lon, m.pos.lat], zoom: Math.max(map.getZoom(), 14) }); } }
   if (b.dataset.togglevehicle) { const id = b.dataset.togglevehicle, o = state.openVehicles; if (o.has(id)) o.delete(id); else o.add(id); renderPane(); }
   if (b.dataset.editvehicle) vehicleForm(community.garage().find(v => v.id === b.dataset.editvehicle));
-  if (b.dataset.ridevehicle) { community.setActive(b.dataset.ridevehicle); afterGarageChange(); toast(`Riding the ${community.activeVehicle()?.nickname}. Forecasts updated.`); }
+  if (b.dataset.ridevehicle) { community.setActive(b.dataset.ridevehicle); afterGarageChange(); toast(`Riding the ${community.activeVehicle()?.nickname}. Trail difficulty is now shown for it.`); }
   if (b.dataset.delvehicle) { const v = community.garage().find(x => x.id === b.dataset.delvehicle); if (v) sheet(`<h3>Remove ${esc(v.nickname)}?</h3><p>Ratings you gave in it keep its setup.</p><div class="btns"><button data-close>Keep it</button><button class="danger" data-act2="delvehicle" data-id="${v.id}">Remove</button></div>`); }
-  if (act === 'admin') { state.tab = 'group'; setPanel(true); render(); }
+  if (act === 'admin') goPage('admin');
   if (act === 'admin-refresh') { state.admin.invited = ''; loadRiders(); renderPane(); }
   if (b.dataset.invitesend) void sendInvite(b.dataset.invitesend);
   if (b.dataset.invitecopy) void navigator.clipboard?.writeText(inviteText(b.dataset.invitecopy)).then(() => toast('Invite message copied.'), () => {});
@@ -3448,35 +3549,31 @@ function paneClick(e: Event) {
     if (r) sheet(`<h3>Remove ${esc(r.display_name ?? r.email)}?</h3><p>${r.joined_at ? `They'll be signed out within the hour and can't sign in again. Their ${r.ratings} rating${r.ratings === 1 ? '' : 's'} and ${r.trails} trail${r.trails === 1 ? '' : 's'} are deleted too.` : 'Their approval is cancelled, so they can\'t sign in.'}</p>
       <div class="btns"><button data-close>Keep</button><button class="danger" data-act2="removerider" data-id="${esc(r.email)}">Remove</button></div>`);
   }
-  if (act === 'fitride') { fitRide(); return; }
+  if (act === 'fitride') { const t = profileRide(); if (t) showRide(t.id); return; }
   if (act === 'teststart' || act === 'teststop' || act === 'testnotify' || act === 'testhelp') { void testAction(act); return; }
   if (act === 'sync') { void community.sync(); void backup.run(); }
-  if (act === 'signout') void community.signOut().then(() => { state.signin = null; renderPane(); });
+  if (act === 'signout') { const n = community.pendingCount(); ask('Sign out?', `${n ? `<b>${n} change${n === 1 ? ' hasn\'t' : 's haven\'t'} been sent yet.</b> ` : ''}You'll need a new 6-digit code from your email to sign back in, and that takes signal.`, 'Sign out', 'signout', '', 'Stay signed in'); }
   if (act === 'signin-back') { store.set('codeSent', null); state.signin = state.signin ? { ...state.signin, sent: false, error: undefined } : null; renderPane(); }
   if (act === 'rename') sheet(`<h3>Your name</h3><form id="renameform" class="form"><label>Shown as "created by" on your trails<input name="name" required maxlength="40" value="${esc(community.me()?.name ?? '')}"></label><div class="btns"><button type="button" data-close>Cancel</button><button class="primary">Save</button></div></form>`);
-  if (b.dataset.showtrail) { const t = community.trails().find(x => x.id === b.dataset.showtrail); if (t) { state.follow = false; const xs = t.coords.map(c => c[0]), ys = t.coords.map(c => c[1]); map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: viewPad(24), maxZoom: 15 }); } }
-  if (b.dataset.deltrail) { const t = community.trails().find(x => x.id === b.dataset.deltrail); if (t) sheet(`<h3>Delete ${esc(t.name)}?</h3><p>This removes the trail from this phone.</p><div class="btns"><button data-close>Keep it</button><button class="danger" data-act2="deltrail" data-id="${t.id}">Delete</button></div>`); }
-  if (b.dataset.gpx) downloadGpx(b.dataset.gpx);
-  if (b.dataset.ridename) { renameRideSheet(b.dataset.ridename); return; }
+  if (b.dataset.showtrail) { const t = community.trails().find(x => x.id === b.dataset.showtrail); if (t) { lookAtMap(); const xs = t.coords.map(c => c[0]), ys = t.coords.map(c => c[1]); map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: viewPad(24), maxZoom: 15 }); } }
+  if (b.dataset.deltrail) { const t = community.trails().find(x => x.id === b.dataset.deltrail); if (t) ask(`Delete ${esc(t.name)}?`, 'It comes off the map for every rider.', 'Delete', 'deltrail', t.id); }
   if (b.dataset.recap) { const t = state.tracks.find(x => x.id === b.dataset.recap); if (t) rideRecap(t); return; }
-  if (b.dataset.ridetrail) { startRideEdit(b.dataset.ridetrail); return; }
-  if (b.dataset.delride) { const t = state.tracks.find(x => x.id === b.dataset.delride); if (t) sheet(`<h3>Delete ${esc(t.name)}?</h3><p>This removes the ride from the map, this phone and your backup. Export it as GPX first if you want to keep a copy.</p><div class="btns"><button data-close>Keep it</button><button class="danger" data-act2="delride" data-id="${t.id}">Delete</button></div>`); return; }
-  if (b.dataset.viewride) { state.viewRide = b.dataset.viewride; state.scrubI = null; scrubMarker.remove(); renderPane(); fitRide(); return; }
-  if (b.dataset.pickphoto) { pickPhotoFor(b.dataset.pickphoto); return; }
-  if (b.dataset.delpin) { const pin = state.pins.find(p => p.id === b.dataset.delpin); if (pin) { removePin(pin.id); if (pin.photos?.length) toast(`Pin deleted. Its photo${pin.photos.length === 1 ? ' is' : 's are'} kept under "Photos from deleted pins".`); } }
+  if (b.dataset.rideshow) { showRide(b.dataset.rideshow); return; }
+  if (b.dataset.ridercard) { riderCard(b.dataset.ridercard); return; }
   if (b.dataset.openpin) pinSheet(b.dataset.openpin);
-  if (b.dataset.movepin) { const pin = state.pins.find(p => p.id === b.dataset.movepin); if (pin) startPlacing({ mode: 'move', pinId: pin.id }, [pin.lon, pin.lat]); }
   if (act === 'report') openReport();
   if (act === 'placepin') startPlacing({ mode: 'new' });
   if (b.dataset.loose) looseSheet(b.dataset.loose);
   if (b.dataset.shared) remotePinSheet(b.dataset.shared);
-  if (b.dataset.goto) { const p = state.pins.find(x => x.id === b.dataset.goto); if (p) { state.follow = false; map.flyTo({ center: [p.lon, p.lat], zoom: 15 }); } }
-  if (b.dataset.forget) { forgetArea(b.dataset.forget); renderPane(); }
-  if (b.dataset.showarea) { const a = savedAreas().find(x => x.id === b.dataset.showarea); if (a) { state.follow = false; closeSheet(); map.fitBounds([[a.bounds.w, a.bounds.s], [a.bounds.e, a.bounds.n]], { padding: viewPad() }); } }
+  if (b.dataset.goto) { const p = state.pins.find(x => x.id === b.dataset.goto); if (p) { lookAtMap(); map.flyTo({ center: [p.lon, p.lat], zoom: 15 }); } }
+  if (b.dataset.forget) { const a = savedAreas().find(x => x.id === b.dataset.forget); if (a) ask(`Take ${esc(a.name)} off the list?`, 'The map itself stays on the phone. To free up space, use Delete all saved maps.', 'Take it off', 'delarea', a.id); }
+  if (b.dataset.showarea) { const a = savedAreas().find(x => x.id === b.dataset.showarea); if (a) { lookAtMap(); map.fitBounds([[a.bounds.w, a.bounds.s], [a.bounds.e, a.bounds.n]], { padding: viewPad() }); } }
 }
 $('#pane').addEventListener('click', paneClick);
 $('#sheet').addEventListener('click', e => {
+  const page = (e.target as HTMLElement).closest<HTMLElement>('[data-sub]'); if (page) { goPage(page.dataset.sub as Tab); return; }
   if (state.panel) { paneClick(e); return; }
+  if ((e.target as HTMLElement).closest('[data-act="groupshare"]') && community.group) { void shareGroupCode(); return; }
   // Get me out from the SOS screen or an SOS pin.
   if ((e.target as HTMLElement).closest('[data-act="getout"]')) getOutSheet();
 });
@@ -3509,6 +3606,7 @@ function paneChange(e: Event) {
   if (t.dataset.set === 'rigMarks') { state.rigMarks = t.checked; store.set('rigMarks', t.checked); applyRigMarks(); renderPane(); }
   if (t.dataset.set === 'rainradar') setRadar(t.checked);
   if (t.dataset.set === 'cleanRide' || t.dataset.set === 'dashRide') store.set(t.dataset.set, t.checked);
+  if (t.dataset.set === 'readAloud') { readAloud = t.checked; store.set('readAloud', readAloud); renderMapChat(); if (readAloud) speak('Reading messages aloud.'); else speechSynthesis?.cancel(); }
   if (t.dataset.set === 'dayWarn') { store.set('dayWarn', t.checked); void updateDaylight(); }
   if (t.dataset.set === 'publand') { state.publand = t.checked; store.set('publand', t.checked); if (map.getLayer('publand')) map.setLayoutProperty('publand', 'visibility', t.checked ? 'visible' : 'none'); refreshPanel(); }
   if (t.dataset.set === 'mvum') { state.mvum = t.checked; store.set('mvumImage', t.checked); if (map.getLayer('mvum')) map.setLayoutProperty('mvum', 'visibility', t.checked ? 'visible' : 'none'); }
@@ -3583,7 +3681,7 @@ $('#sheet').addEventListener('submit', e => {
     const v = community.saveVehicle(vehicleFromForm(f));
     closeSheet(); afterGarageChange(); toast(`Saved ${v.nickname}: ${rigClass(rigScore(v)).toLowerCase()} (${rigScore(v)}/10).`);
   }
-  if ((e.target as HTMLElement).id === 'noteform') { const at = pendingNoteAt ?? undefined; pendingNoteAt = null; addPin('note', $<HTMLInputElement>('#notetext').value, undefined, at); closeSheet(); }
+  if ((e.target as HTMLElement).id === 'noteform') { const at = pendingNoteAt ?? undefined; pendingNoteAt = null; const note = $<HTMLInputElement>('#notetext').value.trim(); if (note) dropMark({ kind: 'note', note }, at); }
   if ((e.target as HTMLElement).id === 'pinnoteform') {
     const f = e.target as HTMLFormElement, pin = state.pins.find(p => p.id === f.dataset.id);
     if (pin) { pin.note = String(new FormData(f).get('note') ?? '').trim() || undefined; pushPin(pin); store.savePins(state.pins); drawPins(); renderPane(); }
@@ -3604,10 +3702,11 @@ $('#sheet').addEventListener('click', e => {
   if (b.dataset.unvote) { void vote(b.dataset.unvote, null); return; }
   if (b.dataset.vote && b.dataset.tid) { void vote(b.dataset.tid, Number(b.dataset.vote)); return; }
   if (b.dataset.act2 === 'delride' && b.dataset.id) { const id = b.dataset.id; state.tracks = state.tracks.filter(t => t.id !== id); community.deleteSpeeds(id); if (state.viewRide === id) { state.viewRide = null; state.scrubI = null; scrubMarker.remove(); } persistTracks(); closeSheet(); renderPane(); toast('Ride deleted.'); return; }
-  if (b.dataset.act2 === 'deltrail' && b.dataset.id) { void community.deleteTrail(b.dataset.id).then(() => { closeSheet(); popup.remove(); refreshRiderTrails(); renderPane(); }); return; }
+  if (b.dataset.act2 === 'deltrail' && b.dataset.id) { void community.deleteTrail(b.dataset.id).then(() => { closeSheet(); popup.remove(); refreshRiderTrails(); renderPane(); toast('Trail deleted.'); }); return; }
   if (b.dataset.act2 === 'seebadges') { closeSheet(); state.tab = 'badges'; setPanel(true); render(); $('#pane').scrollTop = 0; return; }
-  if (b.dataset.act2 === 'badgemap' && b.dataset.id) { const t = community.badgeTrails.find(x => x.id === b.dataset.id); if (t) { const bb = badgeBbox(t.geom); closeSheet(); state.follow = false; map.fitBounds([[bb.w, bb.s], [bb.e, bb.n]], { padding: viewPad(24) }); } return; }
+  if (b.dataset.act2 === 'badgemap' && b.dataset.id) { const t = community.badgeTrails.find(x => x.id === b.dataset.id); if (t) { const bb = badgeBbox(t.geom); lookAtMap(); map.fitBounds([[bb.w, bb.s], [bb.e, bb.n]], { padding: viewPad(24) }); } return; }
   if (b.dataset.act2 === 'badgeedit' && b.dataset.id) { const t = community.badgeTrails.find(x => x.id === b.dataset.id); if (t) badgeTrailForm(t.tids[0] ?? '', t); return; }
+  if (b.dataset.act2 === 'badgeask' && b.dataset.id) { ask('Remove this badge trail?', 'Riders keep the badges they earned.', 'Remove', 'badgeremove', b.dataset.id); return; }
   if (b.dataset.act2 === 'badgeremove' && b.dataset.id) { void community.removeBadgeTrail(b.dataset.id).then(() => { closeSheet(); toast('Badge trail removed. Riders keep badges they earned.'); }, (err: Error) => toast(err.message)); return; }
   if (b.dataset.act2 === 'pinvote' && b.dataset.id) {
     const v = b.dataset.v as 'there' | 'cleared'; community.votePin(b.dataset.id, v);
@@ -3617,15 +3716,19 @@ $('#sheet').addEventListener('click', e => {
     const own = state.pins.find(p => p.sid === b.dataset.id); if (own) pinSheet(own.id); else remotePinSheet(b.dataset.id);
     return;
   }
-  if (b.dataset.act2 === 'gotoshared' && b.dataset.id) { const p = community.sharedPins.find(x => x.id === b.dataset.id); if (p) { state.follow = false; closeSheet(); map.flyTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 15) }); } return; }
+  if (b.dataset.act2 === 'gotoshared' && b.dataset.id) { const p = community.sharedPins.find(x => x.id === b.dataset.id); if (p) { lookAtMap(); map.flyTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 15) }); } return; }
+  if (b.dataset.act2 === 'sharedask' && b.dataset.id) { ask('Remove this pin?', 'It comes off every rider\'s map.', 'Remove', 'removeshared', b.dataset.id); return; }
   if (b.dataset.act2 === 'removeshared' && b.dataset.id) { community.unsharePin(b.dataset.id); closeSheet(); drawRemotePins(); renderPane(); toast('Removed for everyone.'); return; }
   if (b.dataset.act2 === 'recapshare') { void shareRecap(); return; }
+  if (b.dataset.act2 === 'rideshow' && recapRide) { showRide(recapRide.id); return; }
+  if (b.dataset.act2 === 'ridechart' && recapRide) { openRide(recapRide.id); return; }
+  if (b.dataset.act2 === 'ridegpx' && recapRide) { downloadGpx(recapRide.id); return; }
+  if (b.dataset.act2 === 'rideask' && recapRide) { ask(`Delete ${esc(recapRide.name)}?`, 'It goes from the map, this phone and your backup. Save it as a GPX file first if you want to keep a copy.', 'Delete', 'delride', recapRide.id); return; }
   if (b.dataset.act2 === 'recaptrail') { if (recapRide) startRideEdit(recapRide.id); return; }
-  if (b.dataset.act2 === 'mode') { setModeLock(b.dataset.m as ModeLock); statusSheet(); return; }
   if (b.dataset.act2 === 'statrec') { closeSheet(); startRecording(); return; }
   if (b.dataset.act2 === 'parkzoom' && parkCardAt) { const [w, so, e, n] = parkCardAt.box; closeSheet(); state.follow = false; $('#btn-center').classList.remove('active'); map.fitBounds([[w, so], [e, n]], { padding: viewPad(40), maxZoom: 15, duration: 600 }); return; }
   if (b.dataset.act2 === 'parksave' && parkCardAt) { const name = parkCardAt.name, box = parkBox(); closeSheet(); if (isSaved(offlineBase(), box)) toast('This park is already saved for offline use.'); else void saveOffline(name, [box]); return; }
-  if (b.dataset.act2 === 'parknav' && parkCardAt) { closeSheet(); if (!state.pos) { toast('Waiting for a GPS fix.'); return; } void startGetOut({ name: parkCardAt.name, at: parkCardAt.at, kind: 'pin' }); return; }
+  if (b.dataset.act2 === 'parknav' && parkCardAt) { closeSheet(); if (!state.pos) { toast(NO_GPS); return; } void startGetOut({ name: parkCardAt.name, at: parkCardAt.at, kind: 'pin' }); return; }
   if (b.dataset.act2 === 'ridename' && recapRide) { renameRideSheet(recapRide.id); return; }
   if (b.dataset.act2 === 'statstop') { askStopRecording(); return; }
   if (b.dataset.act2 === 'sosok') {
@@ -3633,28 +3736,41 @@ $('#sheet').addEventListener('click', e => {
     for (const h of mine) { try { chat.send('helpclear', "I'm OK", undefined, h.id); } catch { /* offline group */ } }
     sosOkAll(); closeSheet(); toast(mine.length ? 'SOS cleared for everyone.' : 'SOS cleared.'); return;
   }
-  if (b.dataset.act2 === 'report' && b.dataset.pinkind) { const k = b.dataset.pinkind as 'regroup' | 'camp'; countReportUse(`pin:${k}`); if (!state.pos) { startPlacing({ mode: 'new', kind: k }); return; } closeSheet(); reported(addPin(k)); return; }
-  if (b.dataset.act2 === 'report' && b.dataset.report) { countReportUse(`report:${b.dataset.report}`); if (!state.pos) { startPlacing({ mode: 'new', report: b.dataset.report as ReportType }); return; } closeSheet(); reported(addPin('report', undefined, undefined, undefined, b.dataset.report as ReportType)); return; }
+  if (b.dataset.act2 === 'report' && (b.dataset.pinkind || b.dataset.report)) {
+    const at = pendingAt ?? undefined; pendingAt = null;
+    countReportUse(b.dataset.report ? `report:${b.dataset.report}` : `pin:${b.dataset.pinkind}`);
+    dropMark(b.dataset.report ? { report: b.dataset.report as ReportType } : { kind: b.dataset.pinkind as 'regroup' | 'camp' }, at); return;
+  }
+  if (b.dataset.act2 === 'marknote') { const at = pendingAt ?? undefined; pendingAt = null; noteSheet(at); return; }
   if (b.dataset.act2 === 'reportplace') { startPlacing({ mode: 'new' }); return; }
-  if (b.dataset.act2 === 'pinat' && pendingAt) {
-    const at = pendingAt; pendingAt = null; closeSheet();
-    if (b.dataset.report) reported(addPin('report', undefined, undefined, at, b.dataset.report as ReportType));
-    else if (b.dataset.pinkind) reported(addPin(b.dataset.pinkind as 'regroup' | 'camp', undefined, undefined, at));
-    else if (b.dataset.kind === 'note') noteSheet(at);
-    else addPin('regroup', undefined, undefined, at);
+  if (b.dataset.act2 === 'movepin' && b.dataset.id) { const pin = state.pins.find(p => p.id === b.dataset.id); if (pin) startPlacing({ mode: 'move', pinId: pin.id }, [pin.lon, pin.lat]); return; }
+  if (b.dataset.act2 === 'pinshow' && b.dataset.id) { const p = state.pins.find(x => x.id === b.dataset.id); if (p) { lookAtMap(); map.flyTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 15) }); } return; }
+  if (b.dataset.act2 === 'pinask' && b.dataset.id) { const p = state.pins.find(x => x.id === b.dataset.id); if (p) ask(`Delete ${esc(pinTitle(p))}?`, `${p.share === 'all' ? 'It comes off every rider\'s map.' : p.share === 'group' ? 'It comes off your group\'s map too.' : 'It comes off your map.'}${p.photos?.length ? ' Its photos are kept in My pins.' : ''}`, 'Delete', 'delpin', p.id); return; }
+  if (b.dataset.act2 === 'delpin' && b.dataset.id) { removePin(b.dataset.id); closeSheet(); toast('Pin deleted.'); return; }
+  if ((b.dataset.act2 === 'ridershow' || b.dataset.act2 === 'ridernav') && b.dataset.id) {
+    const m = community.members.find(x => x.riderId === b.dataset.id), at = m && (m.sharing && m.pos ? m.pos : lastPlace(m)); if (!m || !at) return;
+    lookAtMap();
+    if (b.dataset.act2 === 'ridershow') map.flyTo({ center: [at.lon, at.lat], zoom: Math.max(map.getZoom(), 14) });
+    else if (!state.pos) toast(NO_GPS); else void startGetOut({ name: m.name.replace(/\s*\(test\)/, ''), at, kind: 'rider' });
     return;
   }
-  if (b.dataset.act2 === 'movepin' && b.dataset.id) { const pin = state.pins.find(p => p.id === b.dataset.id); if (pin) startPlacing({ mode: 'move', pinId: pin.id }, [pin.lon, pin.lat]); return; }
-  if (b.dataset.act2 === 'undopin' && b.dataset.id) { removePin(b.dataset.id); closeSheet(); toast('Report removed.'); return; }
+  if (b.dataset.act2 === 'undopin' && b.dataset.id) { removePin(b.dataset.id); closeSheet(); toast('Taken off the map.'); return; }
   if (b.dataset.act2 === 'pinnote' && b.dataset.id) { const pin = state.pins.find(p => p.id === b.dataset.id); if (pin) sheet(`<h3 class="withicon">${pinIcon(pin.kind, pin.report, 36)}Name this pin</h3><form id="pinnoteform" data-id="${pin.id}" data-back="${b.dataset.back ?? ''}" class="form"><label>Name<input name="note" maxlength="60" value="${esc(pin.note ?? '')}" placeholder="${pin.kind === 'report' || pin.kind === 'hazard' ? 'e.g. Big pine across the trail, go left' : 'e.g. Lunch spot at the overlook'}"></label><p class="quiet">Shown instead of &ldquo;${esc(pin.kind === 'report' && pin.report ? REPORTS[pin.report as ReportType]?.label ?? 'Pin' : PIN_NAMES[pin.kind])}&rdquo;. Leave empty to use that.</p><div class="btns"><button type="button" data-close>Cancel</button><button class="primary">Save</button></div></form>`); return; }
   if (b.dataset.act2 === 'savefresh') { const files = pendingLibrary; pendingLibrary = []; closeSheet(); void libraryResult(files); return; }
   if (b.dataset.act2 === 'savephoto' && b.dataset.id) { const f = photoFile(b.dataset.id, Number(b.dataset.t) || Date.now()); if (f) void libraryResult([f]); else toast('Photo still loading. Try again.'); return; }
   if (b.dataset.act2 === 'unpinphoto' && b.dataset.pin && b.dataset.id) { unpinPhoto(b.dataset.pin, b.dataset.id); return; }
   if (b.dataset.act2 === 'looseask' && b.dataset.id) { sheet(`<h3>Delete this photo from TrailLink?</h3><p>It will be gone from TrailLink. If you saved it to your phone's photos, that copy stays.</p><div class="btns"><button data-act2="loosekeep" data-id="${b.dataset.id}">Keep it</button><button class="danger" data-act2="loosedel" data-id="${b.dataset.id}">Delete</button></div>`); return; }
   if (b.dataset.act2 === 'loosekeep' && b.dataset.id) { looseSheet(b.dataset.id); return; }
-  if (b.dataset.act2 === 'loosedel' && b.dataset.id) { const id = b.dataset.id; loosePhotos = loosePhotos.filter(x => x.id !== id); store.set('loosePhotos', loosePhotos); void deletePhoto(id); closeSheet(); renderPane(); return; }
-  if (b.dataset.act2 === 'leavegroup') { closeSheet(); community.leaveGroup().then(() => toast('You left the group.'), (err: Error) => toast(err.message)); return; }
-  if (b.dataset.act2 === 'delvehicle' && b.dataset.id) { community.deleteVehicle(b.dataset.id); closeSheet(); afterGarageChange(); return; }
+  if (b.dataset.act2 === 'loosedel' && b.dataset.id) { const id = b.dataset.id; loosePhotos = loosePhotos.filter(x => x.id !== id); store.set('loosePhotos', loosePhotos); void deletePhoto(id); closeSheet(); renderPane(); toast('Photo deleted.'); return; }
+  if (b.dataset.act2 === 'leavegroup') { closeSheet(); community.leaveGroup().then(() => { goPage('group'); toast('You left the group.'); }, (err: Error) => toast(err.message)); return; }
+  if (b.dataset.act2 === 'delplan' && b.dataset.id) {
+    const id = b.dataset.id; plans = plans.filter(x => x.id !== id); savePlans(); if (planShown?.id === id) { planShown = null; drawPlan(); }
+    if (community.groupPlans.some(g => g.id === id)) void community.unsharePlan(id).catch(() => {});
+    closeSheet(); renderPane(); toast('Plan deleted.'); return;
+  }
+  if (b.dataset.act2 === 'delarea' && b.dataset.id) { forgetArea(b.dataset.id); closeSheet(); renderPane(); toast('Taken off the list.'); return; }
+  if (b.dataset.act2 === 'signout') { closeSheet(); void community.signOut().then(() => { state.signin = null; renderPane(); }); return; }
+  if (b.dataset.act2 === 'delvehicle' && b.dataset.id) { community.deleteVehicle(b.dataset.id); closeSheet(); afterGarageChange(); toast('Vehicle removed.'); return; }
   if (b.dataset.act2 === 'removerider' && b.dataset.id) {
     const email = b.dataset.id; closeSheet(); state.admin.busy = true; renderPane();
     community.adminRemove(email).then(() => { if (state.admin.invited === email) state.admin.invited = ''; toast('Rider removed.'); }, (e: Error) => { state.admin.error = e.message; }).finally(loadRiders);
@@ -3664,7 +3780,7 @@ $('#sheet').addEventListener('click', e => {
   if (b.dataset.act2 === 'sos-copy' && state.pos) { void navigator.clipboard?.writeText(`${state.pos.lat.toFixed(5)}, ${state.pos.lon.toFixed(5)}`).then(() => toast('Coordinates copied.'), () => {}); }
 });
 
-$('#btn-layers').addEventListener('click', () => openPanel(lastMapPanel));
+$('#btn-layers').addEventListener('click', () => openPanel('basemap'));
 // Report: tap for the full picker; press and hold to drop the spot you use most, right where you are.
 let reportHold = 0, reportHeld = false;
 const reportUse = (): Record<string, number> => store.get('reportUse', {} as Record<string, number>);
@@ -3674,7 +3790,7 @@ $('#btn-report').addEventListener('pointerdown', () => {
   reportHeld = false; clearTimeout(reportHold);
   reportHold = window.setTimeout(() => {
     reportHeld = true; navigator.vibrate?.(40);
-    if (!state.pos) { toast('No GPS fix yet: tap Report to place it on the map.'); return; }
+    if (!state.pos) { toast('Waiting for GPS. Tap Mark to place it on the map yourself.'); return; }
     const fav = favoriteReport();
     if (fav.startsWith('pin:')) reported(addPin(fav.slice(4) as 'regroup' | 'camp'));
     else reported(addPin('report', undefined, undefined, undefined, fav.slice(7) as ReportType));
@@ -3682,12 +3798,11 @@ $('#btn-report').addEventListener('pointerdown', () => {
 });
 for (const ev of ['pointerup', 'pointercancel', 'pointerleave'] as const) $('#btn-report').addEventListener(ev, () => clearTimeout(reportHold));
 $('#btn-report').addEventListener('click', () => { if (reportHeld) { reportHeld = false; return; } openReport(); });
-$('#btn-riders').addEventListener('click', () => { openPanel('riders'); void community.refreshGroup(); });
 $('#btn-center').addEventListener('click', () => {
   state.follow = true; $('#btn-center').classList.add('active');
   const at = shownLL() ?? state.pos;
   if (at) map.easeTo({ center: [at.lon, at.lat], zoom: Math.max(map.getZoom(), 14) });
-  else toast('Waiting for a GPS fix.');
+  else toast(NO_GPS);
 });
 
 // SOS: press and hold 3 seconds (a tap does nothing, to avoid bumps).
@@ -3702,6 +3817,12 @@ $('#btn-center').addEventListener('click', () => {
   ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, stop));
   btn.addEventListener('contextmenu', e => e.preventDefault());
 }
+/** Whether the group really has my SOS yet: sent, on its way, or waiting for signal. */
+function sosLine(): string {
+  const g = community.group, mine = g ? chat.thread(g.id).filter(m => m.riderId === community.uid && isSos(m)).at(-1) : undefined; if (!g || !mine) return '';
+  if (!mine.pending) return `${inl(ICONS.check, 16)} Sent to your group (${esc(g.name)})${mine.lat != null ? ' with your location' : '. They don\'t have your location yet: waiting for GPS'}.`;
+  return navigator.onLine ? `Telling your group (${esc(g.name)})…` : `No signal. Your group (${esc(g.name)}) will be told as soon as there's signal.`;
+}
 function showSos() {
   window.getSelection()?.removeAllRanges();
   navigator.vibrate?.([200, 100, 200]);
@@ -3711,13 +3832,13 @@ function showSos() {
   let alerted = '';
   if (community.signedIn && community.group) {
     try { chat.send('help', 'EMERGENCY · SOS', p ?? undefined); } catch { /* not in a group */ }
-    alerted = navigator.onLine ? `Your group (${esc(community.group.name)}) has been alerted with your location.` : `Your group (${esc(community.group.name)}) will be alerted as soon as there's signal.`;
+    alerted = sosLine();
   }
   sheet(`
     <h3>Emergency</h3>
-    ${alerted ? `<div class="card sosalert"><b>${inl(ICONS.check, 16)} ${alerted}</b><p class="quiet">Tap <b>I'm OK</b> on the red banner when you're safe.</p></div>` : '<div class="card"><b>No group alerted.</b><p class="quiet">Join a ride group (Group tab) so SOS alerts your riders too.</p></div>'}
-    ${p ? `<p>Your position:</p><div class="coords">${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}</div><p>Accuracy ±${p.acc} m${p.alt != null ? ` · ${Math.round(p.alt * 3.28084).toLocaleString()} ft` : ''}</p>`
-        : '<p>No GPS fix yet. Step into open sky.</p>'}
+    ${alerted ? `<div class="card sosalert"><b id="sosline">${alerted}</b><p class="quiet">Tap <b>I'm OK</b> on the red banner when you're safe.</p></div>` : '<div class="card"><b>No group alerted.</b><p class="quiet">Join a group (Group tab) so SOS alerts your riders too.</p></div>'}
+    ${p ? `<p>Your position:</p><div class="coords">${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}</div><p>Good to ${accFt(p.acc)}${p.alt != null ? ` · elevation ${Math.round(p.alt * 3.28084).toLocaleString()} ft` : ''}</p>`
+        : '<p>Waiting for GPS. Step into open sky.</p>'}
     <div class="card"><b>Call or text 911</b><p>With no cell signal, use your phone's Emergency SOS via satellite (iPhone 14 or later, recent Pixel and Galaxy phones): step into open sky, call or text 911, and follow the prompts. If someone has an inReach, use it too.</p>
       <p>Read the coordinates above to the dispatcher.</p>
       <div class="btns"><a class="btnlink danger" href="tel:911">Call 911</a><button data-act2="sos-copy">Copy coordinates</button></div></div>
@@ -3793,8 +3914,8 @@ function backupHtml(): string {
   const when = backup.lastAt ? new Date(backup.lastAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
   const status = backup.state === 'syncing' ? 'Backing up…' : backup.state === 'error' ? "Backup couldn't finish. It will try again." : !navigator.onLine ? 'Offline: backs up when you have signal.' : when ? `Last backed up ${when}.` : 'Not backed up yet.';
   return `<div class="card"><b>Backup</b>
-    <p class="quiet">Your pins, recorded rides, photos and settings are saved to your account whenever you have signal: only you can see them. They show up in the Home Screen app, in Safari and on a new phone. ${status}${backup.photosWaiting ? ` ${backup.photosWaiting} photo${backup.photosWaiting === 1 ? '' : 's'} waiting.` : ''}</p>
-    <label class="tg"><span>Back up photos<br><span class="quiet">Uses mobile data. Turn off to keep photos on this phone only.</span></span><input type="checkbox" data-set="photoBackup" ${backup.photoBackup ? 'checked' : ''}></label></div>`;
+    <p class="quiet">Your pins, rides, photos and settings are saved to your account whenever you have signal: only you can see them. They show up in the Home Screen app, in Safari and on a new phone. ${status}${backup.photosWaiting ? ` ${backup.photosWaiting} photo${backup.photosWaiting === 1 ? '' : 's'} waiting.` : ''}</p>
+    ${backup.photoBackup ? '' : '<p class="quiet">Photos stay on this phone only. <button class="textlink" data-sub="settings">Change</button></p>'}</div>`;
 }
 let wasSignedIn = false;
 function backupOnSignIn() { if (community.signedIn && !wasSignedIn) { backup.schedule(500); setTimeout(maybePendingJoin, 800); } wasSignedIn = community.signedIn; }
@@ -3838,7 +3959,7 @@ for (const ev of ['pointerup', 'pointercancel'] as const) document.addEventListe
   if (!paneTouch) return; paneTouch = false;
   if (paneRedraw) { paneRedraw = false; setTimeout(() => { if (!state.detail && !typingIn('#pane')) renderPane(); }, 350); }
 });
-community.onChange = () => { repairHazards(); updateGate(); backupOnSignIn(); renderMapChat(); updateUnread(); drawHelp(); renderChips(); updatePeek(); refreshRiderTrails(); applyRigMarks(); drawRiders(); drawRemotePins(); drawPins(); refreshPopup(); if (['trails', 'garage', 'group', 'pins', 'account', 'stats'].includes(state.tab) && !state.detail && !typingIn('#pane')) { if (paneTouch) paneRedraw = true; else renderPane(); } };
+community.onChange = () => { repairHazards(); updateGate(); backupOnSignIn(); renderMapChat(); updateUnread(); drawHelp(); renderChips(); updatePeek(); refreshRiderTrails(); applyRigMarks(); drawRiders(); drawRemotePins(); drawPins(); refreshPopup(); if (['settings', 'me', 'gmore', 'trails', 'garage', 'group', 'pins', 'account', 'stats'].includes(state.tab) && !state.detail && !typingIn('#pane')) { if (paneTouch) paneRedraw = true; else renderPane(); } };
 updateGate();
 // Sign-in by emailed code: typed into this TrailLink, so it never jumps to another browser.
 let gateEmail = '';
@@ -3894,12 +4015,11 @@ updateRecBtn();
 updateWx(); // last saved forecast right away; a fresh one after the first GPS fix
 
 // ---------------------------------------------------------------- map buttons fit the map
-// When the panel is open the map gets short: shrink the side buttons, then drop the ones also reachable
-// elsewhere (Legend is in the Layers panel, Riders in the Group tab), so they never spill over the tabs.
+// When the panel is open the map gets short: make the side buttons lower, so they never spill over the tabs.
 function fitFabs() {
   const fabs = document.querySelector<HTMLElement>('.fabs'), rep = $('#btn-report');
   if (!fabs) return;
-  const steps = ['compact', 'nolegend', 'noriders'];
+  const steps = ['compact', 'norec', 'nocenter']; // very short map: leave out what's also in the Ride menu, then Center
   fabs.classList.remove(...steps);
   const room = () => rep.getBoundingClientRect().top - fabs.getBoundingClientRect().top - 10;
   for (const s of steps) { if (fabs.scrollHeight <= room()) break; fabs.classList.add(s); }
@@ -4162,25 +4282,25 @@ map.on('moveend', clusterPins);
 // month for the last 12 months, and your records.
 function statsHtml(): string {
   const rides = state.tracks.filter(t => t.endedAt && t.points.length > 1).map(t => ({ t, s: stats(t.points), hi: Math.max(...t.points.map(p => p.alt ?? -1e9)) }));
-  if (!rides.length) return '<h2>Your stats</h2><p class="quiet">Record a ride (Ride tab) and your miles, climbing and records show up here.</p>';
+  if (!rides.length) return '<h2>My stats</h2><p class="quiet">Record a ride (Ride tab) and your miles, climbing and records show up here.</p>';
   const now = new Date(), y = now.getFullYear(), m = now.getMonth();
   const sum = (list: typeof rides) => ({ n: list.length, mi: list.reduce((a, r) => a + r.s.miles, 0), min: list.reduce((a, r) => a + r.s.movingMin, 0), ft: list.reduce((a, r) => a + r.s.gainFt, 0) });
   const inMonth = (r: typeof rides[number], yy: number, mm: number) => { const d = new Date(r.t.startedAt); return d.getFullYear() === yy && d.getMonth() === mm; };
   const month = sum(rides.filter(r => inMonth(r, y, m))), last = sum(rides.filter(r => inMonth(r, m ? y : y - 1, m ? m - 1 : 11)));
   const year = sum(rides.filter(r => new Date(r.t.startedAt).getFullYear() === y)), life = sum(rides);
   const card = (label: string, v: ReturnType<typeof sum>, cmp?: ReturnType<typeof sum>) => `<div class="stcard"><span class="quiet">${label}</span><b>${v.mi.toFixed(1)} mi</b>
-    <span>${v.n} ride${v.n === 1 ? '' : 's'} · ${Math.floor(v.min / 60)}h ${v.min % 60}m · ▲${v.ft.toLocaleString()} ft</span>${cmp && cmp.mi ? `<span class="quiet">${v.mi >= cmp.mi ? '▲' : '▼'} ${Math.abs(v.mi - cmp.mi).toFixed(1)} mi vs last month</span>` : ''}</div>`;
+    <span>${v.n} ride${v.n === 1 ? '' : 's'} · ${fmtDur(v.min * 60000)} · ▲${v.ft.toLocaleString()} ft</span>${cmp && cmp.mi ? `<span class="quiet">${v.mi >= cmp.mi ? '▲' : '▼'} ${Math.abs(v.mi - cmp.mi).toFixed(1)} mi vs last month</span>` : ''}</div>`;
   const months = Array.from({ length: 12 }, (_, i) => { const d = new Date(y, m - 11 + i, 1); return { label: d.toLocaleDateString([], { month: 'narrow' }), mi: sum(rides.filter(r => inMonth(r, d.getFullYear(), d.getMonth()))).mi }; });
   const top = Math.max(1, ...months.map(x => x.mi));
   const longest = rides.reduce((a, r) => (r.s.miles > a.s.miles ? r : a)), climb = rides.reduce((a, r) => (r.s.gainFt > a.s.gainFt ? r : a)), high = rides.reduce((a, r) => (r.hi > a.hi ? r : a));
-  return `<h2>Your stats</h2>
+  return `<h2>My stats</h2>
     <div class="stcards">${card('This month', month, last)}${card(String(y), year)}${card('Lifetime', life)}</div>
     <h2>Miles by month</h2>
     <div class="stbars" role="img" aria-label="Miles ridden each month, last 12 months">${months.map(x => `<div class="stbar"><i style="height:${Math.round((x.mi / top) * 100)}%"></i><span>${x.mi ? x.mi.toFixed(0) : ''}</span><em>${x.label}</em></div>`).join('')}</div>
     <h2>Records</h2>
-    <div class="row"><div class="grow"><b>Longest ride</b><div class="quiet">${longest.s.miles.toFixed(1)} mi · ${esc(longest.t.name)}</div></div><button class="ibtn" data-viewride="${longest.t.id}" aria-label="Show it">${ICONS.target}</button></div>
-    <div class="row"><div class="grow"><b>Most climbing</b><div class="quiet">▲${climb.s.gainFt.toLocaleString()} ft · ${esc(climb.t.name)}</div></div><button class="ibtn" data-viewride="${climb.t.id}" aria-label="Show it">${ICONS.target}</button></div>
-    ${high.hi > -1e8 ? `<div class="row"><div class="grow"><b>Highest point</b><div class="quiet">${Math.round(high.hi * 3.28084).toLocaleString()} ft · ${esc(high.t.name)}</div></div><button class="ibtn" data-viewride="${high.t.id}" aria-label="Show it">${ICONS.target}</button></div>` : ''}`;
+    <div class="row"><div class="grow"><b>Longest ride</b><div class="quiet">${longest.s.miles.toFixed(1)} mi · ${esc(longest.t.name)}</div></div><button class="ibtn" data-rideshow="${longest.t.id}" aria-label="Show it on the map">${ICONS.target}</button></div>
+    <div class="row"><div class="grow"><b>Most climbing</b><div class="quiet">▲${climb.s.gainFt.toLocaleString()} ft · ${esc(climb.t.name)}</div></div><button class="ibtn" data-rideshow="${climb.t.id}" aria-label="Show it on the map">${ICONS.target}</button></div>
+    ${high.hi > -1e8 ? `<div class="row"><div class="grow"><b>Highest point</b><div class="quiet">${Math.round(high.hi * 3.28084).toLocaleString()} ft · ${esc(high.t.name)}</div></div><button class="ibtn" data-rideshow="${high.t.id}" aria-label="Show it on the map">${ICONS.target}</button></div>` : ''}`;
 }
 
 // ---------------------------------------------------------------- trail search
@@ -4195,7 +4315,7 @@ function parkCard(p: ParkProps, at: [number, number]) {
     <p class="quiet">${p.type === 'public' ? 'Public OHV area · Texas OHV decal required' : 'Private park · day fee, waiver and park rules'}${d != null ? ` · ${(d / 1609.344).toFixed(d < 16093 ? 1 : 0)} mi ${compass(bearingDeg(state.pos!, parkCardAt.at))}` : ''}</p>
     <p><b>${Number(p.utv) ? 'Side-by-sides allowed' : 'No side-by-sides'}</b><br>${esc(p.vehicles)}</p>
     ${p.addr ? `<p class="quiet">${esc(p.addr)}</p>` : ''}
-    <p class="quiet">${Number(p.trails) ? `${p.trails} trail pieces from OpenStreetMap shown in the park; the park's own map is the full picture.` : 'Its trails aren\'t in the map data yet. Record your ride there and turn it into trails (Past rides › pencil) so others can see them.'} Check hours and rules with the park before you go.</p>
+    <p class="quiet">${Number(p.trails) ? 'The trails shown here come from OpenStreetMap and may not be all of them: get the park\'s own map too.' : 'Its trails aren\'t in the map data yet. Record your ride there and turn it into trails (Past rides › tap the ride › Make trails) so others can see them.'} Check hours and rules with the park before you go.</p>
     <div class="btns"><button data-act2="parkzoom">${inl(ICONS.target)} Show on map</button><button data-act2="parknav">${inl(ICONS.exit)} Navigate here</button>
       <button data-act2="parksave">${isSaved(offlineBase(), parkBox()) ? `${inl(ICONS.check)} Saved offline` : `${inl(ICONS.download)} Save for offline`}</button></div>`);
 }
@@ -4205,6 +4325,8 @@ type NameRow = [string, number, number, number, number, string, string]; // name
 let trailQuery = '', searchRows: NameRow[] = [], searchAll = false, searchMore = 0;
 const namesBase = TRAIL_TILES.replace('{z}/{x}/{y}.pbf', 'names/');
 const ACCESS_LONG: Record<string, string> = { o: 'open', l: 'limited', n: 'narrow', s: 'street', c: 'closed', p: 'park' };
+const SRC_SHORT: Record<string, string> = { OSM: 'OpenStreetMap', USFS: 'Forest Service', BLM: 'BLM' };
+const ACCESS_TEXT: Record<string, string> = { open: 'UTVs allowed', limited: 'UTVs, with limits', narrow: '50" and under only', street: 'highway-legal only', closed: 'closed to off-road vehicles' };
 const TID_LONG: [string, string][] = [['o:', 'OSM:'], ['f:', 'USFS:'], ['b:', 'BLM:'], ['p:', 'PARK:']];
 let nameCells: Promise<Record<string, number>> | null = null;
 const cellRows = new Map<string, Promise<NameRow[]>>();
@@ -4234,11 +4356,11 @@ async function loadNames(): Promise<NameRow[]> {
 function searchResultsHtml(): string {
   if (trailQuery.trim().length < 2) return '';
   const more = searchMore ? `<div class="btns"><button data-searchall>Search all states</button></div>` : '';
-  if (!searchRows.length) return `<p class="quiet">No trails by that name ${searchMore ? 'near you' : 'in the trail data yet'}.</p>${more}`;
+  if (!searchRows.length) return `<p class="quiet">No trails by that name ${searchMore ? 'near you' : 'on our map yet'}.</p>${more}`;
   const me = state.pos;
   return searchRows.map((r, i) => {
     const c = { lat: (r[2] + r[4]) / 2, lon: (r[1] + r[3]) / 2 };
-    return `<button class="row searchrow" data-searchhit="${i}"><span class="grow"><b>${esc(r[0])}</b><span class="quiet">${r[5].startsWith('PARK:') ? 'OHV park' : r[5].startsWith('RIDER:') ? 'Rider trail' : r[5].split(':')[0] || 'Trail'}${r[6] && r[6] !== 'unknown' && r[6] !== 'park' ? ` · ${esc(r[6])}` : ''}</span></span><span class="quiet">${me ? `${(distanceM(me, c) / 1609.344).toFixed(0)} mi` : ''}</span></button>`;
+    return `<button class="row searchrow" data-searchhit="${i}"><span class="grow"><b>${esc(r[0])}</b><span class="quiet">${r[5].startsWith('PARK:') ? 'OHV park' : r[5].startsWith('RIDER:') ? 'Rider trail' : SRC_SHORT[r[5].split(':')[0]] ?? 'Trail'}${ACCESS_TEXT[r[6]] ? ` · ${ACCESS_TEXT[r[6]]}` : ''}</span></span><span class="quiet">${me ? `${(distanceM(me, c) / 1609.344).toFixed(0)} mi` : ''}</span></button>`;
   }).join('') + more;
 }
 async function runSearch() {
@@ -4308,7 +4430,7 @@ function rideShapeSvg(ride: Track, w: number, h: number, stroke = '#A3E635'): st
 let recapRide: Track | null = null;
 function rideRecap(ride: Track, badges = 0) {
   recapRide = ride;
-  const f = recapFigures(ride), hm = (m: number) => `${Math.floor(m / 60)}h ${m % 60}m`;
+  const f = recapFigures(ride), hm = (m: number) => fmtDur(m * 60000);
   const cell = (v: string, l: string) => `<div><b>${v}</b><span>${l}</span></div>`;
   sheet(`<h3>Ride recap</h3>
     <button class="ridename" data-act2="ridename" aria-label="Name this ride"><b>${ride.named ? esc(ride.name) : 'Name this ride'}</b>${inl(ICONS.pencil)}</button>
@@ -4319,7 +4441,10 @@ function rideRecap(ride: Track, badges = 0) {
       ${cell(hm(f.stopped), 'stopped')}${cell(`${f.avg.toFixed(0)} mph`, 'avg moving')}${cell(`${f.top.toFixed(0)} mph`, 'top speed')}
       ${cell(`▲${f.climb.toLocaleString()} ft`, 'climbed')}${f.steep != null ? cell(`${Math.round(f.steep)}%`, 'steepest grade') : ''}${badges ? cell(String(badges), `new badge${badges > 1 ? 's' : ''}`) : ''}
     </div>
-    <div class="btns"><button class="primary" data-act2="recapshare">${inl(ICONS.download)} Share as picture</button><button data-act2="recaptrail">${inl(ICONS.pencil)} Make trails</button>${badges ? '<button data-act2="seebadges">See badges</button>' : ''}</div>`);
+    <div class="btns"><button class="primary" data-act2="recapshare">${inl(ICONS.download)} Share as picture</button>${badges ? '<button data-act2="seebadges">See badges</button>' : ''}</div>
+    <div class="btns"><button data-act2="rideshow">${inl(ICONS.target)} Show on map</button><button data-act2="ridechart">${inl(ICONS.chart)} Climb chart</button></div>
+    <div class="btns"><button data-act2="recaptrail">${inl(ICONS.pencil)} Make trails</button><button data-act2="ridegpx">${inl(ICONS.download)} Save as GPX file</button></div>
+    <div class="btns"><button class="danger" data-act2="rideask">Delete ride</button></div>`);
 }
 async function shareRecap() {
   const ride = recapRide; if (!ride) return;
@@ -4335,7 +4460,7 @@ async function shareRecap() {
   img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(rideShapeSvg(ride, 936, 620).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ').replace('width="100%"', 'width="936" height="620"').replace('stroke-width="3.5"', 'stroke-width="9"'))}`;
   await new Promise(r => { img.onload = r; img.onerror = r; });
   g.drawImage(img, 72, 230, 936, 620);
-  const cells: [string, string][] = [[`${f.miles.toFixed(1)} mi`, 'distance'], [`${Math.floor(f.moving / 60)}h ${f.moving % 60}m`, 'moving'], [`▲${f.climb.toLocaleString()} ft`, 'climbed'], [`${f.top.toFixed(0)} mph`, 'top speed']];
+  const cells: [string, string][] = [[`${f.miles.toFixed(1)} mi`, 'distance'], [fmtDur(f.moving * 60000), 'moving'], [`▲${f.climb.toLocaleString()} ft`, 'climbed'], [`${f.top.toFixed(0)} mph`, 'top speed']];
   cells.forEach(([v, l], i) => {
     const x = 72 + (i % 2) * 480, y = 960 + Math.floor(i / 2) * 170;
     g.fillStyle = '#fff'; g.font = '800 84px "Barlow Condensed", sans-serif'; g.fillText(v, x, y);
@@ -4608,7 +4733,7 @@ function groupRecap(gid: string) {
   const riders = [...new Set([...Object.keys(miles), ...names.keys()])];
   const gap = store.get<{ m: number; behind: string; at: number } | null>(`traillink.maxgap.${gid}`, null);
   const helps = thread.filter(m => m.kind === 'help'), spots = thread.filter(m => m.kind === 'location' || (m.lat != null && m.kind !== 'help'));
-  const regroups = thread.filter(m => /regroup|stopping|wait for me/i.test(m.body ?? ''));
+  const regroups = thread.filter(m => /regroup|stopping|wait for me|^(fuel|lunch|scenic) stop$|^broke down$/i.test(m.body ?? ''));
   const first = thread[0]?.createdAt ?? thread[0]?.sentAt, last = thread.at(-1)?.createdAt ?? thread.at(-1)?.sentAt;
   sheet(`<h3>${esc(name)}: recap</h3>
     <p class="quiet">${log ? new Date(log.joinedAt).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) : 'This ride'}${first && last ? ` · ${new Date(first).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}–${new Date(last).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}</p>

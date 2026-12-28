@@ -103,13 +103,13 @@ const UTV_TEXT: Record<string, string> = {
   limited: 'Open to UTVs, with restrictions',
   narrow: 'Only vehicles 50" wide or less',
   street: 'Highway-legal vehicles only (a street-legal UTV may qualify)',
-  closed: 'Closed to OHVs',
-  unknown: 'No legal designation in our data',
+  closed: 'Closed to off-road vehicles',
+  unknown: 'We don\'t know the rules here. Check before you ride.',
 };
 const SRC_TEXT: Record<string, string> = {
   USFS: 'Forest Service Motor Vehicle Use Map',
   BLM: 'BLM travel plan',
-  OSM: 'OpenStreetMap (community-mapped)',
+  OSM: 'OpenStreetMap (mapped by volunteers)',
 };
 
 export interface RatingInfo {
@@ -127,11 +127,11 @@ export function ratingHtml(tid: string | undefined, r: RatingInfo): string {
   const ratersRig = score?.rig ?? null;
   const rigRow = !score ? ''
     : rig ? `<div><span class="tp-k">Your ${esc(rig.name)}</span> ${chip(rig.value)} <span class="tp-n">${
-        rig.shift < 0 ? '<b class="shift easier">▼ easier for your rig</b>' : rig.shift > 0 ? '<b class="shift harder">▲ harder for your rig</b>' : 'about the same for your rig'}</span>
-        <div class="tp-n">Forecast. Riders rated it in ${ratersRig == null ? `rigs we assume are stock` : `${rigClass(ratersRig).toLowerCase()} rigs on average (${ratersRig}/10)`}.</div></div>`
-    : `<div class="tp-n"><button class="link" data-act="garage">Add your vehicle to the Garage</button> to see how hard it'll be in your rig.</div>`;
+        rig.shift < 0 ? '<b class="shift easier">▼ easier for your vehicle</b>' : rig.shift > 0 ? '<b class="shift harder">▲ harder for your vehicle</b>' : 'about the same for your vehicle'}</span>
+        <div class="tp-n">Our estimate. Riders rated it in ${ratersRig == null ? 'vehicles we take to be stock' : `mostly ${rigClass(ratersRig).toLowerCase()} vehicles (${ratersRig}/10)`}.</div></div>`
+    : `<div class="tp-n"><button class="link" data-act="garage">Add your vehicle</button> to see how hard it'll be in it.</div>`;
   return `<div class="tp-rate">
-    <div><span class="tp-k">Riders say</span> ${score ? `${chip(score.avg)} <span class="tp-n">${online ? `${score.count} rating${score.count === 1 ? '' : 's'}` : 'your rating only, until riders are connected'}</span>` : '<span class="tp-n">Not rated yet</span>'}</div>
+    <div><span class="tp-k">Riders say</span> ${score ? `${chip(score.avg)} <span class="tp-n">${online ? `${score.count} rating${score.count === 1 ? '' : 's'}` : 'your rating only, until you sign in'}</span>` : '<span class="tp-n">Not rated yet</span>'}</div>
     ${rigRow}
     <div><span class="tp-k">You say</span> ${mine ? chip(mine) : '<span class="tp-n">Not rated</span>'}</div>
     <button class="primary" data-rate="${esc(tid)}">${mine ? 'Change my rating' : 'Rate difficulty'}</button>
@@ -153,13 +153,13 @@ export function trailPopupHtml(p: Record<string, string>, r: RatingInfo = { onli
     <dl>${rows.filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
     ${r.rig && r.rig.widthIn > 50 && p.utv === 'narrow' ? `<p class="warn">Your ${esc(r.rig.name)} is too wide for this trail (50" and under only).</p>` : ''}
     ${ratingHtml(p.tid, r)}
-    <div class="tp-src">Source: ${esc(SRC_TEXT[p.src] ?? p.src)}. ${p.src === 'OSM' ? 'Not an official designation, and it may cross private land: ride only where you have the right or permission.' : 'Follow posted signs; they take priority.'}</div>`;
+    <div class="tp-src">Source: ${esc(SRC_TEXT[p.src] ?? p.src)}. ${p.src === 'OSM' ? 'Not official, and it may cross private land: ride only where you\'re allowed to.' : 'Follow posted signs; they take priority.'}</div>`;
 }
 
 export function difficultyLegendHtml(): string {
   const sw = (c: string, label: string) => `<span class="lg"><svg viewBox="0 0 34 8" aria-hidden="true"><line x1="2" y1="4" x2="32" y2="4" stroke="${c}" stroke-width="4" stroke-linecap="round"/></svg>${label}</span>`;
   return `<div class="legend">${sw(BAND_COLORS.Easy, 'Easy 1–3')}${sw(BAND_COLORS.Moderate, 'Moderate 4–5')}${sw(BAND_COLORS.Difficult, 'Difficult 6–7')}${sw(BAND_COLORS.Extreme, 'Extreme 8–10')}${sw(UNRATED_COLOR, 'Not rated')}</div>
-    <p class="quiet">Dashed lines: only narrow vehicles, highway-legal vehicles, or closed to OHVs. Tap for details.</p>`;
+    <p class="quiet">Dashed lines: only narrow vehicles, highway-legal vehicles, or closed to off-road vehicles. Tap one for details.</p>`;
 }
 
 /** The voting sheet: ten levels with what each means. */
@@ -179,7 +179,7 @@ export function legendHtml(): string {
     ${item(UTV_COLORS.limited, 'UTVs, with limits')}
     ${item(UTV_COLORS.narrow, '50" and under only', true)}
     ${item(UTV_COLORS.street, 'Highway-legal only', true)}
-    ${item(UTV_COLORS.closed, 'Closed to OHVs', true)}
-    ${item(UTV_COLORS.unknown, 'Community-mapped (OSM)', false, true)}
+    ${item(UTV_COLORS.closed, 'Closed to off-road vehicles', true)}
+    ${item(UTV_COLORS.unknown, 'Rules not known (mapped by volunteers)', false, true)}
   </div>`;
 }

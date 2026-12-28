@@ -32,5 +32,6 @@ test('riding off clears fuel and lunch, only after a real stop', () => {
   assert.equal(run('Fuel stop', [[8, 300], [0, 300], [8, 60]]), 630);     // stopped, then rode off
   assert.equal(run('Lunch stop', [[0, 600], [1.2, 120], [0, 60]]), null); // walking around
   assert.equal(run('Fuel stop', [[8, 60], [0, 20], [8, 300]]), null);     // a short pause at a gate
+  assert.equal(run('Scenic stop', [[0, 300], [8, 60]]), 330);
   assert.equal(run('Broke down', [[0, 600], [8, 600]]), null);            // being towed
 });

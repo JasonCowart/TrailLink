@@ -1,15 +1,15 @@
-// Rider status: Fuel stop / Lunch stop / Broke down. A status is an ordinary group message, so it waits for signal,
+// Rider status: Fuel stop / Lunch stop / Scenic stop / Broke down. A status is an ordinary group message, so it waits for signal,
 // notifies phones and reaches older versions like any other. A rider's newest status message is where they stand now.
 import type { ChatMessage } from './messages.ts';
 
-export type StatusKind = 'fuel' | 'lunch' | 'broke';
-export const STATUS_TEXT: Record<StatusKind, string> = { fuel: 'Fuel stop', lunch: 'Lunch stop', broke: 'Broke down' };
+export type StatusKind = 'fuel' | 'lunch' | 'scenic' | 'broke';
+export const STATUS_TEXT: Record<StatusKind, string> = { fuel: 'Fuel stop', lunch: 'Lunch stop', scenic: 'Scenic stop', broke: 'Broke down' };
 export const ROLLING = 'Rolling again';
 export interface RiderStatus { kind: StatusKind; text: string; at: number; msg: ChatMessage }
 
 const HOUR = 3600e3;
 /** Forgotten statuses go away by themselves. */
-const LASTS: Record<StatusKind, number> = { fuel: 2 * HOUR, lunch: 3 * HOUR, broke: 12 * HOUR };
+const LASTS: Record<StatusKind, number> = { fuel: 2 * HOUR, lunch: 3 * HOUR, scenic: 2 * HOUR, broke: 12 * HOUR };
 const KINDS = Object.keys(STATUS_TEXT) as StatusKind[];
 export const statusKind = (m: Pick<ChatMessage, 'kind' | 'body'>): StatusKind | undefined => m.kind === 'quick' ? KINDS.find(k => STATUS_TEXT[k] === m.body) : undefined;
 
@@ -26,7 +26,7 @@ export function riderStatuses(thread: ChatMessage[], now = Date.now()): Map<stri
   return out;
 }
 
-/** Notices when a rider with a fuel or lunch status has stopped and then ridden off, so nobody has to remember to clear it.
+/** Notices when a rider with a fuel, lunch or scenic status has stopped and then ridden off, so nobody has to remember to clear it.
  *  Setting it on the way to the gas station is fine: riding only counts after a stop. Broke down is never cleared
  *  this way (being towed looks just like riding). */
 export class RollingWatch {

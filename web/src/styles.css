@@ -1274,7 +1274,7 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 
 /* Rider status: fuel stop, lunch stop, broke down */
 .st, .rstat, .mystat, button.statmark { --sc: #B45309; }
-:is(.st, .rstat, .mystat, button.statmark).lunch { --sc: #15803D; } :is(.st, .rstat, .mystat, button.statmark).broke { --sc: #DC2626; }
+:is(.st, .rstat, .mystat, button.statmark).lunch { --sc: #15803D; } :is(.st, .rstat, .mystat, button.statmark).broke { --sc: #DC2626; } :is(.st, .rstat, .mystat, button.statmark).scenic { --sc: #0E7490; }
 .statrow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .statrow button { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 64px; padding: 8px 4px; font-size: 14px; font-weight: 700; }
 .statrow svg { stroke: var(--sc); }
@@ -1297,3 +1297,18 @@ button.statmark svg { stroke: #fff; flex: none; }
 @media (orientation: portrait) and (max-width: 520px) { #mapwrap.chatopen #btn-riders { visibility: hidden; } } /* Report sits there while the chat is open */
 /* Regular iPhones sideways have the tabs along the bottom: the side buttons go two by two, clear of Report. */
 @media (orientation: landscape) and (max-height: 520px) and (max-width: 899px) { #mapwrap .fabs { display: grid; grid-template-columns: auto auto; } }
+
+/* Stopped? on the map, back-by times, following from home */
+button.stopchip { background: #B45309 !important; color: #fff !important; } button.stopchip.lunch { background: #15803D !important; } button.stopchip.scenic { background: #0E7490 !important; } button.stopchip.broke { background: #DC2626 !important; }
+button.stopchip svg, button.backchip svg { stroke: #fff; flex: none; } button.backchip.late { background: #DC2626 !important; color: #fff !important; }
+:is(.rstat, .mystat).back { --sc: #1D4ED8; }
+button.wide { width: 100%; min-height: 46px; margin: 10px 0 2px; font-weight: 700; } button.wide svg { vertical-align: -4px; }
+.bbwarn { margin: 8px 0; padding: 8px 12px; border-radius: 12px; font-size: 14px; background: color-mix(in srgb, #F59E0B 18%, var(--paper)); }
+.statrow button .quiet { font-weight: 500; }
+#helpbanner.bb { background: rgba(153, 27, 27, .95) !important; } #helpbanner.bb.mine { background: rgba(120, 53, 15, .95) !important; }
+#helpbanner.bb .hbtext small { display: block; }
+#helpbanner .bbt b, #helpbanner .bbt small { white-space: normal; }
+@media (max-width: 520px) { #helpbanner.bb.mine .hbbeacon { display: none; } #helpbanner.bb button { padding: 0 10px; } }
+.stopsheet h3 + .quiet { display: none; }
+.statrow.four { grid-template-columns: repeat(2, 1fr); }
+@media (min-width: 700px) { .statrow.four { grid-template-columns: repeat(4, 1fr); } }

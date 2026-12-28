@@ -11,7 +11,7 @@ Project "UTV Application", doc `claude/traillink-decisions.md` (ask Jason to pas
   (NWS weather + hourly charts), `rain.ts` (RainViewer radar), `speeds.ts` (trail speeds), `plan.ts` (ride plans, USGS climbs), `daylight.ts` (turn-back time), `status.ts` (rider status, read from chat messages), `groupline.ts` (who is ahead/behind; pretend rides in `tests/groupline.test.ts`), `getout.ts` (Get me out
   routing), `compass.ts`, `radar.ts` (Halo radar), `voice.ts`, `photos.ts`, `badges.ts`, `profile.ts` (elevation).
   `web/public/sw.js` = service worker (offline).
-- `supabase/` — `schema.sql` (= 001) + numbered SQL migrations (002…026; all re-runnable), `test-*.sql` checks, `functions/` (Edge Functions: push, demo).
+- `supabase/` — `schema.sql` (= 001) + numbered SQL migrations (002…027; all re-runnable), `test-*.sql` checks, `functions/` (Edge Functions: push, demo).
 - `data/` — trail data build, runs on this Windows laptop with plain Node (no Linux tools, no packages):
   `build-local.mjs` runs it all (≈20 min; OSM files cached in `data/cache/`, output `data/out/tiles/`, ~30k files,
   ~126 MB). Parts: `osm.mjs` (reads .osm.pbf, replaces osmium), `tiles.mjs` (vector tiles, replaces tippecanoe),
@@ -38,6 +38,8 @@ Project "UTV Application", doc `claude/traillink-decisions.md` (ask Jason to pas
 
 ## Working rules (important)
 - Build and test **locally**. Never use GitHub Actions as a test machine; outside data checks run on this laptop.
+- Before a publish, open the app signed in with a saved group too (`tests/browser/startup.mjs`): start-up errors do not show in a fresh or pretend session.
+- Before a publish, also run `npm test` on a clean copy (git clone + `npm ci --prefix web`): the laptop has packages a fresh machine lacks. `ci.yml` runs only by hand.
 - Push to GitHub **only when Jason says "publish"**, one finished change at a time. No polling loops on runs.
   Trail data: at most weekly.
 - **Keys:** Jason types every key/password himself into a hidden terminal prompt (`scripts/secret.mjs`). Never ask
@@ -63,7 +65,7 @@ Project "UTV Application", doc `claude/traillink-decisions.md` (ask Jason to pas
 - Local trail test: copy `data/out/tiles` to `web/public/trails` (gitignored), test, then delete it before publishing.
 
 ## State (2026-12-27)
-- Live app (GitHub Pages) = `main`, published 2026-12-27 (rider status, ride plans, one-tap offline download, daylight warning, iPad climb chart; before that: clean ride screen + sideways dashboard: `updateClean()` / `updateDash()` in `main.ts`, hold-to-talk microphone fix, pins land under the crosshair, hourly weather charts, laptop/iPad weather button,
+- Live app (GitHub Pages) = `main`, published 2026-12-27 (back-by times + overdue alerts, following from home, Stopped? button, rider status, ride plans, one-tap offline download, daylight warning, iPad climb chart; before that: clean ride screen + sideways dashboard: `updateClean()` / `updateDash()` in `main.ts`, hold-to-talk microphone fix, pins land under the crosshair, hourly weather charts, laptop/iPad weather button,
   offline after one visit). This laptop pushes with Git Credential Manager (Jason signed in).
 - Plan and to-do order: `docs/ideas.md` ("First: settle the setup", one item at a time).
 - Next ideas Jason has approved or is weighing: trail speeds phase 2 (fastest Get me out, color trails by speed),

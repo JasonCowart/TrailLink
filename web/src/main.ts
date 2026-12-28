@@ -74,6 +74,7 @@ const ICONS = {
   thumb: ico('<path d="M7 11v9H4v-9z"/><path d="M7 11l4-7c1.4 0 2.3 1.1 2 2.4L12.4 10H18a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 16.8 20H7"/>'),
   fuel: ico('<path d="M5 21V5a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v16M3.5 21h12M5 11h9"/><path d="M14 13h2a1.5 1.5 0 0 1 1.5 1.5V17a1.5 1.5 0 0 0 3 0V9l-3-3"/>'),
   lunch: ico('<path d="M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21v-7h-3V8c0-3 1.5-5 3-5z"/>'),
+  scenic: ico('<path d="M2.5 19 9 7.5l4 7 2.5-4 6 8.5z"/><circle cx="17.5" cy="5.5" r="2"/>'),
   broke: ico('<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-8 8l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 8-8z"/>'),
   check: ico('<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/>'),
   medal: ico('<path d="M12 2.8l7.5 4.3v8.6L12 20l-7.5-4.3V7.1z"/><path d="M12 7.8l1.3 2.7 2.9.4-2.1 2 .5 2.9-2.6-1.4-2.6 1.4.5-2.9-2.1-2 2.9-.4z"/>'),
@@ -775,15 +776,15 @@ setInterval(maybeSharePosition, 30000);
 
 function memberRow(m: GroupMember): string {
   const me = m.riderId === community.session?.user.id;
-  const where = me ? (m.sharing ? 'Sharing your location' : 'Not sharing')
+  const where = m.watching ? 'Following from home' : me ? (m.sharing ? 'Sharing your location' : 'Not sharing')
     : !m.sharing ? 'Not sharing location'
     : !m.pos ? 'Sharing, waiting for a position'
     : `${state.pos ? `${(distanceM(state.pos, m.pos) / 1609.344).toFixed(1)} mi ${compass(bearingDeg(state.pos, m.pos))} · ` : ''}seen ${ago(m.pos.at)}`;
   const st = statusOf(m.riderId);
   const stale = m.pos && Date.now() - Date.parse(m.pos.at) > STALE_MIN * 60000;
   return `<div class="row member"><span class="avatar${m.sharing && m.pos && !stale ? ' live' : ''}">${esc(initials(m.name))}</span>
-    <div class="grow"><b>${esc(m.name)}${me ? ' (you)' : ''}</b>${st ? `<div class="rstat ${st.kind}">${inl(ICONS[st.kind], 15)} ${st.text} · ${ago(st.msg.sentAt)}</div>` : ''}<div class="quiet">${where}</div></div>
-    ${!me && m.sharing && m.pos ? `<button class="ibtn" data-rider="${m.riderId}" aria-label="Show ${esc(m.name)} on map">${ICONS.target}</button>` : ''}</div>`;
+    <div class="grow"><b>${esc(m.name)}${me ? ' (you)' : ''}</b>${st ? `<div class="rstat ${st.kind}">${inl(ICONS[st.kind], 15)} ${st.text} · ${ago(st.msg.sentAt)}</div>` : ''}${backLine(m)}<div class="quiet">${where}</div></div>
+    ${!me && !m.sharing && m.back?.late && m.back.spot ? `<button class="ibtn" data-bbgo="${m.riderId}" aria-label="Show where ${esc(m.name)} was last">${ICONS.target}</button>` : ''}${!me && m.sharing && m.pos ? `<button class="ibtn" data-rider="${m.riderId}" aria-label="Show ${esc(m.name)} on map">${ICONS.target}</button>` : ''}</div>`;
 }
 
 const pretendButton = () => import.meta.env.DEV ? '<div class="btns"><button data-pretend>Use the pretend group (test version only)</button></div>' : '';
@@ -796,22 +797,26 @@ function groupHtml(compact: boolean): string {
       <div class="btns"><button class="primary" ${state.groupBusy ? 'disabled' : ''}>Start group</button></div></form>
     <div class="btns"><button data-act="groupscan">${inl(ICONS.qr)} Scan a group's QR code</button></div>
     <form id="groupjoin" class="form"><label>Or type the code<input name="code" required maxlength="8" autocapitalize="characters" autocomplete="off" placeholder="6-letter code" style="text-transform:uppercase;letter-spacing:3px"></label>
+      <label class="tg small"><span>I'm not riding, just following from home</span><input type="checkbox" name="follow"></label>
       <div class="btns"><button ${state.groupBusy ? 'disabled' : ''}>Join group</button></div></form>${err}${pretendButton()}${compact ? '' : rideLogHtml()}`;
   const me = community.session?.user.id;
   const members = [...community.members].sort((a, b) => (a.riderId === me ? -1 : b.riderId === me ? 1 : a.name.localeCompare(b.name)));
-  const sharingCount = members.filter(m => m.sharing).length;
+  const sharingCount = members.filter(m => m.sharing).length, home = members.filter(m => m.watching), riding = members.filter(m => !m.watching), watching = community.watching;
   return `<h2>${esc(g.name)}</h2>
     <div class="row"><div class="grow"><div class="quiet">Join code</div><b class="code">${esc(g.code)}</b></div><button class="ibtn" data-act="groupqr" aria-label="Show QR code to join" title="QR code">${ICONS.qr}</button><button data-act="groupshare">Share</button></div>
-    <label class="tg"><span><b>Share my location</b><br><span class="quiet">${community.sharing ? 'The group can see where you are.' : 'Off: the group can\'t see you.'}</span></span>
-      <input type="checkbox" data-set="sharing" ${community.sharing ? 'checked' : ''} ${state.groupBusy ? 'disabled' : ''}></label>
+    ${watching ? followHtml() : ''}
+    ${watching ? '' : `<label class="tg"><span><b>Share my location</b><br><span class="quiet">${community.sharing ? 'The group can see where you are.' : 'Off: the group can\'t see you.'}</span></span>
+      <input type="checkbox" data-set="sharing" ${community.sharing ? 'checked' : ''} ${state.groupBusy ? 'disabled' : ''}></label>`}
     ${err}
-    ${statusPicker()}
+    ${watching ? '' : statusPicker() + backHtml()}
     ${compact ? '' : `<div class="btns"><button data-openchat>${inl(ICONS.chat)} Group chat</button></div>
-    ${chat.pushSupported ? `<label class="tg small"><span>${inl(ICONS.bell, 16)} Notify me of new messages</span><input type="checkbox" data-set="pushOn" ${chat.pushOn ? 'checked' : ''}></label>` : ''}`}
-    <p class="quiet" style="margin:12px 0 4px"><b>Riders (${members.length})</b> · ${sharingCount} sharing${community.groupUpdated ? ` · updated ${ago(community.groupUpdated)}` : ''}${navigator.onLine ? '' : ' · no signal'}</p>
-    ${members.map(memberRow).join('') || '<p class="quiet">Loading…</p>'}
+    ${chat.pushSupported && !watching ? `<label class="tg small"><span>${inl(ICONS.bell, 16)} Notify me of new messages</span><input type="checkbox" data-set="pushOn" ${chat.pushOn ? 'checked' : ''}></label>` : ''}`}
+    <p class="quiet" style="margin:12px 0 4px"><b>Riders (${riding.length})</b> · ${sharingCount} sharing${community.groupUpdated ? ` · updated ${ago(community.groupUpdated)}` : ''}${navigator.onLine ? '' : ' · no signal'}</p>
+    ${riding.map(memberRow).join('') || (home.length ? '<p class="quiet">Nobody is riding yet.</p>' : '<p class="quiet">Loading…</p>')}
+    ${home.length ? `<p class="quiet" style="margin:12px 0 4px"><b>Following from home (${home.length})</b></p>${home.map(memberRow).join('')}` : ''}
+    ${watching ? '' : `<label class="tg small"><span>I'm not riding, just following from home</span><input type="checkbox" data-set="watching" ${state.groupBusy ? 'disabled' : ''}></label>`}
     <div class="btns">${compact ? '' : '<button data-act="grouprefresh">Refresh</button>'}<button data-grouprecap="${g.id}">Ride recap</button><button class="danger" data-act="groupleave">Leave group</button></div>
-    ${compact ? '' : checklistHtml()}
+    ${compact || watching ? '' : checklistHtml()}
     ${compact ? '' : testRidersHtml()}
     ${compact ? '' : rideLogHtml()}`;
 }
@@ -991,8 +996,10 @@ new ResizeObserver(() => { if (helpBanner.offsetHeight) $('#mapwrap').style.setP
 const helpMarkers = new Map<string, maplibregl.Marker>();
 function drawHelp() {
   const helps = community.signedIn ? chat.activeHelps(community.group?.id) : [];
-  const wa = helps.length ? null : bannerAlert();
-  $('#mapwrap').classList.toggle('helpon', helps.length > 0 || !!wa);
+  const bb = helps.length ? null : backBanner();
+  const wa = helps.length || bb ? null : bannerAlert();
+  $('#mapwrap').classList.toggle('helpon', helps.length > 0 || !!bb || !!wa);
+  helpBanner.classList.toggle('bb', !!bb);
   helpBanner.classList.toggle('wx', !!wa);
   helpBanner.classList.remove('warn', 'watch', 'advisory');
   if (wa) {
@@ -1003,7 +1010,8 @@ function drawHelp() {
   // My alert was cleared (I'm OK, maybe on another phone): my SOS pins stop strobing.
   if (sosStrobing && !myHelpActive()) sosOkAll();
   sosStrobing = myHelpActive();
-  if (!wa) helpBanner.hidden = !helps.length;
+  if (!wa) helpBanner.hidden = !helps.length && !bb;
+  if (bb) { helpBanner.classList.toggle('mine', bb.mine); if (helpBanner.dataset.bb !== bb.html || !helpBanner.querySelector('.bbt')) { helpBanner.dataset.bb = bb.html; helpBanner.innerHTML = bb.html; } }
   if (helps.length) {
     const h = helps[0], mine = h.riderId === community.uid, at = helpSpot(h);
     const where = !mine && at && state.pos ? ` · ${(distanceM(state.pos, at) / 1609.344).toFixed(1)} mi ${compass(bearingDeg(state.pos, at))}` : '';
@@ -1029,6 +1037,7 @@ function drawHelp() {
 }
 helpBanner.addEventListener('click', e => {
   const t = e.target as HTMLElement;
+  if (helpBanner.classList.contains('bb')) return; // its buttons work by themselves
   if (helpBanner.classList.contains('wx')) {
     const x = t.closest<HTMLElement>('[data-wxclose]');
     if (x) { wxHidden.add(x.dataset.wxclose!); store.set('wxHidden', [...wxHidden].slice(-30)); drawHelp(); return; }
@@ -1278,13 +1287,13 @@ const statusOf = (riderId: string | null | undefined): RiderStatus | undefined =
 const STATUS_KINDS = Object.keys(STATUS_TEXT) as StatusKind[];
 function statusChips(): string {
   const mine = statusOf(community.uid);
-  return `${mine ? `<button class="qchip rolling" data-status="rolling">${inl(ICONS.check, 15)} ${ROLLING}</button>` : ''}${STATUS_KINDS.filter(k => k !== mine?.kind).map(k => `<button class="qchip st ${k}" data-status="${k}">${inl(ICONS[k], 15)} ${STATUS_TEXT[k]}</button>`).join('')}`;
+  return `${mine ? `<button class="qchip rolling" data-rstat="rolling">${inl(ICONS.check, 15)} ${ROLLING}</button>` : ''}${STATUS_KINDS.filter(k => k !== mine?.kind).map(k => `<button class="qchip st ${k}" data-rstat="${k}">${inl(ICONS[k], 15)} ${STATUS_TEXT[k]}</button>`).join('')}`;
 }
 /** In the group panel: my status, or the three buttons. */
 function statusPicker(): string {
   const mine = statusOf(community.uid);
-  if (mine) return `<div class="mystat ${mine.kind}">${inl(ICONS[mine.kind], 22)}<div class="grow"><b>You: ${mine.text}</b><span class="quiet">${mine.msg.pending ? 'Waiting for signal to tell the group' : `Your group sees this · ${ago(mine.msg.sentAt)}`}</span></div><button data-status="rolling">${ROLLING}</button></div>`;
-  return `<p class="quiet" style="margin:10px 0 4px"><b>Stopped? Tell the group</b></p><div class="statrow">${STATUS_KINDS.map(k => `<button class="st ${k}" data-status="${k}">${inl(ICONS[k], 24)}${STATUS_TEXT[k]}</button>`).join('')}</div>`;
+  if (mine) return `<div class="mystat ${mine.kind}">${inl(ICONS[mine.kind], 22)}<div class="grow"><b>You: ${mine.text}</b><span class="quiet">${mine.msg.pending ? 'Waiting for signal to tell the group' : `Your group sees this · ${ago(mine.msg.sentAt)}`}</span></div><button data-rstat="rolling">${ROLLING}</button></div>`;
+  return `<p class="quiet" style="margin:10px 0 4px"><b>Stopped? Tell the group</b></p><div class="statrow four">${STATUS_KINDS.map(k => `<button class="st ${k}" data-rstat="${k}">${inl(ICONS[k], 24)}${STATUS_TEXT[k]}</button>`).join('')}</div>`;
 }
 function setStatus(k: StatusKind | 'rolling') {
   const mine = statusOf(community.uid);
@@ -1294,7 +1303,8 @@ function setStatus(k: StatusKind | 'rolling') {
   const wait = navigator.onLine ? '' : ' It goes out when you have signal.';
   toast(k === 'rolling' ? `You're rolling again. Status cleared.${wait}` : k === 'broke' ? `Told the group you broke down${state.pos ? ' and where you are' : ''}.${wait} In danger? Hold SOS.` : `Told the group: ${STATUS_TEXT[k]}.${wait}`);
 }
-document.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-status]'); if (b) setStatus(b.dataset.status as StatusKind | 'rolling'); });
+document.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-rstat]'); if (!b) return; setStatus(b.dataset.rstat as StatusKind | 'rolling'); if (b.closest('.stopsheet')) closeSheet(); });
+document.addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-stopped]')) sheet(`<div class="stopsheet"><h3>${statusOf(community.uid) ? 'Your status' : 'Stopped?'}</h3>${statusPicker()}<p class="quiet">Your group gets a message and sees it on the map. Fuel, lunch and scenic stops clear by themselves when you ride off.</p></div>`); });
 const rolling = new RollingWatch();
 /** Back on the trail after fuel or lunch: clear it for the rider. */
 function watchRolling() {
@@ -1324,6 +1334,109 @@ function drawStatus() {
   for (const [id, mk] of statusMarkers) if (!keep.has(id)) { mk.remove(); statusMarkers.delete(id); }
 }
 
+// ---- Back by: a rider says when they expect to be back. At that time the app asks; 30 minutes later whoever follows from
+// home gets an alert. The clock runs in the database (027-back-by.sql), so it works with a dead phone or no signal.
+const LATE_AFTER = 30 * 60e3;
+const dayTime = (iso: string) => { const d = new Date(iso), days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5); return `${timeOf(iso)}${days === 1 ? ' tomorrow' : days > 1 ? ` ${d.toLocaleDateString([], { weekday: 'short' })}` : ''}`; };
+const shortName = (n: string) => esc(n.replace(/\s*\(test\)/, ''));
+const names = (l: GroupMember[]) => { const n = l.map(m => shortName(m.name)); return n.length < 2 ? n.join('') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`; };
+function backLine(m: GroupMember): string {
+  const b = m.riderId === community.uid ? community.myBack : m.back; if (!b) return '';
+  return b.late ? `<div class="rstat broke">${inl(ICONS.warn, 15)} Overdue: said back by ${dayTime(b.by)}</div>` : `<div class="rstat back">${inl(ICONS.flag, 15)} Back by ${dayTime(b.by)}</div>`;
+}
+/** Who would be told, and whether their phones can hear it. */
+function whoIsTold(): string {
+  const others = community.members.filter(m => m.riderId !== community.uid), home = others.filter(m => m.watching), to = home.length ? home : others;
+  const ok = to.filter(m => community.alertReady.includes(m.riderId)), not = to.filter(m => !community.alertReady.includes(m.riderId));
+  if (!to.length) return '<p class="bbwarn">Nobody else is in this group yet, so nobody would be alerted. Share the code with someone at home.</p>';
+  return `${ok.length ? `<p class="quiet">${names(ok)} ${ok.length > 1 ? 'get' : 'gets'} an alert if you haven't tapped "I'm back" 30 minutes after your time.</p>` : ''}${not.length && (home.length || !ok.length) ? `<p class="bbwarn">${names(not)} ${not.length > 1 ? 'haven\'t' : 'hasn\'t'} turned on notifications, so an alert can't reach them. Ask them to turn on alerts in the Group tab.</p>` : ''}${home.length ? '' : '<p class="quiet">Nobody is following from home, so the other riders would be told.</p>'}`;
+}
+function backHtml(): string {
+  const b = community.myBack, wait = community.backWaiting;
+  if (!b) return `${wait ? '<p class="bbwarn">"I\'m back" is waiting for signal. Until it gets through, an overdue alert can still go out.</p>' : ''}<button class="wide" data-bbset>${inl(ICONS.flag, 18)} Set a back-by time</button>`;
+  return `<div class="mystat ${b.late ? 'broke' : 'back'}">${inl(ICONS.flag, 22)}<div class="grow"><b>Back by ${dayTime(b.by)}</b><span class="quiet">${b.late ? 'Overdue alert sent' : wait ? 'Not on yet: waiting for signal' : 'Tap when you\'re off the trail'}</span></div><button data-bbback>I'm back</button></div>
+    <div class="btns"><button data-bbset>Change the time</button></div>${wait ? '<p class="bbwarn">Nobody will be alerted by this time until your phone has signal.</p>' : whoIsTold()}`;
+}
+/** For someone following from home. */
+function followHtml(): string {
+  const on = chat.pushOn;
+  return `<div class="mystat back">${inl(ICONS.bell, 22)}<div class="grow"><b>You're following from home</b><span class="quiet">You see the riders who share their location, and the chat. You're not on the map.</span></div></div>
+    ${chat.pushSupported ? `<label class="tg"><span><b>Alerts on this phone</b><br><span class="quiet">When someone is overdue or presses SOS. Works with the app closed.</span></span><input type="checkbox" data-set="pushOn" ${on ? 'checked' : ''}></label>
+    <label class="tg"><span>Also notify me of chat messages</span><input type="checkbox" data-set="chatAlerts" ${community.mySelf?.chatAlerts ? 'checked' : ''} ${on && !state.groupBusy ? '' : 'disabled'}></label>` : '<p class="bbwarn">This browser can\'t get alerts. On iPhone, add TrailLink to the Home Screen and open it from there.</p>'}
+    <div class="btns"><button class="primary" data-bball>${inl(ICONS.target)} Show everyone on the map</button><button data-bbride>I'm riding</button></div>`;
+}
+function backChip(): string {
+  const b = community.signedIn && community.group && !rideMode ? community.myBack : undefined;
+  return b ? `<button class="statpill backchip${b.late ? ' late' : ''}" data-bbset>${inl(ICONS.flag, 15)}<span>Back by ${timeOf(b.by)}</span></button>` : '';
+}
+function backSheet() {
+  if (!community.group) { toast('Join a ride group first.'); return; }
+  const b = community.myBack, sun = state.pos ? nextSun(state.pos.lat, state.pos.lon) : null, t = b ? new Date(b.by) : new Date(Date.now() + 4 * 3600e3);
+  const set = sun && !sun.dark && sun.set ? sun.set : null;
+  sheet(`<h3 class="withicon">${inl(ICONS.flag, 26)} ${b ? 'Change your back-by time' : 'When will you be back?'}</h3>
+    <div class="statrow">${[2, 4, 6].map(h => `<button data-bbat="${Date.now() + h * 3600e3}">In ${h} hours<span class="quiet">${timeOf(new Date(Date.now() + h * 3600e3).toISOString())}</span></button>`).join('')}</div>
+    ${set || pretending ? `<div class="btns">${set ? `<button data-bbat="${set}">${inl(ICONS.sunset, 18)} At sunset, ${timeOf(new Date(set).toISOString())}</button>` : ''}${pretending ? `<button data-bbat="${Date.now() + 60e3}">In 1 minute (test)</button>` : ''}</div>` : ''}
+    <form id="bbform" class="form"><label>Or pick a time<input type="time" name="t" required value="${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}"></label><div class="btns"><button class="primary">Set</button>${b ? '<button type="button" data-bbback>I\'m back</button>' : ''}</div></form>
+    ${whoIsTold()}<p class="quiet">Your last known location goes with the alert, even if you don't share it now.</p>`);
+}
+function setBack(ms: number) {
+  if (!community.group) return;
+  const d = new Date(ms); closeSheet();
+  void community.setBackBy(d, state.pos).then(() => { const wait = community.backWaiting; toast(wait ? 'No signal: your back-by time is NOT on yet. It turns on by itself when you have signal.' : `Back by ${dayTime(d.toISOString())}. Tap "I'm back" when you're off the trail.`); renderChips(); drawHelp(); }, (err: Error) => { toast(`Your back-by time was NOT set. ${err.message}`); renderChips(); drawHelp(); renderPane(); });
+}
+document.addEventListener('click', e => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-bbset],[data-bbback],[data-bbat],[data-bbgo],[data-bball],[data-bbride]'); if (!b) return;
+  const d = b.dataset;
+  if (d.bbset != null) backSheet();
+  else if (d.bbat) setBack(Number(d.bbat));
+  else if (d.bbback != null) { if (state.panel == null) closeSheet(); void community.imBack().then(() => { toast(community.backWaiting ? 'No signal: your group hears you\'re back when you have signal.' : 'Welcome back! Nobody will be alerted.'); renderChips(); drawHelp(); }); }
+  else if (d.bbgo) { const m = community.members.find(x => x.riderId === d.bbgo), at = m && lastPlace(m); if (at) { closeSheet(); setPanel(false); state.follow = false; $('#btn-center').classList.remove('active'); chatMarker.setLngLat([at.lon, at.lat]).addTo(map); map.flyTo({ center: [at.lon, at.lat], zoom: Math.max(map.getZoom(), 14) }); toast(`${m!.name}'s last known location, ${ago(at.at)}.`); } }
+  else if (d.bball != null) {
+    const at = community.members.flatMap(m => m.pos && m.sharing ? [m.pos] : []);
+    if (!at.length) { toast('Nobody is sharing their location right now.'); return; }
+    closeSheet(); setPanel(false); state.follow = false; $('#btn-center').classList.remove('active');
+    map.fitBounds([[Math.min(...at.map(p => p.lon)), Math.min(...at.map(p => p.lat))], [Math.max(...at.map(p => p.lon)), Math.max(...at.map(p => p.lat))]], { padding: viewPad(60), maxZoom: 14.5, duration: 600 });
+  } else if (d.bbride != null) void community.setWatching(false).then(() => { toast('You\'re riding with the group.'); renderPane(); refreshPanel(); }, (err: Error) => toast(err.message));
+});
+document.addEventListener('submit', e => {
+  const f = e.target as HTMLFormElement; if (f.id !== 'bbform') return;
+  e.preventDefault(); e.stopPropagation();
+  const [h, m] = String(new FormData(f).get('t')).split(':').map(Number), d = new Date(); d.setHours(h, m, 0, 0);
+  if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1); // earlier than now: tomorrow
+  setBack(d.getTime());
+}, true);
+/** Where a rider was last: shared position or the one kept with their back-by time, whichever is newer. */
+function lastPlace(m: GroupMember): { lat: number; lon: number; at: string } | null {
+  const p = m.sharing ? m.pos : undefined, s = m.back?.spot;
+  return p && s ? (Date.parse(p.at) >= Date.parse(s.at) ? p : s) : p ?? s ?? null;
+}
+function backBanner(): { html: string; mine: boolean } | null {
+  if (!community.signedIn || !community.group) return null;
+  const btn = (b: string, small: string, act: string) => `<span class="hbbeacon wxb" aria-hidden="true">${ICONS.flag}</span><span class="hbtext bbt"><b>${b}</b><small>${small}</small></span>${act}`;
+  const mine = community.myBack;
+  if (mine && Date.now() >= Date.parse(mine.by)) return { mine: true, html: btn('Are you back?', mine.late ? 'Your people got an overdue alert' : community.backWaiting ? 'Waiting for signal' : `Alert goes out at ${timeOf(new Date(Date.parse(mine.by) + LATE_AFTER).toISOString())}`, '<button class="hbok" data-bbset>Later</button><button class="hbok" data-bbback>I\'m back</button>') };
+  const late = community.members.filter(m => m.riderId !== community.uid && m.back?.late); if (!late.length) return null;
+  const m = late[0], at = lastPlace(m);
+  return { mine: false, html: btn(`${shortName(m.name)} is overdue${late.length > 1 ? ` +${late.length - 1}` : ''}`, `Said back by ${dayTime(m.back!.by)}${at ? ` · seen ${ago(at.at)}` : ''}`, at ? `<button class="hbgo" data-bbgo="${m.riderId}">${inl(ICONS.target, 16)} Show</button>` : '') };
+}
+let backSaid = '', lateSeen: Set<string> | null = null, backSpotAt = 0;
+/** Reminders on this phone (the database sends its own notification too), and news about others. */
+function watchBack() {
+  if (!community.signedIn || !community.group) { lateSeen = null; return; }
+  const b = community.myBack, now = Date.now();
+  if (b) {
+    const left = Date.parse(b.by) - now, stage = left <= 0 ? 'due' : left <= 15 * 60e3 && !pretending ? 'soon' : '', key = `${b.by}${stage}`;
+    if (stage && backSaid !== key) { backSaid = key; const say = stage === 'due' ? 'It\'s your back-by time. If you\'re back, tap I\'m back.' : `You said you'd be back by ${timeOf(b.by)}. That's in ${Math.max(1, Math.round(left / 60e3))} minutes.`; speak(say); toast(say); navigator.vibrate?.([200, 100, 200]); }
+    if (state.pos && now - state.pos.t < 60e3 && now - backSpotAt > 120e3) { backSpotAt = now; void community.postBackSpot(state.pos); }
+  }
+  const late = community.members.filter(m => m.riderId !== community.uid && m.back?.late), seen = lateSeen;
+  if (seen) for (const m of late) if (!seen.has(m.riderId)) { const say = `${m.name.replace(/\s*\(test\)/, '')} is overdue. They haven't checked in.`; speak(say, true); toast(say); navigator.vibrate?.([300, 120, 300]); }
+  if (community.members.length) lateSeen = new Set(late.map(m => m.riderId));
+  drawHelp();
+}
+setInterval(watchBack, 5000);
+window.addEventListener('online', () => { void community.flushBack().then(() => { renderChips(); drawHelp(); }); });
+
 /** A speech bubble over the sender's dot on the map for a few seconds. */
 function riderBubble(m: ChatMessage) {
   const pos = m.kind === 'location' && m.lat != null ? { lat: m.lat, lon: m.lon! } : community.members.find(x => x.riderId === m.riderId)?.pos;
@@ -1335,7 +1448,7 @@ function riderBubble(m: ChatMessage) {
   setTimeout(() => { el.classList.add('out'); setTimeout(() => mk.remove(), 600); }, 12000);
 }
 chat.onChange = () => {
-  updateUnread(); renderMapChat(); drawHelp(); drawHeading(); drawSpots(); drawStatus();
+  updateUnread(); renderMapChat(); drawHelp(); drawHeading(); drawSpots(); drawStatus(); renderChips();
   if (typingIn('#pane') || typingIn('#sheet')) { afterChat(); return; }
   if (state.tab === 'group' && !state.detail) renderPane();
   if (state.panel === 'riders') refreshPanel();
@@ -1550,11 +1663,11 @@ async function scanQr() {
   };
   tick();
 }
-function joinByCode(code: string) {
+function joinByCode(code: string, follow = false) {
   if (!community.signedIn) { store.set('pendingJoin', code); toast('Sign in, and you\'ll join the group right after.'); return; }
   if (community.group?.code === code) { toast('You\'re already in this group.'); return; }
   state.groupBusy = true; renderPane();
-  community.joinGroup(code).then(() => { toast(`You joined ${community.group?.name ?? 'the group'}.`); state.tab = 'group'; setPanel(true); render(); void chat.refresh(); },
+  community.joinGroup(code).then(() => follow ? community.setWatching(true) : undefined).then(() => { toast(follow ? `You're following ${community.group?.name ?? 'the group'} from home.` : `You joined ${community.group?.name ?? 'the group'}.`); state.tab = 'group'; setPanel(true); render(); void chat.refresh(); },
     (err: Error) => toast(err.message)).finally(() => { state.groupBusy = false; renderPane(); });
 }
 // Opened from a join link (QR code scanned with the phone's camera, or a shared text).
@@ -1566,9 +1679,9 @@ function maybePendingJoin() {
   const code = store.get<string | null>('pendingJoin', null);
   if (!code || !community.signedIn) return;
   store.set('pendingJoin', null);
-  sheet(`<h3>Join this ride group?</h3><p>Group code <b class="code">${esc(code)}</b></p><div class="btns"><button data-close>Not now</button><button class="primary" data-joinnow="${esc(code)}">Join group</button></div>`);
+  sheet(`<h3>Join this ride group?</h3><p>Group code <b class="code">${esc(code)}</b></p><div class="btns"><button data-close>Not now</button><button class="primary" data-joinnow="${esc(code)}">Join group</button></div><div class="btns"><button data-joinnow="${esc(code)}" data-follow>I'm not riding: follow from home</button></div>`);
 }
-document.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-joinnow]'); if (b) { closeSheet(); joinByCode(b.dataset.joinnow!); } });
+document.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-joinnow]'); if (b) { closeSheet(); joinByCode(b.dataset.joinnow!, b.hasAttribute('data-follow')); } });
 
 // ---------------------------------------------------------------- first-ride checklist
 function checklistHtml(): string {
@@ -1737,7 +1850,7 @@ function groupSubmit(form: HTMLFormElement): boolean {
   if (form.id !== 'groupstart' && form.id !== 'groupjoin') return false;
   const f = new FormData(form);
   state.groupBusy = true; state.groupError = ''; renderPane();
-  const job = form.id === 'groupstart' ? community.createGroup(String(f.get('name') ?? '').trim()) : community.joinGroup(String(f.get('code') ?? ''));
+  const job = form.id === 'groupstart' ? community.createGroup(String(f.get('name') ?? '').trim()) : community.joinGroup(String(f.get('code') ?? '')).then(() => f.get('follow') ? community.setWatching(true) : undefined);
   job.then(() => toast(form.id === 'groupstart' ? 'Group started. Share the code with your riders.' : `Joined ${community.group?.name}.`),
     (err: Error) => { state.groupError = err.message; })
     .finally(() => { state.groupBusy = false; renderPane(); });
@@ -3046,6 +3159,13 @@ function closeSheet() { $('#sheet').hidden = true; state.panel = null; }
 $('#sheet').addEventListener('click', e => { const t = e.target as HTMLElement; if (t.id === 'sheet' || t.closest('[data-close]')) closeSheet(); });
 
 /** One status pill: a dot each for signal, GPS and recording, plus the one thing worth reading. Tap for details. */
+/** On the map while stopped: one tap to tell the group why. */
+function stoppedChip(): string {
+  if (!community.signedIn || !community.group || community.watching || rideMode) return '';
+  const mine = statusOf(community.uid);
+  if (mine) return `<button class="statpill stopchip ${mine.kind}" data-stopped>${inl(ICONS[mine.kind], 15)}<span>${mine.text}</span></button>`;
+  return (state.pos?.speed ?? 0) > 0.7 ? '' : `<button class="statpill stopchip" data-stopped><span>Stopped?</span></button>`;
+}
 function renderChips() {
   const p = state.pos, gps = !p ? 'bad' : p.acc <= 15 ? 'ok' : p.acc <= 50 ? 'warn' : 'bad';
   const sleepy = state.recording && (!state.keepAwake || !awake.held);
@@ -3053,7 +3173,7 @@ function renderChips() {
   const mph = Math.round((p?.speed ?? 0) * 2.23694);
   const text = rideMode && p?.speed != null ? `${mph} mph${state.recording ? ' · REC' : ''}` : state.recording ? `REC ${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}` : !state.online ? 'Offline' : p ? `GPS ±${p.acc} m` : 'GPS…';
   $('#chips').innerHTML = `<button class="statpill${sleepy ? ' warn' : ''}" data-status aria-label="Status: ${state.online ? 'online' : 'offline'}, GPS ${p ? `±${p.acc} m` : 'searching'}${state.recording ? ', recording' : ''}${sleepy ? ', screen may sleep' : ''}. Tap for details.">
-    <i class="sd ${state.online ? 'ok' : 'warn'}"></i><i class="sd ${gps}"></i>${state.recording ? '<i class="sd rec"></i>' : ''}<span>${text}</span>${sleepy ? '<b>!</b>' : ''}</button>${dayNote('chip')}${state.rainRadar && rain.frames.length ? `<button class="statpill rainchip" data-rainplay aria-label="${rain.playing ? 'Stop the radar loop' : 'Play the last 2 hours of radar'}">${rain.playing ? ICONS.pause : ICONS.play}<span>Radar ${new Date(rain.time * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${rain.at === rain.frames.length - 1 ? ` · ${Math.max(0, Math.round((Date.now() / 1000 - rain.time) / 60))} min ago` : ''}</span></button>` : ''}`;
+    <i class="sd ${state.online ? 'ok' : 'warn'}"></i><i class="sd ${gps}"></i>${state.recording ? '<i class="sd rec"></i>' : ''}<span>${text}</span>${sleepy ? '<b>!</b>' : ''}</button>${dayNote('chip')}${stoppedChip()}${backChip()}${state.rainRadar && rain.frames.length ? `<button class="statpill rainchip" data-rainplay aria-label="${rain.playing ? 'Stop the radar loop' : 'Play the last 2 hours of radar'}">${rain.playing ? ICONS.pause : ICONS.play}<span>Radar ${new Date(rain.time * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${rain.at === rain.frames.length - 1 ? ` · ${Math.max(0, Math.round((Date.now() / 1000 - rain.time) / 60))} min ago` : ''}</span></button>` : ''}`;
 }
 function statusSheet() {
   const p = state.pos, r = state.recording, st = r ? stats(r.points) : null;
@@ -3325,7 +3445,7 @@ function paneClick(e: Event) {
   if (act === 'teststart' || act === 'teststop' || act === 'testnotify' || act === 'testhelp') { void testAction(act); return; }
   if (act === 'sync') { void community.sync(); void backup.run(); }
   if (act === 'signout') void community.signOut().then(() => { state.signin = null; renderPane(); });
-  if (act === 'signin-back') { state.signin = state.signin ? { ...state.signin, sent: false, error: undefined } : null; renderPane(); }
+  if (act === 'signin-back') { store.set('codeSent', null); state.signin = state.signin ? { ...state.signin, sent: false, error: undefined } : null; renderPane(); }
   if (act === 'rename') sheet(`<h3>Your name</h3><form id="renameform" class="form"><label>Shown as "created by" on your trails<input name="name" required maxlength="40" value="${esc(community.me()?.name ?? '')}"></label><div class="btns"><button type="button" data-close>Cancel</button><button class="primary">Save</button></div></form>`);
   if (b.dataset.showtrail) { const t = community.trails().find(x => x.id === b.dataset.showtrail); if (t) { state.follow = false; const xs = t.coords.map(c => c[0]), ys = t.coords.map(c => c[1]); map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: viewPad(24), maxZoom: 15 }); } }
   if (b.dataset.deltrail) { const t = community.trails().find(x => x.id === b.dataset.deltrail); if (t) sheet(`<h3>Delete ${esc(t.name)}?</h3><p>This removes the trail from this phone.</p><div class="btns"><button data-close>Keep it</button><button class="danger" data-act2="deltrail" data-id="${t.id}">Delete</button></div>`); }
@@ -3365,6 +3485,12 @@ function paneChange(e: Event) {
     toast(t.checked ? 'Shared with your group.' : 'Pin is private again.');
     return;
   }
+  if (t.dataset.set === 'watching' || t.dataset.set === 'chatAlerts') {
+    const on = t.checked, w = t.dataset.set === 'watching'; state.groupBusy = true; state.groupError = '';
+    (w ? community.setWatching(on) : community.setChatAlerts(on)).then(() => toast(w ? (on ? 'You\'re following from home. Turn on alerts so you hear if someone is overdue.' : 'You\'re riding with the group.') : on ? 'You\'ll be notified of chat messages.' : 'Chat stays quiet. Overdue and SOS alerts still come.'),
+      (err: Error) => { state.groupError = err.message; t.checked = !on; }).finally(() => { state.groupBusy = false; renderPane(); refreshPanel(); });
+    return;
+  }
   if (t.dataset.set === 'sharing') {
     const on = t.checked; state.groupBusy = true; state.groupError = '';
     community.setSharing(on).then(() => { toast(on ? 'Sharing your location with the group.' : 'Stopped sharing. Your location was removed from the group.'); lastShare = 0; maybeSharePosition(); if (on) { store.set('groupRides', store.get('groupRides', 0) + 1); checkBadges(); } },
@@ -3400,7 +3526,7 @@ $('#pane').addEventListener('submit', e => {
   if (form.id === 'signinform') {
     const email = String(f.get('email') ?? '').trim(), name = String(f.get('name') ?? '').trim();
     state.signin = { email, sent: false, busy: true }; renderPane();
-    community.sendCode(email, name).then(() => { state.signin = { email, sent: true, busy: false }; renderPane(); })
+    community.sendCode(email, name).then(() => { store.set('codeSent', { email, at: Date.now() }); state.signin = { email, sent: true, busy: false }; renderPane(); })
       .catch((err: Error) => { state.signin = { email, sent: false, busy: false, error: err.message }; renderPane(); });
   }
   if (form.id === 'inviteform') {
@@ -3410,7 +3536,7 @@ $('#pane').addEventListener('submit', e => {
   }
   if (form.id === 'codeform' && state.signin) {
     const si = state.signin; si.busy = true; renderPane();
-    community.verifyCode(si.email, String(f.get('code') ?? '').replace(/\D/g, '')).then(() => { state.signin = null; toast('Signed in. Your trails and ratings are now shared.'); renderPane(); })
+    community.verifyCode(si.email, String(f.get('code') ?? '').replace(/\D/g, '')).then(() => { store.set('codeSent', null); state.signin = null; toast('Signed in. Your trails and ratings are now shared.'); renderPane(); })
       .catch((err: Error) => { state.signin = { ...si, busy: false, error: err.message }; renderPane(); });
   }
 });
@@ -3669,17 +3795,19 @@ setInterval(() => { if (document.visibilityState === 'visible') backup.schedule(
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') backup.schedule(500); });
 window.addEventListener('online', () => backup.schedule(1000));
 
+let pretending = false; // test server only
 // Invite-only: until this phone has signed in once, show the sign-in screen instead of the app.
 // Laptop/phone test server only (npm run dev / dev:phone; never in the published build): a button to look around
 // without signing in, e.g. while the sign-in email limit is used up. Lasts until the tab is closed.
-const testSkip = () => import.meta.env.DEV && sessionStorage.getItem('tl.testSkip') === '1';
-let pretending = false;
+// The address decides: with ?pretend it's the pretend group, without it the real app.
+const testSkip = () => import.meta.env.DEV && (pretending || new URLSearchParams(location.search).has('pretend') || sessionStorage.getItem('tl.harness') === '1'); // harness: automated checks
 /** Test server only: a pretend ride group on this device. Also from the address (?pretend), whether signed in or not. */
 function pretend() {
   if (!import.meta.env.DEV) return;
-  sessionStorage.setItem('tl.testSkip', '1');
+  if (!new URLSearchParams(location.search).has('pretend')) history.replaceState(null, '', `${location.pathname}?pretend${location.hash}`);
   if (pretending) { void community.joinGroup('').then(renderPane); return; }
-  pretending = true; backup.schedule = () => {}; updateGate();
+  pretending = true; document.body.append(Object.assign(document.createElement('div'), { textContent: 'PRETEND GROUP · nothing is real', style: 'position:fixed;top:0;left:50%;translate:-50% 0;z-index:99;padding:1px 10px;border-radius:0 0 8px 8px;background:#7C3AED;color:#fff;font:700 11px/16px system-ui;pointer-events:none;white-space:nowrap' }));
+  backup.schedule = () => {}; updateGate();
   void import('./pretend.ts').then(m => {
     m.startPretendGroup(community, chat, () => state.pos, map.getCenter(), at => map.jumpTo({ center: [at.lon, at.lat], zoom: 15.2 }) /* close enough to see the riders move */, () => community.onChange());
     renderPane(); toast('Test mode: you\'re in a pretend group. Nothing you do here is sent to anyone.');
@@ -3703,21 +3831,28 @@ for (const ev of ['pointerup', 'pointercancel'] as const) document.addEventListe
   if (!paneTouch) return; paneTouch = false;
   if (paneRedraw) { paneRedraw = false; setTimeout(() => { if (!state.detail && !typingIn('#pane')) renderPane(); }, 350); }
 });
-community.onChange = () => { repairHazards(); updateGate(); backupOnSignIn(); renderMapChat(); updateUnread(); drawHelp(); refreshRiderTrails(); applyRigMarks(); drawRiders(); drawRemotePins(); drawPins(); refreshPopup(); if (['trails', 'garage', 'group', 'pins', 'account', 'stats'].includes(state.tab) && !state.detail && !typingIn('#pane')) { if (paneTouch) paneRedraw = true; else renderPane(); } };
+community.onChange = () => { repairHazards(); updateGate(); backupOnSignIn(); renderMapChat(); updateUnread(); drawHelp(); renderChips(); updatePeek(); refreshRiderTrails(); applyRigMarks(); drawRiders(); drawRemotePins(); drawPins(); refreshPopup(); if (['trails', 'garage', 'group', 'pins', 'account', 'stats'].includes(state.tab) && !state.detail && !typingIn('#pane')) { if (paneTouch) paneRedraw = true; else renderPane(); } };
 updateGate();
 // Sign-in by emailed code: typed into this TrailLink, so it never jumps to another browser.
 let gateEmail = '';
+// Phones may reload the page while the rider is in their mail app: remember that a code is on its way (codes last an hour).
+const codeSent = store.get<{ email: string; at: number } | null>('codeSent', null);
+function askCode(focus = true) {
+  $('#gatemsg').textContent = `We emailed a 6-digit code to ${gateEmail}. Type it here (don't tap anything in the email).`;
+  $('#gateform').hidden = true; $('#gateintro').hidden = true; $('#gatecode').hidden = false;
+  if (focus) $<HTMLInputElement>('#gatecode input').focus();
+}
+if (codeSent && Date.now() - codeSent.at < 3600e3) {
+  if (community.trusted) state.signin = { email: codeSent.email, sent: true, busy: false }; // the form under Me › Account
+  else { gateEmail = codeSent.email; askCode(false); }
+}
 $('#gateform').addEventListener('submit', e => {
   e.preventDefault();
   gateEmail = String(new FormData(e.target as HTMLFormElement).get('email') ?? '').trim();
   const msg = $('#gatemsg');
   msg.textContent = 'Sending…';
   community.sendCode(gateEmail, community.me()?.name ?? '').then(
-    () => {
-      msg.textContent = `We emailed a 6-digit code to ${gateEmail}. Type it here (don't tap anything in the email).`;
-      $('#gateform').hidden = true; $('#gateintro').hidden = true; $('#gatecode').hidden = false;
-      $<HTMLInputElement>('#gatecode input').focus();
-    },
+    () => { store.set('codeSent', { email: gateEmail, at: Date.now() }); askCode(); },
     (err: Error) => { msg.textContent = err.message; },
   );
 });
@@ -3725,18 +3860,18 @@ $('#gatecode').addEventListener('submit', e => {
   e.preventDefault();
   const code = String(new FormData(e.target as HTMLFormElement).get('code') ?? '').replace(/\D/g, '');
   const msg = $('#gatemsg'); msg.textContent = 'Signing in…';
-  community.verifyCode(gateEmail, code).then(() => { msg.textContent = ''; updateGate(); toast('Signed in. Welcome to TrailLink!'); },
+  community.verifyCode(gateEmail, code).then(() => { store.set('codeSent', null); msg.textContent = ''; updateGate(); toast('Signed in. Welcome to TrailLink!'); },
     () => { msg.textContent = "That code didn't work. Check it, or go back and get a new one."; });
 });
-$('#gateback').addEventListener('click', () => { $('#gateform').hidden = false; $('#gateintro').hidden = false; $('#gatecode').hidden = true; $('#gatemsg').textContent = ''; });
+$('#gateback').addEventListener('click', () => { store.set('codeSent', null); $('#gateform').hidden = false; $('#gateintro').hidden = false; $('#gatecode').hidden = true; $('#gatemsg').textContent = ''; });
 setInterval(() => { if (document.visibilityState === 'visible') void community.sync(); }, 120_000);
 // Group positions: check for updates every 20 seconds while the app is open.
 setInterval(() => { if (document.visibilityState === 'visible' && community.group) void community.refreshGroup().then(() => chat.refresh()); }, 20_000);
 window.addEventListener('online', () => { void chat.flush(); void chat.refresh(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void chat.refresh(); });
 // Opened from a message notification: go to the group.
-if (location.hash === '#group') { history.replaceState(null, '', location.pathname); setTimeout(() => setChatOpen(true), 800); }
-if (testSkip() || (import.meta.env.DEV && new URLSearchParams(location.search).has('pretend'))) pretend(); // no real sign-in at all
+if (location.hash === '#group') { history.replaceState(null, '', location.pathname); setTimeout(() => { if (!backBanner()) setChatOpen(true); }, 1500); } // an "are you back?" or overdue notice: its banner, not the chat
+if (testSkip()) pretend(); // no real sign-in at all
 else void community.init().then(() => { updateGate(); void community.refreshGroup().then(() => { void chat.refresh(); void chat.refreshLog(); }); }, updateGate);
 setInterval(() => { if (community.group) drawRiders(); }, 60_000); // keep 'x min ago' labels current
 // Riders' reports: check every minute while the app is open.
@@ -4389,13 +4524,14 @@ document.addEventListener('click', e => {
   if (!b) return;
   e.stopPropagation(); e.preventDefault(); wxSheet();
 }, true);
+function ridingCount() { return community.members.filter(m => !m.watching).length; }
 function updatePeek() {
   const r = state.recording, g = community.group;
   const parts: string[] = [];
   const week = wxWeekLine(), w = wxLine(!!week);
   const wxRow = w || week ? `<div class="pkwxrow" data-wx role="button" aria-label="Weather forecast">${w ? `<span class="pkwx">${w}</span>` : ''}${week}</div>` : '';
   if (r) { const st = stats(r.points), mins = Math.floor((Date.now() - r.startedAt) / 60000); parts.push(`<b class="pkrec">● ${st.miles.toFixed(1)} mi · ${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}</b>`); }
-  if (g) parts.push(`<span>${esc(g.name)} · ${community.members.length} rider${community.members.length === 1 ? '' : 's'}</span>`);
+  if (g) parts.push(`<span>${esc(g.name)} · ${ridingCount()} rider${ridingCount() === 1 ? '' : 's'}</span>`);
   $('#peek').innerHTML = wxRow + (parts.length ? `<div class="pkrow">${parts.join('<em>·</em>')}</div>` : '');
 }
 /** The next days in small: "Sun ☀ 65°  Mon ☀ 63° …" (as many as fit; a day that doesn't fit is left off whole). */

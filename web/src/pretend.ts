@@ -23,7 +23,7 @@ export function startPretendGroup(community: OnlineCommunity, chat: GroupChat, h
   let from: Here = { lat: middle.lat, lon: middle.lng }, placed = false;
   const start = Date.now(), place = () => { const h = here(); if (h && !placed) { placed = true; from = { lat: h.lat, lon: h.lon }; localStorage.removeItem('traillink.crumbs.pretend'); show(from); } };
   show(from);
-  let sharing = true, plans: GroupPlan[] = [];
+  let sharing = true, watching = false, chatAlerts = true, back: { by: string; late: boolean; told: number } | undefined, plans: GroupPlan[] = [];
   /** Each rider follows a loop around you; the clock of a stopped rider stands still. */
   const RIDES: Record<string, { size: number; speed: number; turn: number; gone: number; stopped: boolean }> = {
     [KIM]: { size: 170, speed: 9, turn: 0.6, gone: 0, stopped: false }, [DEAN]: { size: 230, speed: 8, turn: 2.6, gone: 0, stopped: false }, [MARIA]: { size: 110, speed: 7, turn: 4.4, gone: 0, stopped: false },
@@ -37,12 +37,15 @@ export function startPretendGroup(community: OnlineCommunity, chat: GroupChat, h
   const refresh = async () => {
     if (!community.group) return;
     place(); ride();
-    const j = new Date(start).toISOString();
+    const j = new Date(start).toISOString(), deanBy = new Date(start + 30e3).toISOString(); // overdue a minute and a half in
+    if (back && Date.now() > Date.parse(back.by) + 60e3) back.late = true; // 1 minute here, 30 in real life
+    community.alertReady = [ME, 'pretend-sarah'];
     community.members = [
-      { riderId: ME, name: 'You', sharing, joinedAt: j },
+      { riderId: ME, name: 'You', sharing, watching, chatAlerts, back, joinedAt: j },
+      { riderId: 'pretend-sarah', name: 'Sarah (test)', sharing: false, watching: true, joinedAt: j },
       { riderId: KIM, name: 'Kim (test)', sharing: true, joinedAt: j, pos: at(KIM) },
       { riderId: MARIA, name: 'Maria (test)', sharing: true, joinedAt: j, pos: at(MARIA) },
-      { riderId: DEAN, name: 'Dean (test)', sharing: true, joinedAt: j, pos: at(DEAN) },
+      { riderId: DEAN, name: 'Dean (test)', sharing: true, joinedAt: j, pos: at(DEAN), back: { by: deanBy, late: Date.now() > Date.parse(deanBy) + 60e3, told: 1 } },
     ] as typeof community.members;
     community.groupUpdated = new Date().toISOString(); changed();
   };
@@ -51,6 +54,10 @@ export function startPretendGroup(community: OnlineCommunity, chat: GroupChat, h
     createGroup: async (name: string) => { community.group = { ...G, name }; await refresh(); },
     joinGroup: async () => { community.group = { ...G }; await refresh(); },
     leaveGroup: async () => { community.group = null; community.members = []; changed(); },
+    setWatching: async (on: boolean) => { watching = on; if (on) { sharing = false; chatAlerts = false; back = undefined; } await refresh(); },
+    setChatAlerts: async (on: boolean) => { chatAlerts = on; await refresh(); },
+    setBackBy: async (d: Date) => { back = { by: d.toISOString(), late: false, told: 0 }; await refresh(); },
+    imBack: async () => { back = undefined; await refresh(); }, flushBack: async () => {}, postBackSpot: async () => {}, backWaiting: null,
     setSharing: async (on: boolean) => { sharing = on; await refresh(); },
     sharePlan: async (p: Plan) => { plans = [{ id: p.id, groupId: G.id, riderId: ME, by: 'You', plan: p }, ...plans.filter(x => x.id !== p.id)]; changed(); },
     unsharePlan: async (id: string) => { plans = plans.filter(x => x.id !== id); changed(); },
@@ -64,7 +71,7 @@ export function startPretendGroup(community: OnlineCommunity, chat: GroupChat, h
     add(m); chat.onIncoming(m);
   };
   // "Sending": with signal the message arrives at once, and Maria answers a status.
-  const ANSWERS: Record<string, string> = { 'Fuel stop': 'OK, we\'ll wait for you', 'Lunch stop': 'Save me a seat!', 'Broke down': 'On my way to you', 'Rolling again': '👍' };
+  const ANSWERS: Record<string, string> = { 'Fuel stop': 'OK, we\'ll wait for you', 'Lunch stop': 'Save me a seat!', 'Scenic stop': 'Take a picture for me!', 'Broke down': 'On my way to you', 'Rolling again': '👍' };
   Object.assign(ch, {
     refresh: async () => { await (ch.flush as () => Promise<void>)(); }, refreshLog: async () => {},
     flush: async () => {

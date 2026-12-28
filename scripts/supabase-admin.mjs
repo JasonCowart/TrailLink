@@ -8,6 +8,7 @@
 //   node scripts/supabase-admin.mjs sql supabase/004-admin.sql
 //   node scripts/supabase-admin.mjs auth        (invite check hook, sign-in URLs, optional Gmail SMTP)
 //   node scripts/supabase-admin.mjs push-setup  (phone notifications: keys, database hook, Edge Functions)
+//   node scripts/supabase-admin.mjs back-by     (overdue alerts: tables, clock and notification code; before the app)
 //   node scripts/supabase-admin.mjs admin       (after the admin's first sign-in: make that account the admin)
 //   node scripts/supabase-admin.mjs email       (sign-in emails from Gmail with the 6-digit code; asks for the Gmail
 //                                                address and a Gmail app password, hidden, never saved here)
@@ -191,6 +192,14 @@ async function run(cmd) {
     const body = (await res.text()).replaceAll(admin.email, '<admin>').slice(0, 300);
     if (!res.ok) throw new Error(`sign-in email failed: HTTP ${res.status} ${body}`);
     console.log('Test sign-in email sent to the admin.');
+  } else if (cmd === 'back-by') {
+    // Following from home and overdue alerts: the tables and the every-minute clock, then the new notification code.
+    await sql(readFileSync('supabase/027-back-by.sql', 'utf8')); console.log('Applied 027-back-by.sql');
+    const [{ clock }] = await sql(`select (to_regclass('cron.job') is not null) as clock`);
+    const n = clock ? (await sql(`select count(*)::int as n from cron.job where jobname = 'traillink-back-by' and active`))[0].n : 0;
+    console.log(`  clock running: ${n === 1}`);
+    if (n !== 1) throw new Error('the clock did not start: turn on the pg_cron extension in Supabase (Database > Extensions), then run this again');
+    await run('push-setup');
   } else if (cmd === 'push-setup') {
     // Phone notifications for group messages: keys for Web Push (kept as Edge Function secrets, never printed),
     // pg_net for the database to call the function, and the function's address + shared secret in private.push_config.

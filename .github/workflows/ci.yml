@@ -1,8 +1,12 @@
 name: CI
+# Runs only when started by hand (Jason, 2026-12-27): the same tests run on the laptop before every publish.
 on:
-  push:
-  pull_request:
   workflow_dispatch:
+    inputs:
+      build:
+        description: "Also build the Android test app (needs EXPO_TOKEN)"
+        type: boolean
+        default: false
 
 jobs:
   test:
@@ -12,7 +16,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Engine and relay tests (no dependencies needed)
+      - name: Web app packages (the ride plan tests read map tiles)
+        run: npm ci --prefix web --no-audit --no-fund
+      - name: Engine, relay and web app tests
         run: npm test
       - name: Install app packages and align versions with the Expo SDK
         run: |
@@ -27,7 +33,7 @@ jobs:
   build:
     # Builds installable test apps in Expo's cloud. Runs only when you start it by hand
     # from the Actions tab and after the EXPO_TOKEN secret is added to the repo.
-    if: github.event_name == 'workflow_dispatch'
+    if: inputs.build
     needs: test
     runs-on: ubuntu-latest
     steps:

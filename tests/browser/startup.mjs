@@ -1,0 +1,14 @@
+// Start-up check: the app must open without errors signed out, signed in with a saved group, and following from home.
+// Needs the phone test server running and Playwright (install it outside the project): node tests/browser/startup.mjs
+import {chromium} from 'playwright';
+const br=await chromium.launch({channel:'msedge'});const U='https://localhost:5173/TrailLink/';
+const run=async(n,q,init,twice)=>{const cx=await br.newContext({viewport:{width:390,height:664},isMobile:true,hasTouch:true,ignoreHTTPSErrors:true,serviceWorkers:'block',geolocation:{latitude:38.57,longitude:-109.55,accuracy:6},permissions:['geolocation']});const p=await cx.newPage(),E=[];p.on('pageerror',e=>E.push(e.message.slice(0,140)));p.on('console',m=>{if(m.type()==='error'&&/Error:/.test(m.text()))E.push('console '+m.text().slice(0,140))});
+await p.route('**/*.supabase.co/**',r=>r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:'[]'}));
+await p.addInitScript(init??(()=>{}));await p.goto(U+q);await p.waitForTimeout(5000);if(twice){await p.reload();await p.waitForTimeout(5000)}
+const banner=await p.evaluate(()=>[...document.body.children].map(e=>e.innerText||'').filter(t=>/problem/i.test(t)).join().slice(0,200));await cx.close();return n+': '+(E.join(' ;; ')||'no errors')+(banner?' | BANNER '+banner:'')};
+const signed=(watching,extra)=>`{const now=Date.now(),b=o=>btoa(JSON.stringify(o)).replace(/=/g,'');
+localStorage.setItem('traillink.auth',JSON.stringify({access_token:b({alg:'HS256'})+'.'+b({sub:'me',exp:now/1000+36000|0})+'.x',refresh_token:'r',expires_at:now/1000+36000|0,expires_in:36000,token_type:'bearer',user:{id:'me',email:'a@example.com'}}));
+localStorage.setItem('traillink.everSignedIn','true');localStorage.setItem('traillink.group',JSON.stringify({id:'g',name:'T',code:'ABC234'}));
+localStorage.setItem('traillink.groupMembers',JSON.stringify([{riderId:'me',name:'J',sharing:true,watching:${watching},joinedAt:'',back:{by:new Date(now-6e4).toISOString(),late:false,told:0}},{riderId:'d',name:'Dean',sharing:true,joinedAt:'',pos:{lat:38.57,lon:-109.551,at:new Date().toISOString()},back:{by:new Date(now-36e5).toISOString(),late:true,told:1}}]));
+localStorage.setItem('traillink.chat',JSON.stringify({g:[{id:'1',groupId:'g',riderId:'me',by:'J',kind:'quick',body:'Fuel stop',sentAt:new Date().toISOString(),createdAt:new Date().toISOString()},{id:'2',groupId:'g',riderId:'d',by:'Dean',kind:'quick',body:'Broke down',sentAt:new Date().toISOString(),createdAt:new Date().toISOString()}]}));${extra??''}}`;
+console.log((await Promise.all([run('pretend','?pretend',null,true),run('sign-in screen',''),run('signed in, group, back-by due','',signed(false)),run('following, someone late','',signed(true)),run('offline change waiting','',signed(false,`localStorage.setItem('traillink.backWaiting',JSON.stringify({group:'g',by:new Date(Date.now()+36e5).toISOString()}));`))])).join('\n'));await br.close();

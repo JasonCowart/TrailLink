@@ -49,6 +49,12 @@ export interface SharedPin extends PinUpload {
 }
 export interface GroupMember {
   riderId: string; name: string; sharing: boolean; joinedAt: string;
+  /** Follows the group from home: not riding. */
+  watching?: boolean;
+  /** Wants chat notifications (SOS and overdue alerts come anyway). */
+  chatAlerts?: boolean;
+  /** When they expect to be back. late = the overdue alert went out (to this many phones). spot = last known place. */
+  back?: { by: string; late: boolean; told: number; spot?: { lat: number; lon: number; at: string } };
   pos?: { lat: number; lon: number; acc: number | null; speed: number | null; heading: number | null; at: string };
 }
 
@@ -256,6 +262,7 @@ export class OnlineCommunity implements Community {
   }
   async leaveGroup() {
     this.needSignal();
+    if (this.myBack) await this.imBack(); // leaving must not cancel a time silently after people were alerted
     if (this.group) { const { error } = await this.sb.rpc('leave_group', { p_group: this.group.id }); if (error) throw new Error(error.message); }
     this.group = null; this.members = []; this.saveGroup(); this.onChange();
   }
@@ -275,16 +282,25 @@ export class OnlineCommunity implements Community {
       if (data?.length) this.group = data[0] as Group; else return;
     }
     const gid = this.group.id;
-    const [mem, pos] = await Promise.all([
-      this.sb.from('group_members').select('rider_id,sharing,joined_at,profiles(display_name)').eq('group_id', gid),
+    await this.flushBack();
+    const list = (cols: string) => this.sb.from('group_members').select(cols).eq('group_id', gid);
+    let [mem, pos, back, ready] = await Promise.all([
+      list('rider_id,sharing,watching,chat_alerts,joined_at,profiles(display_name)'),
       this.sb.from('group_positions').select('rider_id,lat,lon,acc,speed,heading,at').eq('group_id', gid),
+      this.sb.rpc('back_by_list', { p_group: gid }), this.sb.rpc('alert_ready', { p_group: gid }),
     ]);
+    if (mem.error?.code === '42703') mem = await list('rider_id,sharing,joined_at,profiles(display_name)'); // database without 027-back-by.sql
+    if (!ready.error) this.alertReady = ready.data as unknown as string[];
     if (mem.error || pos.error) return;
-    if (!mem.data.some(m => m.rider_id === this.session!.user.id)) { this.group = null; this.members = []; this.saveGroup(); this.onChange(); return; } // removed or group deleted
+    if (!(mem.data as unknown as { rider_id: string }[]).some(m => m.rider_id === this.session!.user.id)) { this.group = null; this.members = []; this.saveGroup(); this.onChange(); return; } // removed or group deleted
     const at = new Map((pos.data as { rider_id: string }[]).map(p => [p.rider_id, p]));
-    this.members = (mem.data as unknown as { rider_id: string; sharing: boolean; joined_at: string; profiles: { display_name: string } | null }[]).map(m => {
+    const backs = back.error ? null : new Map((back.data as { rider_id: string; back_by: string; late: boolean; told: number; seen_at: string | null; lat: number | null; lon: number | null }[]).map(b => [b.rider_id, b]));
+    const known = new Map(this.members.map(m => [m.riderId, m.back])); // times stay on screen if only they failed to load
+    this.members = (mem.data as unknown as { rider_id: string; sharing: boolean; watching: boolean; chat_alerts: boolean; joined_at: string; profiles: { display_name: string } | null }[]).map(m => {
       const p = at.get(m.rider_id) as GroupMember['pos'] & { rider_id: string } | undefined;
-      return { riderId: m.rider_id, name: m.profiles?.display_name ?? 'Rider', sharing: m.sharing, joinedAt: m.joined_at,
+      const b = backs?.get(m.rider_id);
+      return { riderId: m.rider_id, name: m.profiles?.display_name ?? 'Rider', sharing: m.sharing, watching: m.watching, chatAlerts: m.chat_alerts, joinedAt: m.joined_at,
+        back: b ? { by: b.back_by, late: b.late, told: b.told, spot: b.lat != null && b.lon != null && b.seen_at ? { lat: b.lat, lon: b.lon, at: b.seen_at } : undefined } : backs ? undefined : known.get(m.rider_id),
         pos: p ? { lat: p.lat, lon: p.lon, acc: p.acc, speed: p.speed, heading: p.heading, at: p.at } : undefined };
     });
     this.groupUpdated = new Date().toISOString();
@@ -298,6 +314,60 @@ export class OnlineCommunity implements Community {
       speed: p.speed ?? null, heading: Number.isFinite(p.heading) ? p.heading : null, at: new Date().toISOString(),
     }, { onConflict: 'group_id,rider_id' });
     return !error;
+  }
+
+  /** Members whose phone can get notifications. */
+  alertReady: string[] = [];
+  // ---------------------------------------------------------------- following from home, and "back by" times
+  get mySelf() { const me = this.uid; return this.members.find(m => m.riderId === me); }
+  /** I follow this group from home. */
+  get watching() { return !!this.group && !!this.mySelf?.watching; }
+  async setWatching(on: boolean) {
+    this.needSignal(); if (!this.group) return;
+    if (on && this.myBack) await this.imBack();
+    // At home there's no location to share, and the chat stays quiet unless they ask for it.
+    const { error } = await this.sb.from('group_members').update(on ? { watching: true, sharing: false, chat_alerts: false } : { watching: false, chat_alerts: true }).eq('group_id', this.group.id).eq('rider_id', this.uid!);
+    if (error) throw new Error(error.message);
+    await this.refreshGroup();
+  }
+  async setChatAlerts(on: boolean) {
+    this.needSignal(); if (!this.group) return;
+    const { error } = await this.sb.from('group_members').update({ chat_alerts: on }).eq('group_id', this.group.id).eq('rider_id', this.uid!);
+    if (error) throw new Error(error.message);
+    await this.refreshGroup();
+  }
+  /** A new time or "I'm back" that hasn't reached the database yet (by null = back). Only the newest counts. */
+  backWaiting: { group: string; by: string | null; lat?: number; lon?: number } | null = read('traillink.backWaiting', null);
+  private setBackWaiting(w: OnlineCommunity['backWaiting']) { this.backWaiting = w; write('traillink.backWaiting', w); }
+  /** My back-by time, counting a change that is still waiting for signal. */
+  get myBack(): GroupMember['back'] {
+    const w = this.backWaiting;
+    if (w && w.group === this.group?.id) return w.by ? { by: w.by, late: false, told: 0 } : undefined;
+    return this.group ? this.mySelf?.back : undefined;
+  }
+  async setBackBy(at: Date, spot?: { lat: number; lon: number } | null) { this.backRefused = ''; await this.changeBack({ group: this.group!.id, by: at.toISOString(), lat: spot?.lat, lon: spot?.lon }); if (this.backRefused) throw new Error(this.backRefused); }
+  private backRefused = '';
+  async imBack() { if (this.group) await this.changeBack({ group: this.group.id, by: null }); }
+  private async changeBack(w: NonNullable<OnlineCommunity['backWaiting']>) { this.setBackWaiting(w); this.onChange(); await this.flushBack(); this.onChange(); }
+  private backBusy = false;
+  /** Sends it when there's signal. Kept on the phone until the database has it. */
+  async flushBack() {
+    const w = this.backWaiting; if (!w || this.backBusy || !navigator.onLine || !this.session) return;
+    this.backBusy = true;
+    try {
+      const { error } = w.by && Date.parse(w.by) > Date.now() ? await this.sb.rpc('set_back_by', { p_group: w.group, p_at: w.by, p_lat: w.lat ?? null, p_lon: w.lon ?? null })
+        : w.by ? { error: null } /* its time passed while waiting: it never counted */ : await this.sb.rpc('im_back', { p_group: w.group });
+      // Refused (not in that group anymore): drop it. No answer: keep it and try again.
+      if (error && !/^(42501|22023|23503)$/.test(error.code ?? '')) return;
+      if (error) this.backRefused = error.message;
+      const m = this.mySelf; if (m && w.group === this.group?.id && !error) m.back = w.by ? { by: w.by, late: false, told: 0 } : undefined;
+      if (this.backWaiting === w) this.setBackWaiting(null);
+    } finally { this.backBusy = false; }
+  }
+  /** Where I am, for whoever would have to look for me: only while I have a back-by time. */
+  async postBackSpot(p: { lat: number; lon: number }) {
+    if (!navigator.onLine || !this.session || !this.group || !this.mySelf?.back || this.backWaiting) return;
+    await this.sb.rpc('back_by_spot', { p_group: this.group.id, p_lat: p.lat, p_lon: p.lon });
   }
 
   // ---------------------------------------------------------------- ride plans shared with the group

@@ -8,7 +8,7 @@ Project "UTV Application", doc `claude/traillink-decisions.md` (ask Jason to pas
 ## Where things are
 - `web/` — the app (Vite + TypeScript + maplibre-gl, no framework). `web/src/main.ts` is the big one (UI, map,
   sheets); modules: `online.ts` (Supabase sync/outbox), `messages.ts` (group chat), `weather.ts` + `wxcharts.ts`
-  (NWS weather + hourly charts), `rain.ts` (RainViewer radar), `speeds.ts` (trail speeds), `plan.ts` (ride plans, USGS climbs), `daylight.ts` (turn-back time), `status.ts` (rider status, read from chat messages), `phone.ts` (numbers riders let their group call), `groupline.ts` (who is ahead/behind; pretend rides in `tests/groupline.test.ts`), `getout.ts` (Get me out
+  (NWS weather + hourly charts), `rain.ts` (RainViewer radar), `speeds.ts` (trail speeds), `terrain.ts` (height tiles: 3D map, offline hills, climb charts), `plan.ts` (ride plans, climbs from the height tiles, USGS as a backup), `daylight.ts` (turn-back time), `status.ts` (rider status, read from chat messages), `phone.ts` (numbers riders let their group call), `groupline.ts` (who is ahead/behind; pretend rides in `tests/groupline.test.ts`), `getout.ts` (Get me out
   routing), `compass.ts`, `radar.ts` (Halo radar), `voice.ts`, `photos.ts`, `badges.ts`, `profile.ts` (elevation).
   `web/public/sw.js` = service worker (offline).
 - `supabase/` — `schema.sql` (= 001) + numbered SQL migrations (002…029; all re-runnable), `test-*.sql` checks, `functions/` (Edge Functions: push, demo).
@@ -43,6 +43,9 @@ Project "UTV Application", doc `claude/traillink-decisions.md` (ask Jason to pas
 ## Looks (Simple, Full, Big, Original)
 - `web/src/looks.ts` + `looks.css`. The same buttons doing the same jobs, only drawn differently. **Original = the layout published 2026-12-27; Jason wants it kept.** `looks.css` has no rule for it except in the "Phone sideways" block, which all four looks share (Jason asked for that); upright and on iPad it must stay as published. And a change in `styles.css` or markup changes all four, so check them all (`press-every-button.mjs simple|full|big|orig`).
 - New riders start with Simple; a phone that already used TrailLink keeps Original (`startLook()`). The look and its four extras (compass, radar, group line, climb chart) stay per phone, not synced; each look remembers its own switches.
+
+## 3D map
+- `set3d()`, `drawTerrain()` and `fly()` in `main.ts`. Flat is the normal map: 3D starts off, loads nothing until it's turned on, and goes flat in riding mode. The camera must know the ground's height before it tilts (`setCenterElevation`), or it ends up under the mountains.
 
 ## Words and behavior (keep every screen the same)
 - Lists: tap a row to open its card; at most one round button (show on the map). The card has named buttons. "Show on map" always closes the menu (`lookAtMap()`).
@@ -80,7 +83,7 @@ Project "UTV Application", doc `claude/traillink-decisions.md` (ask Jason to pas
 - Local trail test: copy `data/out/tiles` to `web/public/trails` (gitignored), test, then delete it before publishing.
 
 ## State (2026-12-28)
-- Live app (GitHub Pages) = `main`, published 2026-12-28 (first-time welcome, compass help; calling a rider: optional phone number, shared with the current group only; four looks: Simple, Full, Big, Original; roomier layout on a phone turned sideways; menu redesign: Ride / Group / Trails / Me, one Settings page, one Mark button, cards for rides, pins and riders, plain words; separate switches for safety alerts and chat notifications, back-by times + overdue alerts, following from home, Stopped? button, rider status, ride plans, one-tap offline download, daylight warning, iPad climb chart; before that: clean ride screen + sideways dashboard: `updateClean()` / `updateDash()` in `main.ts`, hold-to-talk microphone fix, pins land under the crosshair, hourly weather charts, laptop/iPad weather button,
+- Live app (GitHub Pages) = `main`, published 2026-12-28 (3D map, Fly it, hills and climb charts offline, trail search in every state; first-time welcome, compass help; calling a rider: optional phone number, shared with the current group only; four looks: Simple, Full, Big, Original; roomier layout on a phone turned sideways; menu redesign: Ride / Group / Trails / Me, one Settings page, one Mark button, cards for rides, pins and riders, plain words; separate switches for safety alerts and chat notifications, back-by times + overdue alerts, following from home, Stopped? button, rider status, ride plans, one-tap offline download, daylight warning, iPad climb chart; before that: clean ride screen + sideways dashboard: `updateClean()` / `updateDash()` in `main.ts`, hold-to-talk microphone fix, pins land under the crosshair, hourly weather charts, laptop/iPad weather button,
   offline after one visit). This laptop pushes with Git Credential Manager (Jason signed in).
 - Plan and to-do order: `docs/ideas.md` ("First: settle the setup", one item at a time).
 - Next ideas Jason has approved or is weighing: trail speeds phase 2 (fastest Get me out, color trails by speed),

@@ -1355,3 +1355,14 @@ html[data-theme="dark"] :is(#gate, #welcome) { background: #10261C; } /* --pine 
 #gatefirst h2 { font-size: 23px; margin: 10px 0 6px; } #gatefirst li { margin: 8px 0; } #gateform[hidden], #gatecode[hidden] { display: none; }
 @media (orientation: landscape) and (max-height: 520px) { .wcard { max-width: 640px; } .wicon { display: none; } #welcome { place-items: start center; } }
 #chips .compasschip { box-shadow: 0 0 0 1.5px #F59E0B, 0 1px 6px rgba(0,0,0,.3); } #chips .compasschip svg { stroke: #F59E0B; }
+/* 3D map: the way back to flat, and the bar while flying along a trail */
+#chips .flatchip { background: #1D4ED8; color: #fff; } #chips .flatchip svg { stroke: #fff; }
+#flybar { position: absolute; z-index: 4; left: calc(12px + var(--sl, 0px)); right: 12px; bottom: 16px; max-width: 520px; margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 16px; border-radius: 16px; background: rgba(16,21,18,.94); color: #fff; box-shadow: 0 3px 12px rgba(0,0,0,.35); }
+#flybar .grow { flex: 1; min-width: 0; } #flybar b { display: block; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #flybar .grow > span { font-size: 14px; opacity: .9; min-height: 18px; display: block; } #flybar i { display: block; height: 4px; margin-top: 6px; border-radius: 2px; background: rgba(255,255,255,.22); overflow: hidden; } #flybar u { display: block; height: 100%; width: 0; background: #FDE047; }
+#flybar button { min-height: 50px; border: 0; background: #fff; color: #1D221D; }
+#mapwrap.flying > :is(.fabs, #chips, #compass, #radar, #mapstrips, #chatpill, #btn-report, #installbar) { visibility: hidden; } #mapwrap.flying #btn-sos { bottom: 104px; }
+.flydot { width: 22px; height: 22px; border-radius: 50%; background: var(--orange); border: 4px solid #fff; box-shadow: 0 1px 6px rgba(0,0,0,.5); }
+.seg.seg2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* Trail search: an X to clear it, shown once something is typed */
+.searchbox { position: relative; } .searchbox input { padding-right: 52px; } .searchbox input::-webkit-search-cancel-button { display: none; }
+.searchx { position: absolute; right: 2px; top: 50%; translate: 0 -50%; width: 48px; height: 44px; min-height: 0; padding: 0; border: 0; background: none; display: grid; place-items: center; color: var(--quiet); } .searchbox input:placeholder-shown + .searchx { display: none; }

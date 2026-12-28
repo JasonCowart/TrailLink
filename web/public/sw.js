@@ -3,7 +3,7 @@ const APP_CACHE = 'traillink-app-v6';
 const TILE_CACHE = 'traillink-tiles-v1'; // same name as src/offline.ts
 const RUNTIME_TILE_LIMIT = 3000; // tiles kept from normal browsing (saved areas are not trimmed)
 
-const TILE_HOSTS = ['basemap.nationalmap.gov', 'apps.fs.usda.gov', 'gis.blm.gov'];
+const TILE_HOSTS = ['tiles.mapterhorn.com', 'basemap.nationalmap.gov', 'apps.fs.usda.gov', 'gis.blm.gov'];
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 
 // Same rule as offline.ts: round MVUM bbox numbers so cache keys match.

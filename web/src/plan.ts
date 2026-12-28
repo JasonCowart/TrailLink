@@ -98,8 +98,14 @@ export function samplePoints(r: Route): { d: number; p: LL }[] {
   if (r.length - out[out.length - 1].d > step / 3) out.push({ d: r.length, p: r.coords[r.coords.length - 1] });
   return out;
 }
-export async function fetchElevation(r: Route): Promise<[number, number][] | null> {
-  const s = samplePoints(r), high: (number | null)[] = s.map(() => null), size = Math.max(25, Math.ceil(s.length / 6));
+/** Heights along a route: from the 3D map's tiles (quick, and with no signal where they're saved), else from the USGS. */
+export async function fetchElevation(r: Route, tiles: (pts: LL[]) => Promise<(number | null)[]>, usgs = true): Promise<[number, number][] | null> {
+  const s = samplePoints(r), mine = await tiles(s.map(q => q.p)).catch((): (number | null)[] => []);
+  if (mine.length === s.length && !mine.includes(null)) return s.map((q, i) => [Math.round(q.d), Math.round(mine[i]! * 10) / 10]);
+  return usgs ? usgsElevation(s) : null;
+}
+async function usgsElevation(s: { d: number; p: LL }[]): Promise<[number, number][] | null> {
+  const high: (number | null)[] = s.map(() => null), size = Math.max(25, Math.ceil(s.length / 6));
   await Promise.all(Array.from({ length: Math.ceil(s.length / size) }, async (_, k) => {
     const part = s.slice(k * size, (k + 1) * size);
     const body = new URLSearchParams({ f: 'json', geometryType: 'esriGeometryMultipoint', returnFirstValueOnly: 'true', interpolation: 'RSP_BilinearInterpolation',

@@ -1,5 +1,6 @@
 // Saving map areas for use with no signal. Tiles go into the browser's Cache Storage; the service worker
 // (public/sw.js) serves them from there whenever the network is gone.
+import { hillTiles } from './terrain.ts';
 import { BASE_MAPS, tilesFor, type BaseMapId } from './maps.ts';
 
 export const TILE_CACHE = 'traillink-tiles-v1';
@@ -11,7 +12,7 @@ export function cacheKey(url: string): string {
   return url.replace(/bbox=([^&]+)/, (_m, b: string) => 'bbox=' + decodeURIComponent(b).split(',').map(v => Math.round(Number(v))).join(','));
 }
 
-export interface SavedArea { id: string; name: string; base: BaseMapId; bounds: { w: number; s: number; e: number; n: number }; minZ: number; maxZ: number; tiles: number; savedAt: number; /** Only a strip along a route, not the whole box. */ along?: boolean }
+export interface SavedArea { id: string; name: string; base: BaseMapId; bounds: { w: number; s: number; e: number; n: number }; minZ: number; maxZ: number; tiles: number; savedAt: number; /** Only a strip along a route, not the whole box. */ along?: boolean; /** The hills for the 3D map and climb charts came along. */ hills?: boolean }
 
 const AREAS_KEY = 'traillink.areas';
 export function savedAreas(): SavedArea[] {
@@ -19,7 +20,7 @@ export function savedAreas(): SavedArea[] {
 }
 function storeAreas(a: SavedArea[]) { try { localStorage.setItem(AREAS_KEY, JSON.stringify(a)); } catch { /* storage full or blocked */ } }
 
-type Box = SavedArea['bounds'];
+export type Box = SavedArea['bounds'];
 /** Every map piece touching any of the boxes, once. */
 function tilesForAll(base: BaseMapId, boxes: Box[], minZ: number, maxZ: number, withMvum: boolean, withLand: boolean) {
   return boxes.length === 1 ? tilesFor(base, boxes[0], minZ, maxZ, withMvum, withLand) : [...new Set(boxes.flatMap(b => tilesFor(base, b, minZ, maxZ, withMvum, withLand)))];
@@ -35,7 +36,7 @@ export function planDownload(base: BaseMapId, boxes: Box[], fromZ: number, withM
   let maxZ = Math.min(BASE_MAPS[base].maxzoom, 16);
   let urls = tilesForAll(base, boxes, minZ, maxZ, withMvum, withLand);
   while (urls.length > MAX_TILES_PER_AREA && maxZ > minZ) urls = tilesForAll(base, boxes, minZ, --maxZ, withMvum, withLand);
-  return { minZ, maxZ, urls };
+  return { minZ, maxZ, urls: [...urls, ...hillTiles(boxes)] }; // the hills always come along (Jason, 2026-12-28)
 }
 
 export async function downloadArea(
@@ -43,9 +44,23 @@ export async function downloadArea(
   onProgress: (done: number, total: number, failed: number) => void, signal: AbortSignal, withLand = false,
 ): Promise<SavedArea> {
   const { minZ, maxZ, urls } = planDownload(base, boxes, fromZ, withMvum, withLand);
+  const { failed, hills } = await fetchAll(urls, onProgress, signal);
+  const area: SavedArea = { id: String(Date.now()), name, base, bounds: boxAround(boxes), ...(boxes.length > 1 ? { along: true } : {}), minZ, maxZ, tiles: urls.length - failed, savedAt: Date.now(), hills };
+  storeAreas([area, ...savedAreas()]);
+  return area;
+}
+/** Add the hills to an area saved before they came along. */
+export async function addHills(id: string, onProgress: (done: number, total: number, failed: number) => void, signal: AbortSignal): Promise<boolean> {
+  const a = savedAreas().find(x => x.id === id); if (!a) return false;
+  const { hills } = await fetchAll(hillTiles([a.bounds]), onProgress, signal);
+  if (hills) storeAreas(savedAreas().map(x => x.id === id ? { ...x, hills: true } : x));
+  return hills;
+}
+async function fetchAll(urls: string[], onProgress: (done: number, total: number, failed: number) => void, signal: AbortSignal) {
   const cache = await caches.open(TILE_CACHE);
-  let done = 0, failed = 0;
+  let done = 0, failed = 0, hills = true;
   const queue = [...urls];
+  const miss = (url: string) => { failed++; if (url.includes('mapterhorn')) hills = false; };
   // A few downloads at a time: polite to the map servers and gentle on phone data.
   const worker = async () => {
     while (queue.length && !signal.aborted) {
@@ -55,17 +70,15 @@ export async function downloadArea(
         if (!(await cache.match(key))) {
           const res = await fetch(url, { mode: 'cors', signal });
           // Our own trail and road tiles only exist where there's something in them: a missing one is fine.
-          if (res.ok) await cache.put(key, res); else if (!(res.status === 404 && url.includes('/trails/'))) failed++;
+          if (res.ok) await cache.put(key, res); else if (!(res.status === 404 && url.includes('/trails/'))) miss(url);
         }
-      } catch { failed++; }
+      } catch { miss(url); }
       onProgress(++done, urls.length, failed);
     }
   };
   await Promise.all(Array.from({ length: 6 }, worker));
   if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
-  const area: SavedArea = { id: String(Date.now()), name, base, bounds: boxAround(boxes), ...(boxes.length > 1 ? { along: true } : {}), minZ, maxZ, tiles: urls.length - failed, savedAt: Date.now() };
-  storeAreas([area, ...savedAreas()]);
-  return area;
+  return { failed, hills };
 }
 
 export function forgetArea(id: string) { storeAreas(savedAreas().filter(a => a.id !== id)); }

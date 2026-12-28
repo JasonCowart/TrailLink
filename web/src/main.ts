@@ -11,7 +11,8 @@ import { COLORED_LAYERS, OVERVIEW_LAYERS, TRAIL_LAYERS, difficultyLegendHtml, le
 import { BADGE_COLORS, LIFTS, LOCKERS, TIRE_SIZES, WIDTHS, bandShift, forecast, rigClass, rigScore, vehicleSummary, vehicleTitle, type Vehicle } from './garage.ts';
 import { VEHICLE_FIT, lengthMiles, levelOf, LEVELS, stepColor, type RiderTrail, type VehicleFit } from './community.ts';
 import { OnlineCommunity, type AdminRider, type GroupMember, type SharedPin } from './online.ts';
-import { askToKeepStorage, clearAllTiles, downloadArea, forgetArea, isSaved, planDownload, savedAreas, storageSummary, type SavedArea } from './offline.ts';
+import { HILL_CREDIT, HILL_MAXZOOM, HILL_SIZE, HILL_TILES, believable, heights, hillsSaved, joinLines } from './terrain.ts';
+import { addHills, askToKeepStorage, clearAllTiles, downloadArea, forgetArea, isSaved, planDownload, savedAreas, storageSummary, type SavedArea } from './offline.ts';
 import { DEFAULT_PACE, daylight, dayStage, movingPace, type Daylight, type DayStage } from './daylight.ts';
 import { climbLeft, corridor, fetchElevation, planLeg, planMeters, planProfile, planProgress, planRoute, roadMeters, snapTap, legM, type Leg, type Plan } from './plan.ts';
 import { shouldKeep, stats, store, toGpx, type Pin, type Pt, type Track } from './track.ts';
@@ -315,7 +316,7 @@ function addOverlays() {
     layout: { 'text-field': ['get', 'label'], 'text-size': 13, 'text-font': ['Noto Sans Regular'], 'text-offset': [0, 1.9], 'text-anchor': 'top', 'text-allow-overlap': true },
     paint: { 'text-color': '#1E3A8A', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
 }
-map.on('style.load', () => { addOverlays(); applyMapTheme(); });
+map.on('style.load', () => { addOverlays(); applyMapTheme(); if (three) drawTerrain(); });
 applyTheme(false);
 
 // Tap a trail to see who manages it, which vehicles may use it, and when. A generous tap area for gloves.
@@ -389,7 +390,7 @@ function trailExtrasHtml(): string {
     ${trailSpeedHtml(len * 1609.344)}
     <p class="quiet">${len >= 0.05 ? `About ${len.toFixed(1)} mi of it on screen` : ''}${state.pos ? ` · nearest point ${(Math.min(...pts.map(([x, y]) => distanceM(state.pos!, { lat: y, lon: x }))) / 1609.344).toFixed(1)} mi away` : ''}</p>
     ${reports.length ? `<p><b>${reports.length} problem${reports.length > 1 ? 's' : ''} on this trail</b></p>${reports.slice(0, 4).map(r => `<div class="row">${pinIcon(r.kind, r.report, 26)}<div class="grow">${esc(sharedTitle(r))}<div class="quiet">${ago(r.createdAt)}</div></div></div>`).join('')}` : '<p class="quiet">No problems marked on it.</p>'}
-    <div class="btns"><button data-trailnav>${inl(ICONS.exit)} Navigate here</button><button data-trailsave>${inl(ICONS.download)} Save for offline</button></div></div>`;
+    <div class="btns"><button data-trailnav>${inl(ICONS.exit)} Navigate here</button><button data-trailsave>${inl(ICONS.download)} Save for offline</button><button data-trailfly>${inl(ICONS.play)} Fly it in 3D</button></div></div>`;
 }
 // Phones: details go in the bottom panel (more room); tablets and desktops: a popup on the map.
 const useSheetDetails = () => window.matchMedia('(max-width: 899px), (orientation: portrait)').matches;
@@ -451,7 +452,8 @@ map.on('click', e => {
 });
 // Buttons inside the popup.
 for (const el of ['#map', '#pane']) $(el).addEventListener('click', e => {
-  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-rate], button[data-closedetail], button[data-confirm], button[data-act="garage"], button[data-makebadge], button[data-badgeinfo], button[data-trailnav], button[data-trailsave]'); if (!b) return;
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-rate], button[data-closedetail], button[data-confirm], button[data-act="garage"], button[data-makebadge], button[data-badgeinfo], button[data-trailnav], button[data-trailsave], button[data-trailfly]'); if (!b) return;
+  if (b.dataset.trailfly !== undefined && popupGeom.length) { const p = popupProps!, line = wholeTrail(p); if (state.detail) { state.detail = false; tapMarker.remove(); } popup.remove(); void fly(p.name || p.num || 'Trail', line); return; }
   if (b.dataset.trailnav !== undefined && popupGeom.length) {
     const pts = popupGeom.flat(), me = state.pos;
     const best = me ? pts.reduce((a, c) => (distanceM(me, { lat: c[1], lon: c[0] }) < distanceM(me, { lat: a[1], lon: a[0] }) ? c : a)) : pts[Math.floor(pts.length / 2)];
@@ -626,6 +628,8 @@ function legendPanelHtml(page = false): string {
 }
 function basemapPanelHtml(): string {
   return `<h3>Map</h3>
+      <div class="seg seg2" role="group" aria-label="Flat or 3D"><button data-three="flat" aria-pressed="${!three}">Flat</button><button data-three="3d" aria-pressed="${three}">3D</button></div>
+      ${three ? `<p class="quiet">Two fingers up or down tilts the map. Twist to turn it.</p><label class="tg">Make the hills taller <input type="checkbox" data-set="tallHills" ${store.get('tallHills', false) ? 'checked' : ''}></label>` : ''}
       <h2>Map type</h2>
       <div class="seg" role="group" aria-label="Map type">${(Object.keys(BASE_MAPS) as BaseMapId[]).map(id => `<button data-base="${id}" aria-pressed="${state.base === id}">${BASE_MAPS[id].label}</button>`).join('')}</div>
       ${layersPanelHtml()}
@@ -638,13 +642,13 @@ function basemapPanelHtml(): string {
 function offlineHtml(): string {
   const areas = savedAreas(), d = state.download;
   return `<h2>Offline maps</h2>
-      <p class="quiet">Save the map before you lose signal. It keeps working out there.</p>
+      <p class="quiet">Save the map before you lose signal. It keeps working out there, with 3D and climb charts.</p>
       ${d ? `<div class="card"><b>Saving ${esc(d.name)}… ${d.done} of ${d.total}</b><div class="bar"><i style="width:${Math.round((d.done / Math.max(1, d.total)) * 100)}%"></i></div><div class="btns"><button data-act="cancel-dl">Cancel</button></div></div>`
           : `<div class="btns">${state.pos ? '<button class="primary" data-act="save-around">Save 10 miles around me</button>' : ''}<button data-act="save-area">Save the area on the map</button></div>
             <p class="quiet">Going to a park, a trail or a planned ride? Open it and tap <b>Save for offline</b>.</p>`}
       <h2>Saved</h2>
-      ${areas.map(a => `<div class="row"><div class="grow"><b>${esc(a.name)}</b><div class="quiet">Saved ${new Date(a.savedAt).toLocaleDateString()}</div></div>
-        <button class="ibtn" data-showarea="${a.id}" aria-label="Show on map">${ICONS.target}</button><button data-forget="${a.id}" aria-label="Remove from list" class="ibtn">${ICONS.x}</button></div>`).join('') || '<p class="quiet">Nothing saved yet.</p>'}
+      ${areas.map(a => `<div class="row"><div class="grow"><b>${esc(a.name)}</b><div class="quiet">Saved ${new Date(a.savedAt).toLocaleDateString()}${a.hills ? ' · with 3D' : ''}</div></div>
+        ${a.hills || d ? '' : `<button data-addhills="${a.id}">Add 3D</button>`}        <button class="ibtn" data-showarea="${a.id}" aria-label="Show on map">${ICONS.target}</button><button data-forget="${a.id}" aria-label="Remove from list" class="ibtn">${ICONS.x}</button></div>`).join('') || '<p class="quiet">Nothing saved yet.</p>'}
       <p class="quiet" id="storage"></p>
       ${areas.length ? '<div class="btns"><button data-act="clear-tiles">Delete all saved maps</button></div>' : ''}`;
 }
@@ -1204,7 +1208,7 @@ type ModeLock = 'auto' | 'riding' | 'planning';
 let modeLock: ModeLock = store.get('modeLock', 'auto') as ModeLock;
 function setRideMode(on: boolean) {
   if (on === rideMode) return;
-  rideMode = on; if (on) fullChat = false;
+  rideMode = on; if (on) { fullChat = false; if (three) void set3d(false); } // easier to read while riding, and easier on the battery
   $('#mapwrap').classList.toggle('riding', on);
   renderMapChat(); renderChips(); drawHeading();
   if (on && !clean) toast('Bigger buttons while you ride. Everything comes back when you stop.');
@@ -2338,6 +2342,7 @@ new ResizeObserver(() => requestAnimationFrame(() => {
 })).observe($('#panel'));
 $('#chips').addEventListener('click', e => {
   if ((e.target as HTMLElement).closest('[data-rainplay]')) { if (rain.playing) rain.stop(); else rain.play(); return; }
+  if ((e.target as HTMLElement).closest('[data-flat]')) { void set3d(false); return; }
   if ((e.target as HTMLElement).closest('[data-compasson]')) { void compassOn(); return; }
   if ((e.target as HTMLElement).closest('[data-status]')) statusSheet();
 });
@@ -2406,7 +2411,7 @@ function glideFrame() {
   const at = shownLL(); if (!at) return;
   meMarker.setLngLat([at.lon, at.lat]);
   if (!meMarker.getElement().isConnected) meMarker.addTo(map);
-  if (state.follow && !map.isEasing()) map.jumpTo({ center: [at.lon, at.lat] });
+  if (state.follow && !map.isEasing() && performance.now() > tiltUntil) { map.jumpTo({ center: [at.lon, at.lat] }); if (three && !flying) hugGround(); }
   if (performance.now() - glide.t0 < glide.dur) glide.raf = requestAnimationFrame(glideFrame);
 }
 function glideTo(to: LL) {
@@ -2873,7 +2878,7 @@ function profileHtml(): string {
       <div class="stat"><b>${(pr.total / MI).toFixed(1)}</b><span>miles</span></div>
       <div class="stat"><b>${fmtDur(pr.t[pr.t.length - 1] - pr.t[0])}</b><span>total time</span></div>
     </div>
-    ${live ? '' : `<div class="btns"><button data-act="fitride">${inl(ICONS.target)} Show on map</button></div>`}`;
+    ${live ? '' : `<div class="btns"><button data-act="fitride">${inl(ICONS.target)} Show on map</button><button data-act="flyride">${inl(ICONS.play)} Fly it in 3D</button></div>`}`;
 }
 /** Every length of time in the app reads the same: "45 min" or "1h 15m". */
 function fmtDur(ms: number) { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)}h ${m % 60}m`; }
@@ -2997,6 +3002,105 @@ function downloadGpx(id: string) {
   a.href = URL.createObjectURL(blob); a.download = `${t.name.replace(/[^\w-]+/g, '_')}.gpx`;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+// ---------------------------------------------------------------- 3D map
+// Flat is the normal map: 3D is for looking around and planning, starts off each time the app opens, and goes flat when a
+// ride gets going. Nothing 3D is loaded until someone turns it on.
+let three = false, flying: { stop: (why?: string) => void } | null = null;
+const tileHeights = async (pts: LL[]) => { const h = await heights(pts), step = pts.length > 1 ? distanceM(pts[0], pts[1]) : 40; return believable(h, step) ? h : []; };
+/** The hills on the map now (again after every change of map type). */
+function drawTerrain() {
+  const src = { type: 'raster-dem' as const, tiles: [HILL_TILES], tileSize: HILL_SIZE, maxzoom: HILL_MAXZOOM, encoding: 'terrarium' as const, attribution: HILL_CREDIT };
+  if (!map.getSource('hills')) map.addSource('hills', src);
+  if (!map.getSource('hillshade')) map.addSource('hillshade', { ...src, attribution: '' }); // the shading looks cleaner with a source of its own
+  if (!map.getLayer('hillshade')) {
+    const ls = map.getStyle().layers, i = ls.findIndex(l => l.id === 'base'), before = i >= 0 ? ls[i + 1]?.id : ls.find(l => l.type === 'symbol')?.id;
+    map.addLayer({ id: 'hillshade', type: 'hillshade', source: 'hillshade', paint: { 'hillshade-exaggeration': state.base === 'topo' || state.base === 'street' ? 0.35 : 0.15 } }, before);
+  }
+  map.setTerrain({ source: 'hills', exaggeration: tall() });
+  map.setSky(isDark() ? { 'sky-color': '#0B1622', 'horizon-color': '#26343F', 'fog-color': '#1B2620', 'fog-ground-blend': 0.8, 'horizon-fog-blend': 0.6, 'sky-horizon-blend': 0.7 }
+    : { 'sky-color': '#7DB3E0', 'horizon-color': '#E7EEF2', 'fog-color': '#E7EEF2', 'fog-ground-blend': 0.8, 'horizon-fog-blend': 0.6, 'sky-horizon-blend': 0.7 });
+}
+const tall = () => (store.get('tallHills', false) ? 1.6 : 1);
+let tiltUntil = 0;
+/** Keep the camera's idea of the ground right while the map follows you or more hills load. */
+setInterval(() => { if (three && !flying && !map.isMoving() && !map.isEasing()) hugGround(); }, 400);
+function hugGround() { const e = map.queryTerrainElevation(map.getCenter()); if (e && Math.abs(e - map.getCenterElevation()) > 3) map.setCenterElevation(e); }
+async function set3d(on: boolean, tilt = true): Promise<boolean> {
+  if (!on) flying?.stop();
+  if (on === three) return true;
+  if (on && !navigator.onLine) { const c = map.getCenter(); if (!await hillsSaved(c.lng, c.lat)) { toast('No signal, and the hills here aren\'t saved on this phone. Areas you save for offline include them.'); return false; } }
+  three = on;
+  if (on) {
+    map.setMaxPitch(78); drawTerrain(); renderChips();
+    // The camera has to know how high the ground is before it tilts, or it ends up under the mountains while they load.
+    const c = map.getCenter(), h = (await tileHeights([{ lat: c.lat, lon: c.lng }]).catch(() => []))[0]; if (!three) return false;
+    if (h != null) map.setCenterElevation(h * tall());
+    if (tilt) { tiltUntil = performance.now() + 950; map.easeTo({ pitch: 62, duration: 900 }); }
+     if (store.get('threeTold', 0) < 2) { store.set('threeTold', store.get('threeTold', 0) + 1); toast('Two fingers up or down tilts the map. Twist to turn it.'); } }
+  else {
+    map.setTerrain(null); if (map.getLayer('hillshade')) map.removeLayer('hillshade'); for (const s of ['hillshade', 'hills']) if (map.getSource(s)) map.removeSource(s);
+    map.setSky(undefined as never); map.easeTo({ pitch: 0, ...(headingUp ? {} : { bearing: 0 }), duration: 600 }); setTimeout(() => { if (!three) map.setMaxPitch(60); }, 700);
+  }
+  renderChips(); refreshPanel(); return true;
+}
+/** All of a tapped trail that the map has loaded, as one line. */
+function wholeTrail(p: Record<string, string>): [number, number][] {
+  if (p.src === 'RIDER') return community.trails().find(t => `RIDER:${t.id}` === p.tid)?.coords ?? popupGeom[0];
+  const lines = p.tid ? map.querySourceFeatures('trails', { sourceLayer: 'trails', filter: ['==', ['get', 'tid'], p.tid] }).flatMap(f => f.geometry.type === 'LineString' ? [f.geometry.coordinates as [number, number][]] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates as [number, number][][] : []) : [];
+  return joinLines(lines.length ? lines : popupGeom);
+}
+/** Fly along a trail, a plan or a past ride, looking ahead. A touch on the map or Stop ends it. */
+async function fly(name: string, line: [number, number][]) {
+  flying?.stop();
+  const c = line.filter((q, i) => !i || q[0] !== line[i - 1][0] || q[1] !== line[i - 1][1]);
+  const ll = (q: [number, number]) => ({ lat: q[1], lon: q[0] }), D = [0]; for (let i = 1; i < c.length; i++) D.push(D[i - 1] + distanceM(ll(c[i - 1]), ll(c[i])));
+  const T = D[D.length - 1] ?? 0; if (T < 150) { toast('That\'s too short to fly.'); return; }
+  if (!navigator.onLine && !await hillsSaved(...c[c.length >> 1])) { toast('No signal, and the hills there aren\'t saved on this phone. Areas you save for offline include them.'); return; }
+  const was3d = three; lookAtMap();
+  if (!await set3d(true, false)) return;
+  // 20 seconds to 2 minutes, from higher up on long ones.
+  const secs = Math.max(20, Math.min(120, T / 110)), speed = T / secs, zoom = Math.max(11.8, Math.min(14.5, 14.5 - Math.log2(Math.max(1, speed / 130)))), ahead = Math.max(500, speed * 6);
+  let k = 1;
+  const at = (d: number): [number, number] => { d = Math.max(0, Math.min(T, d)); while (k > 1 && D[k - 1] > d) k--; while (k < D.length - 1 && D[k] < d) k++; const f = (d - D[k - 1]) / Math.max(1e-6, D[k] - D[k - 1]); return [c[k - 1][0] + (c[k][0] - c[k - 1][0]) * f, c[k - 1][1] + (c[k][1] - c[k - 1][1]) * f]; };
+  const draw = () => { if (!map.getSource('fly')) map.addSource('fly', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: c } } }); if (!map.getLayer('fly')) map.addLayer({ id: 'fly', type: 'line', source: 'fly', paint: { 'line-color': '#FDE047', 'line-width': 6, 'line-opacity': 0.9 }, layout: { 'line-cap': 'round', 'line-join': 'round' } }); };
+  draw();
+  const dot = new maplibregl.Marker({ element: Object.assign(document.createElement('div'), { className: 'flydot' }) }).setLngLat(c[0]).addTo(map);
+  const bar = Object.assign(document.createElement('div'), { id: 'flybar', innerHTML: `<span class="grow"><b>${esc(name)}</b><span></span><i><u></u></i></span><button data-flystop>Stop</button>` }); $('#mapwrap').append(bar);
+  let d = 0, last = performance.now(), bear = bearingDeg(ll(at(0)), ll(at(ahead))), alt = 0, frame = 0, barAt = 0, ended = false;
+  const stop = (why?: string) => {
+    if (ended) return; ended = true; cancelAnimationFrame(frame); flying = null; dot.remove(); bar.remove(); $('#mapwrap').classList.remove('flying'); map.off('touchstart', touch); map.off('mousedown', touch); map.off('style.load', draw);
+    if (map.getLayer('fly')) map.removeLayer('fly'); if (map.getSource('fly')) map.removeSource('fly');
+    if (why === 'end') { const b = new maplibregl.LngLatBounds(); for (const q of c) b.extend(q); map.fitBounds(b, { padding: viewPad(40), pitch: 50, bearing: map.getBearing(), duration: 1500 }); }
+    if (!was3d && why === 'stop') void set3d(false); else renderChips();
+  };
+  const touch = () => stop('touch'); map.on('touchstart', touch); map.on('mousedown', touch); map.on('style.load', draw);
+  flying = { stop }; $('#mapwrap').classList.add('flying'); renderChips();
+  bar.addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-flystop]')) stop('stop'); });
+  map.jumpTo({ center: c[0], zoom, pitch: 64, bearing: bear }); // the hills at the start load while it settles
+  await new Promise<void>(r => { const t = setTimeout(r, 4000); map.once('idle', () => { clearTimeout(t); r(); }); });
+  if (ended) return;
+  alt = map.queryTerrainElevation(c[0]) ?? 0; last = performance.now();
+  const step = (now: number) => {
+    if (ended) return;
+    const dt = Math.min(100, now - last); last = now; d += speed * dt / 1000;
+    const here = at(d), to = bearingDeg(ll(here), ll(at(Math.min(T, d + ahead)))), e = map.queryTerrainElevation(here);
+    if (d < T - 60) bear += (((to - bear + 540) % 360) - 180) * Math.min(1, dt / 1400);
+    if (e != null) alt += (e - alt) * Math.min(1, dt / 500);
+    map.jumpTo({ center: here, bearing: bear, pitch: 64, zoom, elevation: alt }); dot.setLngLat(here);
+    if (now - barAt > 200) { barAt = now; bar.querySelector('.grow > span')!.textContent = `${(d / MI).toFixed(1)} of ${(T / MI).toFixed(1)} mi${e != null ? ` · ${Math.round(e / tall() * FT).toLocaleString()} ft` : ''}`; bar.querySelector('u')!.style.width = `${Math.min(100, d / T * 100)}%`; }
+    if (d < T) frame = requestAnimationFrame(step); else stop('end');
+  };
+  frame = requestAnimationFrame(step);
+}
+/** Me › Offline maps: the hills for an area saved before they came along. */
+async function saveHills(id: string) {
+  const a = savedAreas().find(x => x.id === id); if (!a || state.download) return;
+  if (!navigator.onLine) { toast('Saving maps needs signal.'); return; }
+  const ctrl = new AbortController(); state.download = { name: `3D for ${a.name}`, done: 0, total: 1, failed: 0, ctrl }; renderPane(); downloadBar();
+  const ok = await addHills(id, (done, total, failed) => { if (state.download) Object.assign(state.download, { done, total, failed }); downloadBar(); }, ctrl.signal).catch(() => false);
+  state.download = null; downloadBar(); renderPane(); toast(ok ? `3D is saved for ${a.name}.` : 'The hills didn\'t all save. Try again with good signal.');
 }
 
 // ---------------------------------------------------------------- offline areas
@@ -3212,9 +3316,9 @@ async function savePlan(name: string) {
   if (community.groupPlans.some(g => g.id === p.id && g.riderId === community.uid)) void community.sharePlan(p).then(() => toast('Your group has the new version.'), () => toast('Saved here. Share it again once there\'s signal.'));
 }
 async function climbsFor(p: Plan) {
-  if (p.el || planBusy.has(p.id) || !navigator.onLine) return;
+  if (p.el || planBusy.has(p.id)) return;
   planBusy.add(p.id); refreshPlanSheet(p.id);
-  const el = await fetchElevation(planRoute(p)).catch(() => null);
+  const el = await fetchElevation(planRoute(p), tileHeights, navigator.onLine).catch(() => null);
   planBusy.delete(p.id);
   if (el) { p.el = el; if (plans.includes(p)) savePlans(); }
   refreshPlanSheet(p.id);
@@ -3227,12 +3331,12 @@ function openPlan(id: string) {
   sheet(`<div data-plansheet="${id}"></div><h3>${esc(p.name)}</h3>
     ${!mine && shared ? `<p class="quiet">Shared by ${esc(shared.by)}</p>` : shared ? '<p class="quiet">Shared with your group</p>' : ''}
     <div class="stats"><div class="stat"><b>${(p.m / MI).toFixed(1)}</b><span>miles</span></div><div class="stat"><b>${planTime(p.m)}</b><span>riding</span></div><div class="stat"><b>${pr ? Math.round(pr.climb * FT).toLocaleString() : '–'}</b><span>ft climb</span></div><div class="stat"><b>${pr ? Math.round(pr.high * FT).toLocaleString() : '–'}</b><span>ft highest</span></div></div>
-    ${pr ? `<div class="planchart">${profileSvg(pr)}</div>` : planBusy.has(id) ? '<p class="quiet">Working out the climbs. This can take up to a minute.</p>' : `<div class="btns"><button data-plan="climbs" data-id="${id}">Get the climb chart</button></div>`}
+    ${pr ? `<div class="planchart">${profileSvg(pr)}</div>` : planBusy.has(id) ? '<p class="quiet">Working out the climbs…</p>' : `<div class="btns"><button data-plan="climbs" data-id="${id}">Get the climb chart</button></div>`}
     ${gap > 50 ? `<p><b>${(gap / MI).toFixed(1)} mi has no trail in the map data</b> (dashed line). Check that part before you ride it.</p>` : ''}
     ${road > 200 ? `<p class="quiet">${(road / MI).toFixed(1)} mi is on roads (orange). Check that your vehicle is allowed there.</p>` : ''}
     <p class="quiet">Time is riding only, at ${Math.round(myPace())} mph. Add time for stops, and check for closures before you go.</p>
     <div class="btns"><button class="primary" data-plan="ride" data-id="${id}">Ride it</button><button data-plan="rideback" data-id="${id}">Ride it backwards</button></div>
-    <div class="btns"><button data-plan="show" data-id="${id}">${inl(ICONS.target)} Show on map</button><button data-plan="maps" data-id="${id}">${saved ? `${inl(ICONS.check)} Saved offline` : `${inl(ICONS.download)} Save for offline`}</button></div>
+    <div class="btns"><button data-plan="show" data-id="${id}">${inl(ICONS.target)} Show on map</button><button data-plan="fly" data-id="${id}">${inl(ICONS.play)} Fly it in 3D</button><button data-plan="maps" data-id="${id}">${saved ? `${inl(ICONS.check)} Saved offline` : `${inl(ICONS.download)} Save for offline`}</button></div>
     ${mine ? `<div class="btns">${shared ? `<button data-plan="unshare" data-id="${id}">Stop sharing</button>` : `<button data-plan="share" data-id="${id}">Share with my group</button>`}<button data-plan="edit" data-id="${id}">Change route</button><button class="danger" data-plan="del" data-id="${id}">Delete</button></div>`
       : `<div class="btns"><button data-plan="copy" data-id="${id}">Keep a copy</button></div>`}`);
 }
@@ -3277,8 +3381,9 @@ document.addEventListener('click', e => {
   else if (act === 'hide') { planShown = null; drawPlan(); }
   if (!p) return;
   if (act === 'open') { openPlan(id); if (!p.el) void climbsFor(p); }
-  else if (act === 'climbs') { if (navigator.onLine) void climbsFor(p); else toast('The climb chart needs signal.'); }
+  else if (act === 'climbs') void climbsFor(p).then(() => { if (!p.el) toast(navigator.onLine ? 'Couldn\'t work out the climbs. Try again in a minute.' : 'No signal, and the hills here aren\'t saved. Save the area for offline before you go.'); });
   else if (act === 'show') showPlan(p);
+  else if (act === 'fly') void fly(p.name, planRoute(p).coords.map(c => [c.lon, c.lat]));
   else if (act === 'ride' || act === 'rideback') ridePlan(p, act === 'rideback');
   else if (act === 'maps') { closeSheet(); void saveOffline(p.name, corridor(planRoute(p)), 9); }
   else if (act === 'edit') { startPlanning(p); showPlanBounds(p); }
@@ -3344,7 +3449,7 @@ function renderChips() {
   const mph = Math.round((p?.speed ?? 0) * 2.23694);
   const text = rideMode && p?.speed != null ? `${mph} mph${state.recording ? ' · REC' : ''}` : state.recording ? `REC ${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}` : !state.online ? 'Offline' : p ? look === 'orig' ? `GPS ±${accFt(p.acc)}` : 'GPS' : 'GPS…';
   $('#chips').innerHTML = `<button class="statpill${sleepy ? ' warn' : ''}" data-status aria-label="Status: ${state.online ? 'online' : 'offline'}, GPS ${p ? `good to ${accFt(p.acc)}` : 'searching'}${state.recording ? ', recording' : ''}${sleepy ? ', screen may sleep' : ''}. Tap for details.">
-    <i class="sd ${state.online ? 'ok' : 'warn'}"></i><i class="sd ${gps}"></i>${state.recording ? '<i class="sd rec"></i>' : ''}<span>${text}</span>${sleepy ? '<b>!</b>' : ''}</button>${wxPill()}${dayNote('chip')}${stoppedChip()}${compassChip()}${backChip()}${state.rainRadar && rain.frames.length ? `<button class="statpill rainchip" data-rainplay aria-label="${rain.playing ? 'Stop the radar loop' : 'Play the last 2 hours of radar'}">${rain.playing ? ICONS.pause : ICONS.play}<span>Radar ${new Date(rain.time * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${rain.at === rain.frames.length - 1 ? ` · ${Math.max(0, Math.round((Date.now() / 1000 - rain.time) / 60))} min ago` : ''}</span></button>` : ''}`;
+    <i class="sd ${state.online ? 'ok' : 'warn'}"></i><i class="sd ${gps}"></i>${state.recording ? '<i class="sd rec"></i>' : ''}<span>${text}</span>${sleepy ? '<b>!</b>' : ''}</button>${wxPill()}${dayNote('chip')}${stoppedChip()}${three && !flying ? `<button class="statpill flatchip" data-flat aria-label="Back to the flat map">3D ${inl(ICONS.x, 13)}</button>` : ''}${compassChip()}${backChip()}${state.rainRadar && rain.frames.length ? `<button class="statpill rainchip" data-rainplay aria-label="${rain.playing ? 'Stop the radar loop' : 'Play the last 2 hours of radar'}">${rain.playing ? ICONS.pause : ICONS.play}<span>Radar ${new Date(rain.time * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${rain.at === rain.frames.length - 1 ? ` · ${Math.max(0, Math.round((Date.now() / 1000 - rain.time) / 60))} min ago` : ''}</span></button>` : ''}`;
 }
 function statusSheet() {
   const p = state.pos, r = state.recording, st = r ? stats(r.points) : null;
@@ -3418,7 +3523,7 @@ const views: Record<Tab, () => string> = {
     const rides = state.tracks.filter(t => t.endedAt && t.points.length > 1);
     const rated = community.myRatings().size;
     return `
-      <div class="searchbox"><input id="trailsearch" type="search" placeholder="Search trails and roads by name" aria-label="Search trails by name" autocomplete="off" value="${esc(trailQuery)}"></div>
+      <div class="searchbox"><input id="trailsearch" type="search" placeholder="Search trails and roads by name" aria-label="Search trails by name" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" value="${esc(trailQuery)}"><button class="searchx" data-searchclear aria-label="Clear the search">${inl(ICONS.x, 20)}</button></div>
       <div id="searchres">${searchResultsHtml()}</div>
       ${navRow(ICONS.info, 'What the colors mean', '', 'colors')}
       ${navRow(ICONS.pin, 'My pins', 'Camps, regroup points and notes', 'pins')}
@@ -3597,6 +3702,8 @@ function paneClick(e: Event) {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button'); if (!b) return;
   if (b.dataset.sub) { goPage(b.dataset.sub as Tab); return; }
   if (b.dataset.look) { setLook(b.dataset.look as Look); return; }
+  if (b.dataset.three) { void set3d(b.dataset.three === '3d'); return; }
+  if (b.dataset.addhills) { void saveHills(b.dataset.addhills); return; }
   if (b.dataset.panex != null) { setPanel(false); return; }
   if (b.dataset.mode) { setModeLock(b.dataset.mode as ModeLock); renderPane(); return; }
   if (b.dataset.nearpark) { const k = parks?.find(x => String(x.p.id) === b.dataset.nearpark); if (k) { state.follow = false; $('#btn-center').classList.remove('active'); setPanel(false); map.jumpTo({ center: k.at, zoom: 13 }); parkCard(k.p, k.at); } return; }
@@ -3651,6 +3758,7 @@ function paneClick(e: Event) {
     if (r) sheet(`<h3>Remove ${esc(r.display_name ?? r.email)}?</h3><p>${r.joined_at ? `They'll be signed out within the hour and can't sign in again. Their ${r.ratings} rating${r.ratings === 1 ? '' : 's'} and ${r.trails} trail${r.trails === 1 ? '' : 's'} are deleted too.` : 'Their approval is cancelled, so they can\'t sign in.'}</p>
       <div class="btns"><button data-close>Keep</button><button class="danger" data-act2="removerider" data-id="${esc(r.email)}">Remove</button></div>`);
   }
+  if (act === 'flyride') { const t = profileRide(); if (t) void fly(t.name, t.points.map(q => [q.lon, q.lat])); return; }
   if (act === 'fitride') { const t = profileRide(); if (t) showRide(t.id); return; }
   if (act === 'teststart' || act === 'teststop' || act === 'testnotify' || act === 'testhelp') { void testAction(act); return; }
   if (act === 'sync') { void community.sync(); void backup.run(); }
@@ -3712,6 +3820,7 @@ function paneChange(e: Event) {
   if (t.dataset.set === 'trails') { state.trails = t.checked; store.set('trails', t.checked); for (const l of [...TRAIL_LAYERS, ...OVERVIEW_LAYERS, { id: 'parks-dot' }, { id: 'parks-label' }]) if (map.getLayer(l.id)) map.setLayoutProperty(l.id, 'visibility', t.checked ? 'visible' : 'none'); if (!t.checked) popup.remove(); applyRigMarks(); }
   if (t.dataset.set === 'rigMarks') { state.rigMarks = t.checked; store.set('rigMarks', t.checked); applyRigMarks(); renderPane(); }
   if (t.dataset.set === 'rainradar') setRadar(t.checked);
+  if (t.dataset.set === 'tallHills') { store.set('tallHills', t.checked); if (three) drawTerrain(); }
   if (t.dataset.set === 'cleanRide' || t.dataset.set === 'dashRide') store.set(t.dataset.set, t.checked);
   if (t.dataset.set === 'readAloud') { readAloud = t.checked; store.set('readAloud', readAloud); renderMapChat(); if (readAloud) speak('Reading messages aloud.'); else speechSynthesis?.cancel(); }
   if (t.dataset.set === 'dayWarn') { store.set('dayWarn', t.checked); void updateDaylight(); }
@@ -3834,6 +3943,7 @@ $('#sheet').addEventListener('click', e => {
   if (b.dataset.act2 === 'removeshared' && b.dataset.id) { community.unsharePin(b.dataset.id); closeSheet(); drawRemotePins(); renderPane(); toast('Removed for everyone.'); return; }
   if (b.dataset.act2 === 'recapshare') { void shareRecap(); return; }
   if (b.dataset.act2 === 'rideshow' && recapRide) { showRide(recapRide.id); return; }
+  if (b.dataset.act2 === 'ridefly' && recapRide) { const r = recapRide; void fly(r.name, r.points.map(q => [q.lon, q.lat])); return; }
   if (b.dataset.act2 === 'ridechart' && recapRide) { openRide(recapRide.id); return; }
   if (b.dataset.act2 === 'ridegpx' && recapRide) { downloadGpx(recapRide.id); return; }
   if (b.dataset.act2 === 'rideask' && recapRide) { ask(`Delete ${esc(recapRide.name)}?`, 'It goes from the map, this phone and your backup. Save it as a GPX file first if you want to keep a copy.', 'Delete', 'delride', recapRide.id); return; }
@@ -4056,6 +4166,11 @@ function pretend() {
   void import('./pretend.ts').then(m => {
     m.startPretendGroup(community, chat, () => state.pos, map.getCenter(), at => map.jumpTo({ center: [at.lon, at.lat], zoom: 15.2 }) /* close enough to see the riders move */, () => community.onChange());
     renderPane(); toast('Test mode: you\'re in a pretend group. Nothing you do here is sent to anyone.');
+    if (!state.tracks.length) { // something to open and fly; kept in memory only
+      const c = map.getCenter(), now = Date.now(), k = Math.cos(c.lat * Math.PI / 180), n = 240, save = store.saveTracks.bind(store);
+      state.tracks.push({ id: 'pretend-ride', name: 'Pretend ride', named: true, startedAt: now - 26 * 36e5, endedAt: now - 25 * 36e5, points: Array.from({ length: n }, (_, i) => { const a = i / n * 2 * Math.PI, R = 0.018 * (1 + 0.35 * Math.sin(3 * a) + 0.08 * Math.sin(11 * a)); return { lat: c.lat + R * Math.sin(a), lon: c.lng + R * Math.cos(a) / k, t: now - 26 * 36e5 + i * 15e3, alt: 300 + 60 * Math.sin(2 * a), speed: 5 }; }) });
+      store.saveTracks = l => save(l.filter(t => t.id !== 'pretend-ride')); refreshMyRides(); renderPane();
+    }
     if (wantsWelcome) void community.leaveGroup().then(() => { store.set('welcomeAt', 0); startWelcome(); });
   }, () => { pretending = false; toast('The pretend group didn\'t load. Reload the page.'); });
 }
@@ -4604,21 +4719,32 @@ function searchResultsHtml(): string {
     return `<button class="row searchrow" data-searchhit="${i}"><span class="grow"><b>${esc(r[0])}</b><span class="quiet">${r[5].startsWith('PARK:') ? 'OHV park' : r[5].startsWith('RIDER:') ? 'Rider trail' : SRC_SHORT[r[5].split(':')[0]] ?? 'Trail'}${ACCESS_TEXT[r[6]] ? ` · ${ACCESS_TEXT[r[6]]}` : ''}</span></span><span class="quiet">${me ? `${(distanceM(me, c) / 1609.344).toFixed(0)} mi` : ''}</span></button>`;
   }).join('') + more;
 }
+/** For comparing names: "Hell’s Revenge", "Hell's Revenge" and "hells revenge" are the same trail. */
+const plainName = (s: string) => s.toLowerCase().replace(/['’‘`´"“”.]/g, '').replace(/[-–/_&,()]+/g, ' ').replace(/\s+/g, ' ').trim();
 async function runSearch() {
-  const q = trailQuery.trim().toLowerCase();
+  const typed = trailQuery.trim().toLowerCase(), q = plainName(trailQuery);
   const box = document.getElementById('searchres');
   if (q.length < 2) { searchRows = []; if (box) box.innerHTML = ''; return; }
   if (box && !searchRows.length) box.innerHTML = '<p class="quiet">Searching…</p>';
-  const rows = await loadNames();
-  if (trailQuery.trim().toLowerCase() !== q) return; // typed on
+  let rows = await loadNames();
+  if (trailQuery.trim().toLowerCase() !== typed) return; // typed on
   const riders: NameRow[] = community.trails().map(t => { const xs = t.coords.map(c => c[0]), ys = t.coords.map(c => c[1]); return [t.name, Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), `RIDER:${t.id}`, '']; });
   const me = state.pos, dist = (r: NameRow) => (me ? distanceM(me, { lat: (r[2] + r[4]) / 2, lon: (r[1] + r[3]) / 2 }) : 0);
-  const starts = (r: NameRow) => (r[0].toLowerCase().startsWith(q) ? 0 : 1);
-  searchRows = [...riders, ...rows].filter(r => r[0].toLowerCase().includes(q)).sort((a, b) => starts(a) - starts(b) || dist(a) - dist(b)).slice(0, 25);
+  const starts = (r: NameRow) => (plainName(r[0]).startsWith(q) ? 0 : 1), hits = () => [...riders, ...rows].filter(r => plainName(r[0]).includes(q));
+  let found = hits();
+  if (!found.length && searchMore && q.length > 3) { // nothing near you: planning a trip, look everywhere
+    if (box) box.innerHTML = '<p class="quiet">Not near you. Searching all states…</p>';
+    searchAll = true; rows = await loadNames(); if (trailQuery.trim().toLowerCase() !== typed) return;
+    found = hits();
+  }
+  searchRows = found.sort((a, b) => starts(a) - starts(b) || dist(a) - dist(b)).slice(0, 25);
   const el = document.getElementById('searchres'); if (el) el.innerHTML = searchResultsHtml();
 }
 $('#pane').addEventListener('input', e => { const t = e.target as HTMLInputElement; if (t.id !== 'trailsearch') return; trailQuery = t.value; void runSearch(); });
 $('#pane').addEventListener('click', e => {
+  if ((e.target as HTMLElement).closest('[data-searchclear]')) { // straight on to the next name: the keyboard stays up
+    const box = $<HTMLInputElement>('#trailsearch'); trailQuery = box.value = ''; searchAll = false; void runSearch(); box.focus(); return;
+  }
   if ((e.target as HTMLElement).closest('[data-searchall]')) { searchAll = true; searchRows = []; void runSearch(); return; }
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-searchhit]'); if (!b) return;
   const r = searchRows[Number(b.dataset.searchhit)]; if (!r) return;
@@ -4683,7 +4809,7 @@ function rideRecap(ride: Track, badges = 0) {
       ${cell(`▲${f.climb.toLocaleString()} ft`, 'climbed')}${f.steep != null ? cell(`${Math.round(f.steep)}%`, 'steepest grade') : ''}${badges ? cell(String(badges), `new badge${badges > 1 ? 's' : ''}`) : ''}
     </div>
     <div class="btns"><button class="primary" data-act2="recapshare">${inl(ICONS.download)} Share as picture</button>${badges ? '<button data-act2="seebadges">See badges</button>' : ''}</div>
-    <div class="btns"><button data-act2="rideshow">${inl(ICONS.target)} Show on map</button><button data-act2="ridechart">${inl(ICONS.chart)} Climb chart</button></div>
+    <div class="btns"><button data-act2="rideshow">${inl(ICONS.target)} Show on map</button><button data-act2="ridechart">${inl(ICONS.chart)} Climb chart</button><button data-act2="ridefly">${inl(ICONS.play)} Fly it in 3D</button></div>
     <div class="btns"><button data-act2="recaptrail">${inl(ICONS.pencil)} Make trails</button><button data-act2="ridegpx">${inl(ICONS.download)} Save as GPX file</button></div>
     <div class="btns"><button class="danger" data-act2="rideask">Delete ride</button></div>`);
 }

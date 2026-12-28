@@ -49,6 +49,8 @@ export interface SharedPin extends PinUpload {
 }
 export interface GroupMember {
   riderId: string; name: string; sharing: boolean; joinedAt: string;
+  /** Their number, when they let the group call them. */
+  phone?: string;
   /** Follows the group from home: not riding. */
   watching?: boolean;
   /** Wants chat notifications (SOS, breakdowns and overdue alerts come anyway). */
@@ -146,7 +148,7 @@ export class OnlineCommunity implements Community {
     const { error } = await this.sb.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: 'email' });
     if (error) throw new Error(error.message);
   }
-  async signOut() { await this.sb.auth.signOut(); this.session = null; this.group = null; this.members = []; this.saveGroup(); this.isAdmin = false; write('traillink.isAdmin', false); write('traillink.everSignedIn', false); this.onChange(); }
+  async signOut() { await this.sb.auth.signOut(); this.session = null; this.group = null; this.members = []; this.saveGroup(); this.keepPhone(null); this.isAdmin = false; write('traillink.isAdmin', false); write('traillink.everSignedIn', false); this.onChange(); }
   /** True once this phone has signed in, so the app keeps opening on the trail even if the session can't refresh offline. */
   get trusted() { return this.signedIn || read('traillink.everSignedIn', false); }
 
@@ -284,10 +286,10 @@ export class OnlineCommunity implements Community {
     const gid = this.group.id;
     await this.flushBack();
     const list = (cols: string) => this.sb.from('group_members').select(cols).eq('group_id', gid);
-    let [mem, pos, back, ready] = await Promise.all([
+    let [mem, pos, back, ready, phones] = await Promise.all([
       list('rider_id,sharing,watching,chat_alerts,joined_at,profiles(display_name)'),
       this.sb.from('group_positions').select('rider_id,lat,lon,acc,speed,heading,at').eq('group_id', gid),
-      this.sb.rpc('back_by_list', { p_group: gid }), this.sb.rpc('alert_ready', { p_group: gid }),
+      this.sb.rpc('back_by_list', { p_group: gid }), this.sb.rpc('alert_ready', { p_group: gid }), this.sb.rpc('group_phones', { p_group: gid }),
     ]);
     if (mem.error?.code === '42703') mem = await list('rider_id,sharing,joined_at,profiles(display_name)'); // database without 027-back-by.sql
     if (!ready.error) this.alertReady = ready.data as unknown as string[];
@@ -296,10 +298,12 @@ export class OnlineCommunity implements Community {
     const at = new Map((pos.data as { rider_id: string }[]).map(p => [p.rider_id, p]));
     const backs = back.error ? null : new Map((back.data as { rider_id: string; back_by: string; late: boolean; told: number; seen_at: string | null; lat: number | null; lon: number | null }[]).map(b => [b.rider_id, b]));
     const known = new Map(this.members.map(m => [m.riderId, m.back])); // times stay on screen if only they failed to load
+    // Numbers stay on the phone for a call without data; a database without 029-call-riders.sql has none.
+    const numbers = new Map(phones.error ? this.members.map(m => [m.riderId, m.phone]) : (phones.data as { rider_id: string; phone: string }[]).map(p => [p.rider_id, p.phone]));
     this.members = (mem.data as unknown as { rider_id: string; sharing: boolean; watching: boolean; chat_alerts: boolean; joined_at: string; profiles: { display_name: string } | null }[]).map(m => {
       const p = at.get(m.rider_id) as GroupMember['pos'] & { rider_id: string } | undefined;
       const b = backs?.get(m.rider_id);
-      return { riderId: m.rider_id, name: m.profiles?.display_name ?? 'Rider', sharing: m.sharing, watching: m.watching, chatAlerts: m.chat_alerts, joinedAt: m.joined_at,
+      return { riderId: m.rider_id, name: m.profiles?.display_name ?? 'Rider', phone: numbers.get(m.rider_id), sharing: m.sharing, watching: m.watching, chatAlerts: m.chat_alerts, joinedAt: m.joined_at,
         back: b ? { by: b.back_by, late: b.late, told: b.told, spot: b.lat != null && b.lon != null && b.seen_at ? { lat: b.lat, lon: b.lon, at: b.seen_at } : undefined } : backs ? undefined : known.get(m.rider_id),
         pos: p ? { lat: p.lat, lon: p.lon, acc: p.acc, speed: p.speed, heading: p.heading, at: p.at } : undefined };
     });
@@ -314,6 +318,23 @@ export class OnlineCommunity implements Community {
       speed: p.speed ?? null, heading: Number.isFinite(p.heading) ? p.heading : null, at: new Date().toISOString(),
     }, { onConflict: 'group_id,rider_id' });
     return !error;
+  }
+
+  // ---------------------------------------------------------------- my phone number, for the group to call (optional)
+  myPhone: { phone: string; shared: boolean } | null = read('traillink.myPhone', null);
+  private keepPhone(p: OnlineCommunity['myPhone']) { this.myPhone = p; write('traillink.myPhone', p); this.onChange(); }
+  async fetchMyPhone() {
+    if (!navigator.onLine || !this.uid) return;
+    const { data, error } = await this.sb.from('rider_phones').select('phone,shared').eq('rider_id', this.uid).maybeSingle();
+    if (!error && JSON.stringify(data ?? null) !== JSON.stringify(this.myPhone)) this.keepPhone(data ?? null);
+  }
+  /** Save, change or (null) remove it. The group sees a change with its next update. */
+  async saveMyPhone(p: { phone: string; shared: boolean } | null) {
+    this.needSignal();
+    const t = this.sb.from('rider_phones');
+    const { error } = p ? await t.upsert({ rider_id: this.uid!, phone: p.phone, shared: p.shared, updated_at: new Date().toISOString() }) : await t.delete().eq('rider_id', this.uid!);
+    if (error) throw new Error(/rider_phones|PGRST205|42P01/i.test(`${error.code} ${error.message}`) ? 'Phone numbers aren\'t switched on yet. Try again later.' : error.message);
+    this.keepPhone(p); await this.refreshGroup();
   }
 
   /** Members whose phone can get notifications. */

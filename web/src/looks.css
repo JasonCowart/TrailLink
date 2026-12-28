@@ -164,3 +164,5 @@ html[data-look="big"]:not([data-theme="dark"]) { --quiet: #3A413A; --line: #B5B1
   html[data-look="big"] #tabs button[data-tab] { font-size: 14px; } html[data-look="big"] #tabs button[data-tab] svg { width: 25px; height: 25px; } html[data-look="big"] #app.collapsed { grid-template-columns: minmax(0, 1fr) calc(74px + env(safe-area-inset-right, 0px)); }
 }
 @media (orientation: landscape) and (max-height: 520px) and (max-width: 780px) { html:not(.x) #mapstrips #wxstrip { display: none !important; } } /* small iPhones: too narrow for five days */
+html[data-look="big"] a.callicon { width: 54px; height: 54px; } html[data-look="big"] a.callicon svg { width: 28px; height: 28px; }
+@media (max-width: 520px) { html[data-look="big"] #helpbanner:has(.callicon) .hbgo { flex: none; width: 54px; height: 54px; padding: 0; overflow: hidden; font-size: 0; border-radius: 50%; display: grid; place-items: center; } html[data-look="big"] #helpbanner:has(.callicon) .hbgo svg { width: 28px; height: 28px; } }

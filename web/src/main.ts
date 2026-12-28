@@ -4,6 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import type { FeatureCollection, Geometry, Point } from 'geojson';
 import './styles.css';
 import './looks.css';
+import { cleanPhone, dialPhone, showPhone } from './phone.ts';
 import { LOOKS, MAP_EXTRAS, extrasFor, lookPic, startLook, type Extras, type Look } from './looks.ts';
 import { BASE_MAPS, MVUM_TILES, PUBLAND_LEGEND, PUBLAND_MAXZOOM, PUBLAND_TILES, STREET_STYLE_URL, TRAIL_MAXZOOM, TRAIL_TILES, rasterStyle, type BaseMapId } from './maps.ts';
 import { COLORED_LAYERS, OVERVIEW_LAYERS, TRAIL_LAYERS, difficultyLegendHtml, legendHtml, rateSheetHtml, ratingHtml, rigMarkerImage, rigMarkerLayers, trailColor, trailPopupHtml, type ColorBy, type RatingInfo } from './trails.ts';
@@ -70,6 +71,7 @@ const ICONS = {
   info: ico('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>'),
   arrowUp: ico('<path d="M12 3l7 10h-4.5v8h-5v-8H5z" fill="currentColor" stroke="none"/>'),
   pencil: ico('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'),
+  phone: ico('<path d="M6.5 3h3l1.5 5-2.200 1.600a12 12 0 0 0 5.600 5.600L16 13l5 1.500v3A2.500 2.500 0 0 1 18.500 20C10.500 20 4 13.500 4 5.500A2.500 2.500 0 0 1 6.500 3z"/>'),
   tag: ico('<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>'),
   gauge: ico('<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/><circle cx="12" cy="17" r="1.2"/>'),
   pin: ico('<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.5"/>'),
@@ -113,6 +115,7 @@ function lookAtMap() {
 }
 /** Open a page from anywhere: a menu, a sheet over the map, a link in a message. */
 function goPage(p: Tab) {
+  if (p === 'account' || p === 'gmore') void community.fetchMyPhone();
   if (!$('#sheet').hidden) closeSheet();
   if (state.detail) { state.detail = false; tapMarker.remove(); }
   state.tab = p; setPanel(true);
@@ -528,6 +531,7 @@ function accountHtml(): string {
       <p class="quiet">${pending ? `${pending} change${pending === 1 ? '' : 's'} waiting to upload. ` : ''}${status}${community.lastSynced ? ` Last updated ${new Date(community.lastSynced).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : ''}</p>
       <div class="btns"><button data-act="sync">Update now</button><button data-act="rename">Change name</button><button data-act="signout">Sign out</button></div>
       ${community.isAdmin ? '<div class="btns"><button data-act="admin">Manage riders</button></div>' : ''}</div>
+      ${phoneHtml()}
       ${backupHtml()}`;
   }
   const si = state.signin;
@@ -547,6 +551,29 @@ function accountHtml(): string {
       </form>`}
     <p class="quiet">${community.mode === 'online' ? 'You can already see other riders\' ratings and trails.' : status}</p>`;
 }
+
+/** Me › Account: my number, and whether my group may call it. */
+function phoneHtml(): string {
+  const p = community.myPhone;
+  return `<h2>Phone number</h2>${p ? `<div class="row"><div class="grow"><b>${esc(showPhone(p.phone))}</b><div class="quiet">${p.shared ? 'Your group can call you' : 'Only you see it'}</div></div><button data-act="phone">Change</button></div>
+      <label class="tg"><span><b>Let my group call me</b><br><span class="quiet">Shows Call and Text on your card. Anyone who joins with the group's code can see your number.</span></span><input type="checkbox" data-set="phoneShared" ${p.shared ? 'checked' : ''}></label>`
+    : '<p class="quiet">Add your number if you want your ride group to be able to call you. It\'s optional.</p><div class="btns"><button data-act="phone">Add my number</button></div>'}`;
+}
+function phoneSheet() {
+  const p = community.myPhone;
+  sheet(`<h3 class="withicon">${inl(ICONS.phone, 24)} ${p ? 'Change your number' : 'Add your number'}</h3>
+    <form id="phoneform" class="form"><label>Phone number<input name="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="24" value="${p ? esc(showPhone(p.phone)) : ''}" placeholder="(512) 555-0100"></label>
+    <label class="tg"><span><b>Let my group call me</b><br><span class="quiet">Only your current ride group sees it. Anyone who joins with the code is in the group.</span></span><input type="checkbox" name="shared" ${p?.shared ? 'checked' : ''}></label>
+    <div class="btns"><button class="primary">Save</button>${p ? '<button type="button" class="danger" data-act2="phoneask">Remove</button>' : ''}</div></form>`);
+}
+/** Call and Text for someone who lets the group call them. The phone's own app opens and asks first. */
+const callBtns = (m: GroupMember) => m.phone && m.riderId !== community.uid ? `<div class="btns"><a class="btnlink callbtn" data-call="${m.riderId}" href="tel:${dialPhone(m.phone)}">${inl(ICONS.phone)} Call</a><a class="btnlink" data-call="${m.riderId}" href="sms:${dialPhone(m.phone)}">${inl(ICONS.chat)} Text</a></div>` : '';
+/** The round Call button on alerts and beside someone in trouble. */
+const callIcon = (id: string, cls = '') => { const m = community.members.find(x => x.riderId === id); return m?.phone && id !== community.uid ? `<a class="callicon ${cls}" data-call="${id}" href="tel:${dialPhone(m.phone)}" aria-label="Call ${esc(m.name)}">${ICONS.phone}</a>` : ''; };
+if (import.meta.env.DEV) document.addEventListener('click', e => { // the pretend riders' numbers belong to nobody: don't dial them
+  const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('[data-call]'); if (!a || !pretending) return;
+  e.preventDefault(); toast(`Pretend: your phone would ${a.href.startsWith('sms') ? 'text' : 'call'} ${(community.members.find(m => m.riderId === a.dataset.call)?.name ?? '').replace(/\s*\(test\)/, '')} now.`);
+}, true);
 
 // ---------------------------------------------------------------- map panels (layers button and base map button)
 function layersPanelHtml(): string {
@@ -852,6 +879,7 @@ function riderCard(id: string) {
   const st = statusOf(id), at = m.sharing && m.pos ? m.pos : m.back?.late ? lastPlace(m) : null;
   sheet(`<h3>${shortName(m.name)}</h3>${st ? `<div class="rstat ${st.kind}">${inl(ICONS[st.kind], 15)} ${st.text} · ${ago(st.msg.sentAt)}</div>` : ''}${backLine(m)}<p class="quiet">${riderWhere(m)}</p>
     ${at ? `<div class="btns"><button data-act2="ridershow" data-id="${id}">${inl(ICONS.target)} Show on map</button><button data-act2="ridernav" data-id="${id}">${inl(ICONS.exit)} Navigate here</button></div>` : ''}
+    ${callBtns(m)}
     <div class="btns"><button data-openchat>${inl(ICONS.chat)} Group chat</button></div>`);
 }
 function memberRow(m: GroupMember): string {
@@ -860,7 +888,7 @@ function memberRow(m: GroupMember): string {
   const stale = m.pos && Date.now() - Date.parse(m.pos.at) > STALE_MIN * 60000;
   return `<div class="row member"><span class="avatar${m.sharing && m.pos && !stale ? ' live' : ''}">${esc(initials(m.name))}</span>
     ${me ? '<div class="grow">' : `<button class="pinmain grow" data-ridercard="${m.riderId}">`}<b>${me ? 'You' : esc(m.name)}</b>${st ? `<div class="rstat ${st.kind}">${inl(ICONS[st.kind], 15)} ${st.text} · ${ago(st.msg.sentAt)}</div>` : ''}${backLine(m)}<div class="quiet">${where}</div>${me ? '</div>' : '</button>'}
-    ${!me && !m.sharing && m.back?.late && m.back.spot ? `<button class="ibtn" data-bbgo="${m.riderId}" aria-label="Show where ${esc(m.name)} was last">${ICONS.target}</button>` : ''}${!me && m.sharing && m.pos ? `<button class="ibtn" data-rider="${m.riderId}" aria-label="Show ${esc(m.name)} on map">${ICONS.target}</button>` : ''}</div>`;
+    ${st?.kind === 'broke' || m.back?.late ? callIcon(m.riderId) : ''}${!me && !m.sharing && m.back?.late && m.back.spot ? `<button class="ibtn" data-bbgo="${m.riderId}" aria-label="Show where ${esc(m.name)} was last">${ICONS.target}</button>` : ''}${!me && m.sharing && m.pos ? `<button class="ibtn" data-rider="${m.riderId}" aria-label="Show ${esc(m.name)} on map">${ICONS.target}</button>` : ''}</div>`;
 }
 
 const pretendButton = () => import.meta.env.DEV ? '<div class="btns"><button data-pretend>Use the pretend group (test version only)</button></div>' : '';
@@ -902,6 +930,7 @@ function groupMoreHtml(): string {
   return `<h2>${esc(g.name)}</h2>
     ${actRow(ICONS.chart, 'Ride recap', 'Miles, stops and messages from this ride', `data-grouprecap="${g.id}"`)}
     <label class="tg"><span><b>I'm not riding, just following from home</b><br><span class="quiet">You see the riders and the chat. You're not on the map.</span></span><input type="checkbox" data-set="watching" ${community.watching ? 'checked' : ''} ${state.groupBusy ? 'disabled' : ''}></label>
+    ${navRow(ICONS.phone, 'Let the group call me', community.myPhone?.shared ? `On: ${showPhone(community.myPhone.phone)}` : community.myPhone ? 'Off: only you see your number' : 'Add your phone number', 'account')}
     ${rideLogHtml()}
     <details class="about"><summary>${inl(ICONS.info, 16)} No signal?</summary><p class="quiet">Positions update when a phone has cell signal. Out of range, the map shows each rider's last known spot and how long ago it was. Agree on a regroup point (Mark button) before you split up.</p></details>
     ${testRidersHtml()}
@@ -1107,7 +1136,7 @@ function drawHelp() {
     const detail = `${where ? where.slice(3) + ' · ' : ''}${ago(h.createdAt ?? h.sentAt)}${helps.length > 1 ? ` · +${helps.length - 1} more` : ''}`;
     helpBanner.classList.toggle('mine', mine);
     helpBanner.innerHTML = `<span class="hbbeacon" aria-hidden="true"><i></i><em>SOS</em></span><span class="hbtext"><b>${mine ? (isSos(h) ? 'You pressed SOS' : 'You asked for help') : `${esc(h.by.replace(/\s*\(test\)/, ''))} ${isSos(h) ? 'pressed SOS' : 'needs help'}`}</b><small>${mine ? `Your group can see where you are · ${detail}` : detail}</small></span>
-      ${mine ? `<button class="hbok" data-helpok="${h.id}">${inl(ICONS.check, 16)} I'm OK</button>` : at ? `<button class="hbgo" data-helpgo="${h.id}">${inl(ICONS.target, 16)} Show</button>` : ''}`;
+      ${mine ? `<button class="hbok" data-helpok="${h.id}">${inl(ICONS.check, 16)} I'm OK</button>` : `${callIcon(h.riderId)}${at ? `<button class="hbgo" data-helpgo="${h.id}">${inl(ICONS.target, 16)} Show</button>` : ''}`}`;
   }
   // Flashing SOS markers.
   const live = new Set(helps.map(h => h.id));
@@ -1126,7 +1155,7 @@ function drawHelp() {
 }
 helpBanner.addEventListener('click', e => {
   const t = e.target as HTMLElement;
-  if (helpBanner.classList.contains('bb')) return; // its buttons work by themselves
+  if (t.closest('a') || helpBanner.classList.contains('bb')) return; // Call, and the overdue buttons, work by themselves
   if (helpBanner.classList.contains('wx')) {
     const x = t.closest<HTMLElement>('[data-wxclose]');
     if (x) { wxHidden.add(x.dataset.wxclose!); store.set('wxHidden', [...wxHidden].slice(-30)); drawHelp(); return; }
@@ -1517,7 +1546,7 @@ function backBanner(): { html: string; mine: boolean } | null {
   if (mine && Date.now() >= Date.parse(mine.by)) return { mine: true, html: btn('Are you back?', mine.late ? 'Your people got an overdue alert' : community.backWaiting ? 'Waiting for signal' : `Alert goes out at ${timeOf(new Date(Date.parse(mine.by) + LATE_AFTER).toISOString())}`, '<button class="hbok" data-bbset>Later</button><button class="hbok" data-bbback>I\'m back</button>') };
   const late = community.members.filter(m => m.riderId !== community.uid && m.back?.late); if (!late.length) return null;
   const m = late[0], at = lastPlace(m);
-  return { mine: false, html: btn(`${shortName(m.name)} is overdue${late.length > 1 ? ` +${late.length - 1}` : ''}`, `Said back by ${dayTime(m.back!.by)}${at ? ` · seen ${ago(at.at)}` : ''}`, at ? `<button class="hbgo" data-bbgo="${m.riderId}">${inl(ICONS.target, 16)} Show</button>` : '') };
+  return { mine: false, html: btn(`${shortName(m.name)} is overdue${late.length > 1 ? ` +${late.length - 1}` : ''}`, `Said back by ${dayTime(m.back!.by)}${at ? ` · seen ${ago(at.at)}` : ''}`, `${callIcon(m.riderId)}${at ? `<button class="hbgo" data-bbgo="${m.riderId}">${inl(ICONS.target, 16)} Show</button>` : ''}`) };
 }
 let backSaid = '', lateSeen: Set<string> | null = null, backSpotAt = 0;
 /** Reminders on this phone (the database sends its own notification too), and news about others. */
@@ -3385,7 +3414,7 @@ const views: Record<Tab, () => string> = {
       ${navRow(ICONS.chart, 'My stats', 'Miles, hours and climbing', 'stats')}
       ${navRow(ICONS.medal, 'Badges', '', 'badges')}
       ${navRow(ICONS.car, 'My garage', v ? esc(v.nickname) : 'Your vehicles', 'garage')}
-      ${navRow(ICONS.person, 'Account', community.signedIn ? 'Name, backup, sign out' : 'Sign in', 'account')}`;
+      ${navRow(ICONS.person, 'Account', community.signedIn ? 'Name, phone number, backup, sign out' : 'Sign in', 'account')}`;
   },
   account() { return accountHtml(); },
   stats() { return statsHtml(); },
@@ -3560,6 +3589,7 @@ function paneClick(e: Event) {
   if (act === 'groupshare' && community.group) void shareGroupCode();
   if (act === 'groupqr' && community.group) { showGroupQr(); return; }
   if (act === 'groupscan') { void scanQr(); return; }
+  if (act === 'phone') { phoneSheet(); return; }
   if (act === 'getout') { getOutSheet(); return; }
   if (act === 'installhelp') { installHelp(); return; }
   if (act === 'offlinehelp') { goPage('offline'); return; }
@@ -3630,6 +3660,11 @@ function paneChange(e: Event) {
     const on = t.checked, w = t.dataset.set === 'watching'; state.groupBusy = true; state.groupError = '';
     (w ? community.setWatching(on) : community.setChatAlerts(on)).then(() => toast(w ? (on ? 'You\'re following from home. Turn on alerts so you hear if someone is overdue.' : 'You\'re riding with the group.') : on ? 'You\'ll be notified of chat messages.' : 'Chat notifications off. Safety alerts still come.'),
       (err: Error) => { state.groupError = err.message; t.checked = !on; }).finally(() => { state.groupBusy = false; renderPane(); refreshPanel(); });
+    return;
+  }
+  if (t.dataset.set === 'phoneShared') {
+    const p = community.myPhone, on = t.checked; if (!p) return; t.disabled = true;
+    community.saveMyPhone({ ...p, shared: on }).then(() => toast(on ? 'Your group can call you.' : 'Your group no longer sees your number.'), (err: Error) => toast(err.message)).finally(renderPane);
     return;
   }
   if (t.dataset.set === 'sharing') {
@@ -3724,6 +3759,12 @@ $('#sheet').addEventListener('submit', e => {
     if (pin) { pin.note = String(new FormData(f).get('note') ?? '').trim() || undefined; pushPin(pin); store.savePins(state.pins); drawPins(); renderPane(); }
     if (pin && f.dataset.back) pinSheet(pin.id); else closeSheet();
   }
+  if ((e.target as HTMLElement).id === 'phoneform') {
+    const f = new FormData(e.target as HTMLFormElement), phone = cleanPhone(String(f.get('phone') ?? '')), shared = f.has('shared');
+    if (!phone) { toast('That doesn\'t look like a phone number. Include the area code, or + and the country.'); return; }
+    community.saveMyPhone({ phone, shared }).then(() => { closeSheet(); renderPane(); toast(shared ? 'Saved. Your group can call you.' : 'Saved. Only you see it.'); }, (err: Error) => toast(err.message));
+    return;
+  }
   if ((e.target as HTMLElement).id === 'splitform' && rideEdit) { void saveSections(e.target as HTMLFormElement); return; }
   if ((e.target as HTMLElement).id === 'trailform' && pendingCoords) {
     const f = new FormData(e.target as HTMLFormElement);
@@ -3807,6 +3848,8 @@ $('#sheet').addEventListener('click', e => {
   }
   if (b.dataset.act2 === 'delarea' && b.dataset.id) { forgetArea(b.dataset.id); closeSheet(); renderPane(); toast('Taken off the list.'); return; }
   if (b.dataset.act2 === 'signout') { closeSheet(); void community.signOut().then(() => { state.signin = null; renderPane(); }); return; }
+  if (b.dataset.act2 === 'phoneask') { ask('Remove your number?', 'Your group won\'t be able to call you from TrailLink anymore.', 'Remove', 'phonedel'); return; }
+  if (b.dataset.act2 === 'phonedel') { closeSheet(); community.saveMyPhone(null).then(() => { renderPane(); toast('Number removed.'); }, (err: Error) => toast(err.message)); return; }
   if (b.dataset.act2 === 'delvehicle' && b.dataset.id) { community.deleteVehicle(b.dataset.id); closeSheet(); afterGarageChange(); toast('Vehicle removed.'); return; }
   if (b.dataset.act2 === 'removerider' && b.dataset.id) {
     const email = b.dataset.id; closeSheet(); state.admin.busy = true; renderPane();

@@ -1331,3 +1331,9 @@ button.textlink { min-height: 0; padding: 0; border: 0; background: none; color:
 button.pinmain .rstat { max-width: 100%; }
 button.pinmain div.quiet { font-weight: 500; }
 .dialog.sos > .quiet { color: #fff; }
+/* Calling someone in the group */
+a.btnlink:not(.danger) { gap: 7px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); }
+a.btnlink.callbtn { background: #15803D; border-color: #15803D; color: #fff; }
+a.callicon { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: #16A34A; color: #fff; }
+a.callicon svg { stroke: #fff; } a.btnlink:focus-visible, a.callicon:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+@media (max-width: 520px) { #helpbanner:has(.callicon) .hbbeacon { display: none; } #helpbanner:has(.callicon) { padding-left: 14px; } } /* narrow: who and what first, then Call and Show */

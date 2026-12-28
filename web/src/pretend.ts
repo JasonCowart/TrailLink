@@ -23,7 +23,7 @@ export function startPretendGroup(community: OnlineCommunity, chat: GroupChat, h
   let from: Here = { lat: middle.lat, lon: middle.lng }, placed = false;
   const start = Date.now(), place = () => { const h = here(); if (h && !placed) { placed = true; from = { lat: h.lat, lon: h.lon }; localStorage.removeItem('traillink.crumbs.pretend'); show(from); } };
   show(from);
-  let sharing = true, watching = false, chatAlerts = true, back: { by: string; late: boolean; told: number } | undefined, plans: GroupPlan[] = [];
+  let sharing = true, watching = false, chatAlerts = false, back: { by: string; late: boolean; told: number } | undefined, plans: GroupPlan[] = [];
   /** Each rider follows a loop around you; the clock of a stopped rider stands still. */
   const RIDES: Record<string, { size: number; speed: number; turn: number; gone: number; stopped: boolean }> = {
     [KIM]: { size: 170, speed: 9, turn: 0.6, gone: 0, stopped: false }, [DEAN]: { size: 230, speed: 8, turn: 2.6, gone: 0, stopped: false }, [MARIA]: { size: 110, speed: 7, turn: 4.4, gone: 0, stopped: false },
@@ -54,7 +54,7 @@ export function startPretendGroup(community: OnlineCommunity, chat: GroupChat, h
     createGroup: async (name: string) => { community.group = { ...G, name }; await refresh(); },
     joinGroup: async () => { community.group = { ...G }; await refresh(); },
     leaveGroup: async () => { community.group = null; community.members = []; changed(); },
-    setWatching: async (on: boolean) => { watching = on; if (on) { sharing = false; chatAlerts = false; back = undefined; } await refresh(); },
+    setWatching: async (on: boolean) => { watching = on; if (on) { sharing = false; back = undefined; } await refresh(); },
     setChatAlerts: async (on: boolean) => { chatAlerts = on; await refresh(); },
     setBackBy: async (d: Date) => { back = { by: d.toISOString(), late: false, told: 0 }; await refresh(); },
     imBack: async () => { back = undefined; await refresh(); }, flushBack: async () => {}, postBackSpot: async () => {}, backWaiting: null,
@@ -63,6 +63,11 @@ export function startPretendGroup(community: OnlineCommunity, chat: GroupChat, h
     unsharePlan: async (id: string) => { plans = plans.filter(x => x.id !== id); changed(); },
   });
   Object.defineProperty(community, 'groupPlans', { get: () => plans, configurable: true });
+
+  // Notification switches: remembered here only, no real notifications.
+  let push = false;
+  Object.defineProperty(chat, 'pushSupported', { get: () => true }); Object.defineProperty(chat, 'pushOn', { get: () => push });
+  Object.assign(ch, { enablePush: async () => { push = true; changed(); }, disablePush: async () => { push = false; changed(); } });
 
   const add = (m: ChatMessage) => { ch.threads[G.id] = [...(ch.threads[G.id] ?? []), m]; chat.onChange(); };
   const say = (riderId: string, by: string, body: string, kind: ChatMessage['kind'] = 'quick', where?: Here, replyTo?: string) => {

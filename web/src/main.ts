@@ -810,7 +810,7 @@ function groupHtml(compact: boolean): string {
     ${err}
     ${watching ? '' : statusPicker() + backHtml()}
     ${compact ? '' : `<div class="btns"><button data-openchat>${inl(ICONS.chat)} Group chat</button></div>
-    ${chat.pushSupported && !watching ? `<label class="tg small"><span>${inl(ICONS.bell, 16)} Notify me of new messages</span><input type="checkbox" data-set="pushOn" ${chat.pushOn ? 'checked' : ''}></label>` : ''}`}
+    ${watching ? '' : alertSwitches()}`}
     <p class="quiet" style="margin:12px 0 4px"><b>Riders (${riding.length})</b> · ${sharingCount} sharing${community.groupUpdated ? ` · updated ${ago(community.groupUpdated)}` : ''}${navigator.onLine ? '' : ' · no signal'}</p>
     ${riding.map(memberRow).join('') || (home.length ? '<p class="quiet">Nobody is riding yet.</p>' : '<p class="quiet">Loading…</p>')}
     ${home.length ? `<p class="quiet" style="margin:12px 0 4px"><b>Following from home (${home.length})</b></p>${home.map(memberRow).join('')}` : ''}
@@ -939,7 +939,7 @@ function renderMapChat() {
   chatPill.innerHTML = `${ICONS.chat}<span class="cptext">${last ? `<b>${last.riderId === community.uid ? 'You' : esc(last.by)}:</b> ${last.kind === 'location' ? 'shared a location' : last.kind === 'voice' ? 'voice message' : last.kind === 'help' ? (isSos(last) ? 'EMERGENCY (SOS)' : 'needs help') : last.kind === 'helpclear' ? 'is OK now' : last.kind === 'spotclear' ? 'removed a spot' : esc(last.body)}` : 'Group chat'}</span>${n ? `<i class="cpcount">${n > 9 ? '9+' : n}</i>` : ''}`;
   if (!chatOpen) return;
   $('#cdtitle').textContent = g.name;
-  $('#cdbell').classList.toggle('on', chat.pushOn); $('#cdbell').hidden = !chat.pushSupported;
+  $('#cdbell').classList.toggle('on', chat.pushOn && !!community.mySelf?.chatAlerts); $('#cdbell').hidden = !chat.pushSupported;
   $('#cdspeak').classList.toggle('on', readAloud);
   { const h = statusChips(), el = $('#cdstatus'); if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }
   drawer.classList.toggle('ridemode', rideMode && !fullChat);
@@ -970,7 +970,9 @@ $('#cdspeak').addEventListener('click', () => {
   if (readAloud) speak('Reading messages aloud.'); else { speechSynthesis?.cancel(); toast('Messages won\'t be read aloud.'); }
 });
 $('#cdbell').addEventListener('click', () => {
-  (chat.pushOn ? chat.disablePush().then(() => toast('Notifications off.')) : chat.enablePush().then(() => toast('Notifications on for new group messages.')))
+  // The chat's bell is about chat messages only: safety alerts stay on.
+  const want = !(chat.pushOn && community.mySelf?.chatAlerts);
+  (chat.pushOn ? Promise.resolve() : chat.enablePush()).then(() => community.setChatAlerts(want)).then(() => toast(want ? 'You\'ll be notified of chat messages.' : 'Chat notifications off. Safety alerts still come.'))
     .catch((err: Error) => toast(err.message)).finally(renderMapChat);
 });
 drawer.addEventListener('submit', e => { e.preventDefault(); chatSubmit(e.target as HTMLFormElement); });
@@ -1357,12 +1359,17 @@ function backHtml(): string {
   return `<div class="mystat ${b.late ? 'broke' : 'back'}">${inl(ICONS.flag, 22)}<div class="grow"><b>Back by ${dayTime(b.by)}</b><span class="quiet">${b.late ? 'Overdue alert sent' : wait ? 'Not on yet: waiting for signal' : 'Tap when you\'re off the trail'}</span></div><button data-bbback>I'm back</button></div>
     <div class="btns"><button data-bbset>Change the time</button></div>${wait ? '<p class="bbwarn">Nobody will be alerted by this time until your phone has signal.</p>' : whoIsTold()}`;
 }
+/** Two switches: safety alerts always come once this phone allows them; chat notifications only if wanted. */
+function alertSwitches(): string {
+  if (!chat.pushSupported) return '<p class="bbwarn">This browser can\'t get alerts. On iPhone, add TrailLink to the Home Screen and open it from there.</p>';
+  const on = chat.pushOn;
+  return `<label class="tg"><span><b>Safety alerts on this phone</b><br><span class="quiet">${community.watching ? 'SOS, breakdowns, and when someone is overdue.' : 'SOS, breakdowns, "Are you back?" and overdue riders.'} Works with the app closed.</span></span><input type="checkbox" data-set="pushOn" ${on ? 'checked' : ''}></label>
+    <label class="tg"><span>Also notify me of chat messages<br><span class="quiet">${on ? (community.mySelf?.chatAlerts ? 'On: your phone buzzes for every message.' : 'Off: read them in the chat when you like.') : 'Turn on safety alerts first.'}</span></span><input type="checkbox" data-set="chatAlerts" ${on && community.mySelf?.chatAlerts ? 'checked' : ''} ${on && !state.groupBusy ? '' : 'disabled'}></label>`;
+}
 /** For someone following from home. */
 function followHtml(): string {
-  const on = chat.pushOn;
   return `<div class="mystat back">${inl(ICONS.bell, 22)}<div class="grow"><b>You're following from home</b><span class="quiet">You see the riders who share their location, and the chat. You're not on the map.</span></div></div>
-    ${chat.pushSupported ? `<label class="tg"><span><b>Alerts on this phone</b><br><span class="quiet">When someone is overdue or presses SOS. Works with the app closed.</span></span><input type="checkbox" data-set="pushOn" ${on ? 'checked' : ''}></label>
-    <label class="tg"><span>Also notify me of chat messages</span><input type="checkbox" data-set="chatAlerts" ${community.mySelf?.chatAlerts ? 'checked' : ''} ${on && !state.groupBusy ? '' : 'disabled'}></label>` : '<p class="bbwarn">This browser can\'t get alerts. On iPhone, add TrailLink to the Home Screen and open it from there.</p>'}
+    ${alertSwitches()}
     <div class="btns"><button class="primary" data-bball>${inl(ICONS.target)} Show everyone on the map</button><button data-bbride>I'm riding</button></div>`;
 }
 function backChip(): string {
@@ -1586,7 +1593,7 @@ function chatSubmit(form: HTMLFormElement): boolean {
 document.addEventListener('change', e => {
   const t = e.target as HTMLInputElement;
   if (t.dataset.set !== 'pushOn') return;
-  (t.checked ? chat.enablePush().then(() => toast('Notifications on for new group messages.')) : chat.disablePush().then(() => toast('Notifications off.')))
+  (t.checked ? chat.enablePush().then(() => toast('Safety alerts are on for this phone.')) : chat.disablePush().then(() => toast('All alerts are off on this phone, SOS too.')))
     .catch((err: Error) => { t.checked = false; toast(err.message); });
 });
 
@@ -1692,7 +1699,7 @@ function checklistHtml(): string {
     [community.signedIn, 'Signed in', ''],
     [!!state.pos, 'GPS location on', state.pos ? '' : '<span class="quiet">Allow location</span>'],
     [!!community.group && !!me?.sharing, 'In a group, sharing location', ''],
-    [chat.pushOn, 'Message notifications on', chat.pushOn || !chat.pushSupported ? '' : '<button data-act="pushon">Turn on</button>'],
+    [chat.pushOn, 'Safety alerts on', chat.pushOn || !chat.pushSupported ? '' : '<button data-act="pushon">Turn on</button>'],
     [savedAreas().length > 0, 'Offline map saved for the ride area', savedAreas().length ? '' : '<button data-act="offlinehelp">Save</button>'],
     [community.garage().length > 0, 'Vehicle in the Garage (optional)', ''],
   ];
@@ -3417,7 +3424,7 @@ function paneClick(e: Event) {
   if (act === 'getout') { getOutSheet(); return; }
   if (act === 'installhelp') { installHelp(); return; }
   if (act === 'offlinehelp') { openPanel('basemap'); return; }
-  if (act === 'pushon') { chat.enablePush().then(() => { toast('Notifications on for new group messages.'); renderPane(); }, (err: Error) => toast(err.message)); return; }
+  if (act === 'pushon') { chat.enablePush().then(() => { toast('Safety alerts are on for this phone.'); renderPane(); }, (err: Error) => toast(err.message)); return; }
   if (act === 'getoutstop') { stopGetOut(); return; }
   if (act === 'sharesetup') { void shareSetup(); return; }
   if (act === 'groupleave' && community.group) sheet(`<h3>Leave ${esc(community.group.name)}?</h3><p>The group won't see you anymore. You can rejoin with the code.</p><div class="btns"><button data-close>Stay</button><button class="danger" data-act2="leavegroup">Leave</button></div>`);
@@ -3487,7 +3494,7 @@ function paneChange(e: Event) {
   }
   if (t.dataset.set === 'watching' || t.dataset.set === 'chatAlerts') {
     const on = t.checked, w = t.dataset.set === 'watching'; state.groupBusy = true; state.groupError = '';
-    (w ? community.setWatching(on) : community.setChatAlerts(on)).then(() => toast(w ? (on ? 'You\'re following from home. Turn on alerts so you hear if someone is overdue.' : 'You\'re riding with the group.') : on ? 'You\'ll be notified of chat messages.' : 'Chat stays quiet. Overdue and SOS alerts still come.'),
+    (w ? community.setWatching(on) : community.setChatAlerts(on)).then(() => toast(w ? (on ? 'You\'re following from home. Turn on alerts so you hear if someone is overdue.' : 'You\'re riding with the group.') : on ? 'You\'ll be notified of chat messages.' : 'Chat notifications off. Safety alerts still come.'),
       (err: Error) => { state.groupError = err.message; t.checked = !on; }).finally(() => { state.groupBusy = false; renderPane(); refreshPanel(); });
     return;
   }

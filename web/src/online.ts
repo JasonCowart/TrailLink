@@ -51,7 +51,7 @@ export interface GroupMember {
   riderId: string; name: string; sharing: boolean; joinedAt: string;
   /** Follows the group from home: not riding. */
   watching?: boolean;
-  /** Wants chat notifications (SOS and overdue alerts come anyway). */
+  /** Wants chat notifications (SOS, breakdowns and overdue alerts come anyway). */
   chatAlerts?: boolean;
   /** When they expect to be back. late = the overdue alert went out (to this many phones). spot = last known place. */
   back?: { by: string; late: boolean; told: number; spot?: { lat: number; lon: number; at: string } };
@@ -325,8 +325,8 @@ export class OnlineCommunity implements Community {
   async setWatching(on: boolean) {
     this.needSignal(); if (!this.group) return;
     if (on && this.myBack) await this.imBack();
-    // At home there's no location to share, and the chat stays quiet unless they ask for it.
-    const { error } = await this.sb.from('group_members').update(on ? { watching: true, sharing: false, chat_alerts: false } : { watching: false, chat_alerts: true }).eq('group_id', this.group.id).eq('rider_id', this.uid!);
+    // At home there's no location to share.
+    const { error } = await this.sb.from('group_members').update(on ? { watching: true, sharing: false } : { watching: false }).eq('group_id', this.group.id).eq('rider_id', this.uid!);
     if (error) throw new Error(error.message);
     await this.refreshGroup();
   }

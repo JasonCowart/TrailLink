@@ -14,6 +14,7 @@ For Claude Code on Jason's laptop: Jason will paste this in. Nothing here is app
 
 - (Done 2026-12-27; 027-back-by.sql and the push function applied; an overdue alert to a second person not tried yet) ⭐ Overdue alert: a rider sets a back-by time; reminder then, alert 30 minutes later by app notification (Jason's choice, no texts or email). People can follow a group from home: they see riders and chat, chat notifications only if they turn them on, overdue and SOS always.
 - (Done 2026-12-27) "Stopped?" button on the map for rider status, and a Scenic stop option.
+- (Done 2026-12-27; 028-quiet-chat.sql and the push function applied) Chat notifications off by default for everyone; SOS, Broke down, "Are you back?" and overdue always come through.
 - ⭐ Real group test ride with 3-5 rigs.
 - ⭐ App Store version (Capacitor): background GPS, auto-save to Photos, crash detection, Bluetooth for Meshtastic radios.
 - Trail speeds phase 2: fastest Get me out by time, color trails by speed (crawl to cruise).

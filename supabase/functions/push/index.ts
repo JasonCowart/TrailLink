@@ -30,8 +30,15 @@ Deno.serve(async req => {
     db.from('groups').select('name').eq('id', m.group_id).maybeSingle(),
     db.from('group_members').select('rider_id,chat_alerts').eq('group_id', m.group_id).neq('rider_id', m.rider_id),
   ]);
-  // Chat notifications are each member's choice. A call for help (and its all-clear) reaches everyone.
-  const everyone = m.kind === 'help' || m.kind === 'helpclear';
+  // Chat notifications are each member's choice. A call for help or a breakdown (and its all-clear) reaches everyone.
+  const broke = m.kind === 'quick' && m.body === 'Broke down';
+  let fixed = false;
+  if (m.kind === 'quick' && m.body === 'Rolling again') {
+    const { data: before } = await db.from('group_messages').select('id,body').eq('group_id', m.group_id).eq('rider_id', m.rider_id).eq('kind', 'quick')
+      .in('body', ['Broke down', 'Fuel stop', 'Lunch stop', 'Scenic stop', 'Rolling again']).neq('id', m.id).order('created_at', { ascending: false }).limit(1);
+    fixed = before?.[0]?.body === 'Broke down';
+  }
+  const everyone = m.kind === 'help' || m.kind === 'helpclear' || broke || fixed;
   const riders = (members ?? []).filter(x => everyone || x.chat_alerts !== false).map(x => x.rider_id);
   if (!riders.length) return Response.json({ sent: 0 });
   // A reply: its author's name, and for the rider being answered, "replied to you" with their message quoted.
@@ -42,6 +49,8 @@ Deno.serve(async req => {
   void gname; // one group at a time, so titles carry just the rider's name
   const payloadFor = (riderId: string) => JSON.stringify(
     m.kind === 'help' ? { title: /SOS/.test(m.body ?? '') ? `🆘 EMERGENCY: ${name} pressed SOS` : `🆘 ${name} needs help`, body: 'Tap to see where they are.', tag: `help-${m.id}`, url: './#group', urgent: true }
+    : broke ? { title: `${name} broke down`, body: 'Tap to see where they are.', tag: `broke-${m.rider_id}`, url: './#group', urgent: true }
+    : fixed ? { title: `${name} is rolling again`, body: 'They were broken down.', tag: `broke-${m.rider_id}`, url: './#group' }
     : m.kind === 'helpclear' ? { title: `${name} is OK now`, body: 'Their help alert is cleared.', tag: `help-${m.reply_to ?? m.id}`, url: './#group' }
     : {
       title: orig && orig.rider_id === riderId ? `${name} replied to you` : name,

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>TrailLink: compass test</title>
+<!-- What a real phone answers when asked for the compass (2026-12-28). Only on the test server; the result goes to inbox/. -->
+<style>body{margin:0;background:#1F4D3A;font:17px/1.4 system-ui,sans-serif;color:#1D221D}main{max-width:460px;margin:20px auto;padding:20px;background:#FFFDF8;border-radius:20px}h1{font-size:26px;margin:0 0 8px}button{width:100%;min-height:58px;border:0;border-radius:14px;background:#B8400F;color:#fff;font:700 18px system-ui;margin:10px 0}button:disabled{opacity:.5}#dial{width:130px;height:130px;margin:14px auto;border:4px solid #1F4D3A;border-radius:50%;position:relative}#dial i{position:absolute;left:50%;top:8px;width:0;height:0;margin-left:-10px;border:10px solid transparent;border-bottom:34px solid #E8501A;border-top:0;transform-origin:50% 53px}pre{white-space:pre-wrap;font:14px/1.45 ui-monospace,monospace;background:#EFEBE0;border-radius:12px;padding:12px;overflow-wrap:anywhere}</style></head><body><main>
+<h1>Compass test</h1><p>Hold the iPhone flat, tap the button, and tap <b>Allow</b> if it asks. Then turn around slowly for 5 seconds.</p>
+<button id="go">Test the compass</button><div id="dial"><i id="arrow"></i></div><p id="say"><b>Not tested yet.</b></p><pre id="out"></pre></main>
+<script>
+const $=i=>document.getElementById(i),L=[],D=window.DeviceOrientationEvent,t0=performance.now();let n=0,withHead=0,first=null,last=null,min=999,max=-1,acc=null,alpha=null;
+const log=s=>{L.push(((performance.now()-t0)/1000).toFixed(1)+' s  '+s);$('out').textContent=L.join('\n')};
+log('asks first: '+!!(D&&D.requestPermission)+', secure page: '+isSecureContext+', home screen app: '+(navigator.standalone===true)+', touch points: '+navigator.maxTouchPoints);
+log((navigator.userAgent.match(/OS [\d_]+|Version\/[\d.]+/g)||[navigator.userAgent.slice(0,80)]).join(', '));
+try{log('TrailLink remembers it was allowed: '+localStorage.getItem('traillink.compassAllowed')+', look: '+localStorage.getItem('traillink.look'))}catch(e){log('storage: '+e.name)}
+const on=e=>{n++;if(n===1)log('first signal arrived');alpha=e.alpha;const h=e.webkitCompassHeading;if(h!=null&&!isNaN(h)){withHead++;acc=e.webkitCompassAccuracy;if(first==null){first=h;log('first direction: '+h.toFixed(0)+', accuracy '+acc)}last=h;min=Math.min(min,h);max=Math.max(max,h);$('arrow').style.transform='rotate('+(-h)+'deg)'}};
+$('go').addEventListener('click',()=>{const b=$('go');b.disabled=true;$('say').innerHTML='<b>Asking the phone…</b>';log('button tapped, active tap: '+(navigator.userActivation?navigator.userActivation.isActive:'unknown'));
+ const go=async a=>{log('answer: '+a);addEventListener('deviceorientation',on);addEventListener('deviceorientationabsolute',on);if(a==='granted')$('say').innerHTML='<b>Allowed. Turn around slowly…</b>';await new Promise(r=>setTimeout(r,6000));log('signals: '+n+', with a direction: '+withHead+', from '+(first==null?'-':min.toFixed(0)+' to '+max.toFixed(0))+', accuracy '+acc+', alpha '+(alpha==null?'none':'yes'));
+  let sent='';try{const r=await fetch('../__inbox',{method:'POST',headers:{'content-type':'text/plain','x-traillink':'inbox'},body:'Compass test\n\n'+L.join('\n')});sent=r.ok?'Sent to the laptop. Tell Claude "sent".':'It didn\'t send. Take a screenshot.'}catch{sent='It didn\'t send. Take a screenshot.'}
+  $('say').innerHTML='<b>'+(withHead?'The compass works here.':a==='granted'?'Allowed, but no direction came in.':'The phone said no.')+'</b> '+sent;b.disabled=false};
+ if(D&&D.requestPermission)D.requestPermission().then(go,e=>go('error '+e.name+': '+e.message));else go('no question needed')});
+</script></body></html>

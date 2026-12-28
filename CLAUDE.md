@@ -73,12 +73,14 @@ Project "UTV Application", doc `claude/traillink-decisions.md` (ask Jason to pas
   Block the service worker in tests (`service_workers='block'`) when intercepting requests.
 - Phone testing on the same Wi-Fi: `npm run dev -- --host`, open the laptop's IP on the phone. GPS/compass/
   notifications need https (iPhone), so test those on a published preview.
+- First-time welcome: `drawWelcome()` in `main.ts`; `startLook()` marks a new phone (`traillink.welcome`). See it with `?pretend&welcome`. A new rider is asked for location there, not at start-up (`startGps()`).
+- iPhone compass: a "no" is remembered until Safari (or the Home Screen app) is closed completely; then it refuses without asking. First readings come with accuracy -1 and heading 0: ignore them. `web/sample/compass.html` shows what a phone really answers and sends it to `inbox/`.
 - Test server without signing in: add `?pretend` to the address for a pretend group (`web/src/pretend.ts`, test server only; sends and saves nothing).
 - Supabase project and publishable key: `web/src/config.ts` (`node scripts/supabase-admin.mjs connect` rewrites them).
 - Local trail test: copy `data/out/tiles` to `web/public/trails` (gitignored), test, then delete it before publishing.
 
 ## State (2026-12-28)
-- Live app (GitHub Pages) = `main`, published 2026-12-28 (calling a rider: optional phone number, shared with the current group only; four looks: Simple, Full, Big, Original; roomier layout on a phone turned sideways; menu redesign: Ride / Group / Trails / Me, one Settings page, one Mark button, cards for rides, pins and riders, plain words; separate switches for safety alerts and chat notifications, back-by times + overdue alerts, following from home, Stopped? button, rider status, ride plans, one-tap offline download, daylight warning, iPad climb chart; before that: clean ride screen + sideways dashboard: `updateClean()` / `updateDash()` in `main.ts`, hold-to-talk microphone fix, pins land under the crosshair, hourly weather charts, laptop/iPad weather button,
+- Live app (GitHub Pages) = `main`, published 2026-12-28 (first-time welcome, compass help; calling a rider: optional phone number, shared with the current group only; four looks: Simple, Full, Big, Original; roomier layout on a phone turned sideways; menu redesign: Ride / Group / Trails / Me, one Settings page, one Mark button, cards for rides, pins and riders, plain words; separate switches for safety alerts and chat notifications, back-by times + overdue alerts, following from home, Stopped? button, rider status, ride plans, one-tap offline download, daylight warning, iPad climb chart; before that: clean ride screen + sideways dashboard: `updateClean()` / `updateDash()` in `main.ts`, hold-to-talk microphone fix, pins land under the crosshair, hourly weather charts, laptop/iPad weather button,
   offline after one visit). This laptop pushes with Git Credential Manager (Jason signed in).
 - Plan and to-do order: `docs/ideas.md` ("First: settle the setup", one item at a time).
 - Next ideas Jason has approved or is weighing: trail speeds phase 2 (fastest Get me out, color trails by speed),

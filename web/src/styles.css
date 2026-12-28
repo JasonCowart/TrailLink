@@ -1337,3 +1337,21 @@ a.btnlink.callbtn { background: #15803D; border-color: #15803D; color: #fff; }
 a.callicon { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: #16A34A; color: #fff; }
 a.callicon svg { stroke: #fff; } a.btnlink:focus-visible, a.callicon:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
 @media (max-width: 520px) { #helpbanner:has(.callicon) .hbbeacon { display: none; } #helpbanner:has(.callicon) { padding-left: 14px; } } /* narrow: who and what first, then Call and Show */
+/* First-time welcome (and the Home Screen step before signing in) */
+html[data-theme="dark"] :is(#gate, #welcome) { background: #10261C; } /* --pine turns light in dark mode */
+#welcome { position: fixed; inset: 0; z-index: 9; overflow: auto; background: #1F4D3A; display: grid; place-items: center; padding: calc(16px + var(--safe-top)) 16px calc(16px + var(--safe-bottom)); }
+#welcome[hidden] { display: none; }
+.wcard { width: 100%; max-width: 460px; background: var(--paper); border-radius: 22px; padding: 14px 20px 18px; }
+.wcard h1 { font: 700 32px/1.05 'Barlow Condensed', sans-serif; margin: 10px 0 8px; } .wcard p { font-size: 17px; line-height: 1.4; } .wcard .quiet, #wmsg { font-size: 15px; } #wmsg { min-height: 20px; margin: 10px 0 0; font-weight: 600; }
+.wcard .btns { margin-top: 14px; } .wcard .btns button { min-height: 54px; font-size: 17px; }
+.wtop { display: grid; grid-template-columns: 64px 1fr 64px; align-items: center; min-height: 44px; } .wtop .ibtn { width: 44px; height: 44px; border: 0; background: none; margin-left: -10px; }
+.wdots { display: flex; gap: 7px; justify-content: center; } .wdots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); } .wdots .on { background: var(--orange); width: 22px; border-radius: 4px; }
+.wskip { justify-self: end; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--pine); font-size: 16px; } html[data-theme="dark"] .wskip { color: #9FD8BA; }
+.wicon { width: 64px; height: 64px; border-radius: 18px; display: grid; place-items: center; background: #1F4D3A; color: #fff; margin-top: 6px; }
+.wcard label.tg .quiet { font-weight: 500; }
+.wok { display: flex; align-items: center; gap: 8px; font-weight: 700; color: #15803D; } .wok.wait { color: var(--quiet); } html[data-theme="dark"] .wok:not(.wait) { color: #5EDC8F; }
+.wrow { display: flex; gap: 14px; align-items: center; padding: 11px 0; border-top: 1px solid var(--line); font-size: 15px; line-height: 1.35; } .wrow b { display: block; font-size: 17px; }
+.wrow i { flex: none; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: #1F4D3A; color: #fff; font: 700 18px/1 'Barlow Condensed', sans-serif; } .wrow .wsos { background: var(--sos); } .wrow .wmark { background: #F59E0B; color: #1D221D; }
+#gatefirst h2 { font-size: 23px; margin: 10px 0 6px; } #gatefirst li { margin: 8px 0; } #gateform[hidden], #gatecode[hidden] { display: none; }
+@media (orientation: landscape) and (max-height: 520px) { .wcard { max-width: 640px; } .wicon { display: none; } #welcome { place-items: start center; } }
+#chips .compasschip { box-shadow: 0 0 0 1.5px #F59E0B, 0 1px 6px rgba(0,0,0,.3); } #chips .compasschip svg { stroke: #F59E0B; }

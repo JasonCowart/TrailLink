@@ -72,6 +72,7 @@ const ICONS = {
   arrowUp: ico('<path d="M12 3l7 10h-4.5v8h-5v-8H5z" fill="currentColor" stroke="none"/>'),
   pencil: ico('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'),
   phone: ico('<path d="M6.5 3h3l1.5 5-2.200 1.600a12 12 0 0 0 5.600 5.600L16 13l5 1.500v3A2.500 2.500 0 0 1 18.500 20C10.500 20 4 13.500 4 5.500A2.500 2.500 0 0 1 6.500 3z"/>'),
+  compass: ico('<circle cx="12" cy="12" r="9"/><path d="M15.500 8.500l-2 5-5 2 2-5z"/>'),
   tag: ico('<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>'),
   gauge: ico('<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/><circle cx="12" cy="17" r="1.2"/>'),
   pin: ico('<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.5"/>'),
@@ -676,7 +677,8 @@ function settingsHtml(): string {
       ${sw('readAloud', readAloud, 'Read messages aloud', 'While TrailLink is open')}
       <h3 class="sethead">Sharing and backup</h3>
       ${sw('shareNewPins', store.get('shareNewPins', false), 'Share my new pins with my group', 'Trail problems always go to all riders')}
-      ${sw('photoBackup', store.get('photoBackup', true), 'Back up photos', 'Uses mobile data')}`;
+      ${sw('photoBackup', store.get('photoBackup', true), 'Back up photos', 'Uses mobile data')}
+      <div class="btns"><button data-act="welcome">Show the welcome again</button></div>`;
 }
 /** OHV parks, nearest first (the same list as the park markers). */
 let parks: { p: ParkProps; at: [number, number] }[] | null = null, parksAsked = false;
@@ -1786,7 +1788,7 @@ async function scanQr() {
       canvas.width = w; canvas.height = h; ctx.drawImage(video, 0, 0, w, h);
       const hit = jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' });
       const code = hit && codeFrom(hit.data);
-      if (code) { stopScan(); navigator.vibrate?.(60); closeSheet(); joinByCode(code); return; }
+      if (code) { stopScan(); navigator.vibrate?.(60); closeSheet(); if (welcomeOpen()) welcomeJoin(code); else joinByCode(code); return; }
     }
     setTimeout(tick, 200);
   };
@@ -1806,7 +1808,7 @@ function joinByCode(code: string, follow = false) {
 }
 function maybePendingJoin() {
   const code = store.get<string | null>('pendingJoin', null);
-  if (!code || !community.signedIn) return;
+  if (!code || !community.signedIn || needWelcome()) return; // the welcome asks about the group itself
   store.set('pendingJoin', null);
   sheet(`<h3>Join this ride group?</h3><p>Group code <b class="code">${esc(code)}</b></p><div class="btns"><button data-close>Not now</button><button class="primary" data-joinnow="${esc(code)}">Join group</button></div><div class="btns"><button data-joinnow="${esc(code)}" data-follow>I'm not riding: follow from home</button></div>`);
 }
@@ -1820,6 +1822,7 @@ function checklistHtml(): string {
     [standalone, 'Opened from the Home Screen icon', standalone ? '' : '<button data-act="installhelp">How</button>'],
     [community.signedIn, 'Signed in', community.signedIn ? '' : '<button data-sub="account">Sign in</button>'],
     [!!state.pos, 'GPS location on', state.pos ? '' : '<span class="quiet">Allow location</span>'],
+    ...(phoneCompass.asks ? [[phoneCompass.started, 'Compass on', phoneCompass.started ? '' : '<button data-act="compasson">Turn on</button>'] as [boolean, string, string]] : []),
     [!!community.group && !!me?.sharing, 'In a group, sharing location', community.group && me?.sharing ? '' : '<button data-sub="group">Open</button>'],
     [chat.pushOn, 'Safety alerts on', chat.pushOn || !chat.pushSupported ? '' : '<button data-act="pushon">Turn on</button>'],
     [savedAreas().length > 0, 'Offline map saved for the ride area', savedAreas().length ? '' : '<button data-act="offlinehelp">Save</button>'],
@@ -2113,7 +2116,7 @@ function badgeTrailForm(tid: string, existing?: BadgeTrail) {
 // ---------------------------------------------------------------- admin: approve and manage riders
 const APP_URL = `${location.origin}${location.pathname}`;
 const inviteText = (email: string) =>
-  `You're invited to TrailLink, our group's off-road trail map. Open ${APP_URL} on your phone, enter ${email}, tap "Email me a code" and type the 6-digit code from the email. Then add it to your home screen.`;
+  `You're invited to TrailLink, our group's off-road trail map. Open ${APP_URL} on your phone (Safari on an iPhone) and add it to your Home Screen. Open it from there, enter ${email}, tap "Email me a code" and type the 6-digit code from the email.`;
 const shortDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : '');
 
 function loadRiders() {
@@ -2335,6 +2338,7 @@ new ResizeObserver(() => requestAnimationFrame(() => {
 })).observe($('#panel'));
 $('#chips').addEventListener('click', e => {
   if ((e.target as HTMLElement).closest('[data-rainplay]')) { if (rain.playing) rain.stop(); else rain.play(); return; }
+  if ((e.target as HTMLElement).closest('[data-compasson]')) { void compassOn(); return; }
   if ((e.target as HTMLElement).closest('[data-status]')) statusSheet();
 });
 setInterval(() => { if (state.recording) renderChips(); }, 30000);
@@ -2348,14 +2352,26 @@ map.on('rotate', drawHeading);
 map.on('rotatestart', e => { if ((e as { originalEvent?: Event }).originalEvent && headingUp) { headingUp = false; store.set('headingUp', false); drawHeading(); } });
 // iPhone only lets a web app read the compass after a tap, every time it opens. If you allowed it before, the first tap
 // anywhere in the app turns it back on (no need to find the compass bar).
-document.addEventListener('pointerdown', () => {
-  if (store.get('compassAllowed', false) && !phoneCompass.started) void phoneCompass.start().then(ok => { if (ok) drawHeading(); });
+// Both events: some iPhone versions only count a finished tap.
+for (const ev of ['pointerdown', 'click'] as const) document.addEventListener(ev, () => {
+  if (store.get('compassAllowed', false) && !phoneCompass.started && !welcomeOpen()) void phoneCompass.start().then(ok => {
+    if (ok) { drawHeading(); renderChips(); }
+    else if (phoneCompass.problem === 'denied') { store.set('compassAllowed', false); renderChips(); } // not allowed anymore: say so on the map
+  });
 }, { capture: true });
+/** Turn on the phone's compass. Only works straight from a tap. */
+async function askCompass(): Promise<boolean> {
+  const ok = await phoneCompass.start();
+  if (ok) { store.set('compassAllowed', true); drawHeading(); }
+  compassNo = phoneCompass.problem === 'denied'; renderChips();
+  return ok;
+}
+/** Turn it on from the map, the GPS sheet or the checklist, and say how it went. */
+const compassOn = async () => { const yes = await askCompass(); toast(!yes ? compassWhy() : await phoneCompass.working() ? 'Compass is on. The arrow on your dot shows which way you\'re facing.' : COMPASS_SILENT); };
 compassEl.addEventListener('click', async () => {
   if (phoneCompass.needsPermission || !phoneCompass.started) {
-    const ok = await phoneCompass.start();
-    if (ok) store.set('compassAllowed', true);
-    if (!ok) toast('Compass not allowed. The bar follows your GPS direction while you move.');
+    const ok = await askCompass();
+    if (!ok) toast(`${compassWhy()} Until then the bar follows your GPS direction while you move.`);
     else if (!headingUp) { toast('Compass on. Tap the bar again to turn the map with your heading.'); drawHeading(); return; }
   }
   headingUp = !headingUp; store.set('headingUp', headingUp);
@@ -2419,10 +2435,14 @@ function onPosition(p: GeolocationPosition) {
   maybeSharePosition();
 }
 
-function startGps() {
+let gpsOn = false;
+/** Starts watching the location; the phone asks for permission the first time. A new rider is asked in the welcome, where it's explained. */
+function startGps(refused?: () => void) {
+  if (gpsOn) return; gpsOn = true;
   if (!('geolocation' in navigator)) { toast('This browser has no GPS access.'); return; }
   navigator.geolocation.watchPosition(onPosition, err => {
-    if (err.code === err.PERMISSION_DENIED) sheet(`<h3>Location is off</h3><p>TrailLink needs your location to show you on the map.</p><p class="quiet">iPhone: Settings › Privacy &amp; Security › Location Services › Safari Websites (or TrailLink) › While Using. Android: tap the lock icon by the address, then Permissions › Location.</p><div class="btns"><button class="primary" data-close>OK</button></div>`);
+    if (err.code === err.PERMISSION_DENIED && refused) { gpsOn = false; refused(); }
+    else if (err.code === err.PERMISSION_DENIED) sheet(`<h3>Location is off</h3><p>TrailLink needs your location to show you on the map.</p><p class="quiet">iPhone: Settings › Privacy &amp; Security › Location Services › Safari Websites (or TrailLink) › While Using. Android: tap the lock icon by the address, then Permissions › Location.</p><div class="btns"><button class="primary" data-close>OK</button></div>`);
   }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 30000 });
 }
 
@@ -3277,6 +3297,7 @@ document.addEventListener('submit', e => { const f = e.target as HTMLFormElement
 const plain = (msg: string) => /failed to fetch|load failed|networkerror|network request|timed? ?out/i.test(msg) ? 'Couldn\'t connect. Check your signal and try again.' : /jwt|row-level security|PGRST|violates|schema cache|duplicate key/i.test(msg) ? 'That didn\'t work. Try again in a minute.' : msg;
 function toast(msg: string) {
   const t = $('#toast'); t.textContent = plain(msg); t.hidden = false;
+  const w = document.getElementById('wmsg'); if (w) w.textContent = plain(msg); // the welcome covers the map
   clearTimeout((toast as unknown as { h?: number }).h);
   (toast as unknown as { h?: number }).h = window.setTimeout(() => { t.hidden = true; }, 4500);
 }
@@ -3302,6 +3323,14 @@ function stoppedChip(): string {
   if (mine) return `<button class="statpill stopchip ${mine.kind}" data-stopped>${inl(ICONS[mine.kind], 15)}<span>${mine.text}</span></button>`;
   return (state.pos?.speed ?? 0) > 0.7 ? '' : `<button class="statpill stopchip" data-stopped><span>Stopped?</span></button>`;
 }
+const COMPASS_SILENT = 'The compass is allowed, but the phone sends no direction. On iPhone, turn on Settings › Privacy & Security › Location Services › System Services › Compass Calibration.';
+/** What to do when the compass didn't turn on. */
+const compassWhy = () => phoneCompass.problem === 'notap' ? 'The phone didn\'t take that tap. Tap it once more.' : `The iPhone won't share its compass right now. Close ${standalone() ? 'TrailLink' : 'Safari'} completely (swipe it away), open it again, and tap Allow when it asks.`;
+/** Said no this time: phones don't ask twice before the app is opened again, so the map stops offering it. */
+let compassNo = false;
+/** On the map while the phone's compass is off: without it the arrow on your dot disappears when you stop. One tap turns it on. */
+const compassChip = () => phoneCompass.needsPermission && !store.get('compassAllowed', false) && !compassNo && !rideMode && state.pos
+  ? `<button class="statpill compasschip" data-compasson aria-label="The compass is off. Tap to turn it on.">${inl(ICONS.compass, 15)}<span>Compass off</span></button>` : '';
 /** The weather now, as a chip on the map (tap for the forecast). */
 function wxPill(): string {
   const w = state.wx, h = w && Date.now() - w.at < 6 * 3600000 ? hourNow(w) : null; if (!w || !h) return '';
@@ -3315,7 +3344,7 @@ function renderChips() {
   const mph = Math.round((p?.speed ?? 0) * 2.23694);
   const text = rideMode && p?.speed != null ? `${mph} mph${state.recording ? ' · REC' : ''}` : state.recording ? `REC ${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}` : !state.online ? 'Offline' : p ? look === 'orig' ? `GPS ±${accFt(p.acc)}` : 'GPS' : 'GPS…';
   $('#chips').innerHTML = `<button class="statpill${sleepy ? ' warn' : ''}" data-status aria-label="Status: ${state.online ? 'online' : 'offline'}, GPS ${p ? `good to ${accFt(p.acc)}` : 'searching'}${state.recording ? ', recording' : ''}${sleepy ? ', screen may sleep' : ''}. Tap for details.">
-    <i class="sd ${state.online ? 'ok' : 'warn'}"></i><i class="sd ${gps}"></i>${state.recording ? '<i class="sd rec"></i>' : ''}<span>${text}</span>${sleepy ? '<b>!</b>' : ''}</button>${wxPill()}${dayNote('chip')}${stoppedChip()}${backChip()}${state.rainRadar && rain.frames.length ? `<button class="statpill rainchip" data-rainplay aria-label="${rain.playing ? 'Stop the radar loop' : 'Play the last 2 hours of radar'}">${rain.playing ? ICONS.pause : ICONS.play}<span>Radar ${new Date(rain.time * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${rain.at === rain.frames.length - 1 ? ` · ${Math.max(0, Math.round((Date.now() / 1000 - rain.time) / 60))} min ago` : ''}</span></button>` : ''}`;
+    <i class="sd ${state.online ? 'ok' : 'warn'}"></i><i class="sd ${gps}"></i>${state.recording ? '<i class="sd rec"></i>' : ''}<span>${text}</span>${sleepy ? '<b>!</b>' : ''}</button>${wxPill()}${dayNote('chip')}${stoppedChip()}${compassChip()}${backChip()}${state.rainRadar && rain.frames.length ? `<button class="statpill rainchip" data-rainplay aria-label="${rain.playing ? 'Stop the radar loop' : 'Play the last 2 hours of radar'}">${rain.playing ? ICONS.pause : ICONS.play}<span>Radar ${new Date(rain.time * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${rain.at === rain.frames.length - 1 ? ` · ${Math.max(0, Math.round((Date.now() / 1000 - rain.time) / 60))} min ago` : ''}</span></button>` : ''}`;
 }
 function statusSheet() {
   const p = state.pos, r = state.recording, st = r ? stats(r.points) : null;
@@ -3324,6 +3353,7 @@ function statusSheet() {
   sheet(`<h3>GPS and signal</h3>
     ${row(state.online ? 'ok' : 'warn', 'Signal', state.online ? 'Connected' : 'No signal: everything saves on the phone and sends later')}
     ${row(!p ? 'bad' : p.acc <= 15 ? 'ok' : p.acc <= 50 ? 'warn' : 'bad', 'GPS', p ? `Good to ${accFt(p.acc)}${p.alt != null ? ` · elevation ${Math.round(p.alt * 3.28084).toLocaleString()} ft` : ''}` : NO_GPS)}
+    ${phoneCompass.asks ? row(phoneCompass.started ? 'ok' : 'warn', 'Compass', phoneCompass.live ? 'On' : phoneCompass.started ? 'Allowed, but no direction yet' : compassNo ? compassWhy() : 'Off <button class="textlink" data-act2="compasson">Turn on</button>') : ''}
     ${row(r ? 'rec' : 'off', 'Recording', r && st ? `${st.miles.toFixed(1)} mi · ${fmtDur(Date.now() - r.startedAt)} · ▲${st.gainFt.toLocaleString()} ft` : 'Not recording')}
     ${row(!state.keepAwake ? 'warn' : awake.held ? 'ok' : 'warn', 'Screen', !state.keepAwake ? 'Can sleep (see Settings)' : awake.held ? 'Kept on' : 'May sleep: tap the map once')}
     ${row(backup.lastAt ? 'ok' : 'off', 'Backup', backup.lastAt ? `Last backed up ${when}` : 'Not backed up yet')}
@@ -3508,8 +3538,11 @@ function showInstallBar() {
   $('#mapwrap').insertAdjacentHTML('beforeend', `<div id="installbar"><span><b>Hide the address bar</b>Add to Home Screen</span>
     <button class="primary" data-install="go">${installEvent ? 'Install' : 'How'}</button><button data-install="no" aria-label="Not now" class="ibtn">${ICONS.x}</button></div>`);
 }
+/** iPads say they are Macs, but a Mac has no touch screen. */
+const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const IOS_STEPS = '<ol class="steps"><li>Tap the <b>Share</b> button (the square with an arrow). If you don\'t see it, tap <b>•••</b> first.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>, then open TrailLink from its new icon.</li></ol>';
 function installHelp() {
-  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  const ios = isIos();
   sheet(`<h3>Add TrailLink to your home screen</h3>
     ${ios ? `<p>In Safari:</p><ol class="steps"><li>Tap the <b>Share</b> button (the square with an arrow).</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>, then open TrailLink from its new icon.</li></ol>
       <p class="quiet">You'll sign in once more there, with a new 6-digit code from your email.</p>`
@@ -3590,6 +3623,8 @@ function paneClick(e: Event) {
   if (act === 'groupqr' && community.group) { showGroupQr(); return; }
   if (act === 'groupscan') { void scanQr(); return; }
   if (act === 'phone') { phoneSheet(); return; }
+  if (act === 'compasson') { void compassOn().then(renderPane); return; }
+  if (act === 'welcome') { store.set('welcomeAt', 0); startWelcome(); return; }
   if (act === 'getout') { getOutSheet(); return; }
   if (act === 'installhelp') { installHelp(); return; }
   if (act === 'offlinehelp') { goPage('offline'); return; }
@@ -3621,7 +3656,7 @@ function paneClick(e: Event) {
   if (act === 'sync') { void community.sync(); void backup.run(); }
   if (act === 'signout') { const n = community.pendingCount(); ask('Sign out?', `${n ? `<b>${n} change${n === 1 ? ' hasn\'t' : 's haven\'t'} been sent yet.</b> ` : ''}You'll need a new 6-digit code from your email to sign back in, and that takes signal.`, 'Sign out', 'signout', '', 'Stay signed in'); }
   if (act === 'signin-back') { store.set('codeSent', null); state.signin = state.signin ? { ...state.signin, sent: false, error: undefined } : null; renderPane(); }
-  if (act === 'rename') sheet(`<h3>Your name</h3><form id="renameform" class="form"><label>Shown as "created by" on your trails<input name="name" required maxlength="40" value="${esc(community.me()?.name ?? '')}"></label><div class="btns"><button type="button" data-close>Cancel</button><button class="primary">Save</button></div></form>`);
+  if (act === 'rename') sheet(`<h3>Your name</h3><form id="renameform" class="form"><label>What your group and other riders see<input name="name" required maxlength="40" value="${esc(community.me()?.name ?? '')}"></label><div class="btns"><button type="button" data-close>Cancel</button><button class="primary">Save</button></div></form>`);
   if (b.dataset.showtrail) { const t = community.trails().find(x => x.id === b.dataset.showtrail); if (t) { lookAtMap(); const xs = t.coords.map(c => c[0]), ys = t.coords.map(c => c[1]); map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: viewPad(24), maxZoom: 15 }); } }
   if (b.dataset.deltrail) { const t = community.trails().find(x => x.id === b.dataset.deltrail); if (t) ask(`Delete ${esc(t.name)}?`, 'It comes off the map for every rider.', 'Delete', 'deltrail', t.id); }
   if (b.dataset.recap) { const t = state.tracks.find(x => x.id === b.dataset.recap); if (t) rideRecap(t); return; }
@@ -3740,7 +3775,7 @@ $('#sheet').addEventListener('submit', e => {
     if (recapRide === t) rideRecap(t); else closeSheet();
     return;
   }
-  if ((e.target as HTMLElement).id === 'renameform') { community.setName(String(new FormData(e.target as HTMLFormElement).get('name') ?? '')); closeSheet(); void community.sync(); renderPane(); }
+  if ((e.target as HTMLElement).id === 'renameform') { closeSheet(); void community.saveName(String(new FormData(e.target as HTMLFormElement).get('name') ?? '')); renderPane(); toast('Name changed.'); }
   if ((e.target as HTMLElement).id === 'badgeform' && badgeDraft) {
     const f = new FormData(e.target as HTMLFormElement), d = badgeDraft;
     void community.saveBadgeTrail({ id: d.id, name: String(f.get('name') ?? '').trim(), description: String(f.get('description') ?? '').trim() || undefined, tids: d.tids, geom: d.geom,
@@ -3808,6 +3843,7 @@ $('#sheet').addEventListener('click', e => {
   if (b.dataset.act2 === 'parksave' && parkCardAt) { const name = parkCardAt.name, box = parkBox(); closeSheet(); if (isSaved(offlineBase(), box)) toast('This park is already saved for offline use.'); else void saveOffline(name, [box]); return; }
   if (b.dataset.act2 === 'parknav' && parkCardAt) { closeSheet(); if (!state.pos) { toast(NO_GPS); return; } void startGetOut({ name: parkCardAt.name, at: parkCardAt.at, kind: 'pin' }); return; }
   if (b.dataset.act2 === 'ridename' && recapRide) { renameRideSheet(recapRide.id); return; }
+  if (b.dataset.act2 === 'compasson') { void compassOn().then(statusSheet); return; }
   if (b.dataset.act2 === 'statstop') { askStopRecording(); return; }
   if (b.dataset.act2 === 'sosok') {
     const mine = chat.activeHelps(community.group?.id).filter(h => h.riderId === community.uid);
@@ -3882,7 +3918,7 @@ $('#btn-center').addEventListener('click', () => {
   state.follow = true; $('#btn-center').classList.add('active');
   const at = shownLL() ?? state.pos;
   if (at) map.easeTo({ center: [at.lon, at.lat], zoom: Math.max(map.getZoom(), 14) });
-  else toast(NO_GPS);
+  else { startGps(); toast(NO_GPS); } // skipped in the welcome: this is where it's wanted
 });
 
 // SOS: press and hold 3 seconds (a tap does nothing, to avoid bumps).
@@ -4002,6 +4038,9 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('online', () => backup.schedule(1000));
 
 let pretending = false; // test server only
+/** Test server: ?pretend&welcome shows the welcome too. */
+let wantsWelcome = import.meta.env.DEV && new URLSearchParams(location.search).has('welcome');
+const PIN_MARK = ico('<path d="M12 21s-6.5-5.600-6.500-11a6.500 6.500 0 0 1 13 0c0 5.400-6.500 11-6.500 11z"/><path d="M12 7v6M9 10h6"/>');
 // Invite-only: until this phone has signed in once, show the sign-in screen instead of the app.
 // Laptop/phone test server only (npm run dev / dev:phone; never in the published build): a button to look around
 // without signing in, e.g. while the sign-in email limit is used up. Lasts until the tab is closed.
@@ -4017,6 +4056,7 @@ function pretend() {
   void import('./pretend.ts').then(m => {
     m.startPretendGroup(community, chat, () => state.pos, map.getCenter(), at => map.jumpTo({ center: [at.lon, at.lat], zoom: 15.2 }) /* close enough to see the riders move */, () => community.onChange());
     renderPane(); toast('Test mode: you\'re in a pretend group. Nothing you do here is sent to anyone.');
+    if (wantsWelcome) void community.leaveGroup().then(() => { store.set('welcomeAt', 0); startWelcome(); });
   }, () => { pretending = false; toast('The pretend group didn\'t load. Reload the page.'); });
 }
 if (import.meta.env.DEV) document.addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-pretend]')) pretend(); });
@@ -4027,7 +4067,129 @@ if (import.meta.env.DEV) {
   b.onclick = pretend;
   document.querySelector('#gate .gate-card')?.append(b);
 }
-function updateGate() { $('#gate').hidden = community.trusted || testSkip(); }
+function updateGate() { $('#gate').hidden = community.trusted || testSkip(); gateFirst(); maybeWelcome(); }
+/** iPhone and iPad in Safari: the Home Screen app is a separate copy, so a rider who signs in here first has to do it again there.
+ *  Ask for the Home Screen before the sign-in. */
+function gateFirst() {
+  const on = !$('#gate').hidden && isIos() && !standalone() && !store.get('useBrowser', false) && !store.get('codeSent', null), box = $('#gatefirst');
+  if (box.hidden === !on) return; box.hidden = !on;
+  $('#gateintro').hidden = $('#gateform').hidden = on; if (!on) return;
+  const code = store.get<string | null>('pendingJoin', null);
+  box.innerHTML = `<h2>First, add TrailLink to your Home Screen</h2><p>It opens like any other app, and safety alerts only work from there.</p>${IOS_STEPS}
+    ${code ? `<p class="bbwarn">Your group's code is <b class="code">${esc(code)}</b>. Write it down: you'll type it in the app.</p>` : ''}
+    <div class="btns"><button data-usebrowser>Use Safari instead</button></div>`;
+}
+$('#gatefirst').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-usebrowser]')) { store.set('useBrowser', true); gateFirst(); } });
+
+// ---------------------------------------------------------------- first-time welcome
+// A new rider's first minutes, after signing in: name and phone number, location, safety alerts, the group, the look, and
+// what the big buttons do. Everything but the name can be skipped and is also in the menus (Ride › Ready to ride?).
+type WStep = 'you' | 'location' | 'alerts' | 'group' | 'look' | 'ready';
+const WSTEPS: WStep[] = ['you', 'location', 'alerts', 'group', 'look', 'ready'];
+let wAt = -1, wSig = '', wGpsRefused = false, wCompassNo = false, wCompassWhy = '';
+const compassAsk = () => phoneCompass.needsPermission && !wCompassNo;
+const needWelcome = () => store.get<string>('welcome', '') === 'todo' && !testSkip() || (import.meta.env.DEV && wantsWelcome);
+const welcomeOpen = () => wAt >= 0;
+function maybeWelcome() { if (!welcomeOpen() && community.signedIn && needWelcome() && $('#gate').hidden && !(import.meta.env.DEV && testSkip() && !pretending)) startWelcome(Math.min(store.get('welcomeAt', 0), WSTEPS.length - 1)); }
+function startWelcome(at = 0) { wAt = at; wSig = ''; wGpsRefused = wCompassNo = false; closeSheet(); setPanel(false); $('#welcome').hidden = false; void community.fetchMyPhone().then(() => { if (wAt === 0 && !typingIn('#welcome')) drawWelcome(); }); drawWelcome(); }
+function endWelcome() {
+  wAt = -1; wantsWelcome = false; store.set('welcome', 'done'); store.set('welcomeAt', 0); $('#welcome').hidden = true; $('#welcome').innerHTML = '';
+  render(); fitFabs(); map.resize();
+}
+function welcomeGo(to: number) { if (to >= WSTEPS.length) { endWelcome(); return; } wAt = Math.max(0, to); store.set('welcomeAt', wAt); drawWelcome(); $('#welcome').scrollTop = 0; }
+/** Redraw when something it shows has changed (location found, alerts on, joined a group), never under someone's typing. */
+setInterval(() => { if (welcomeOpen() && !typingIn('#welcome') && wSig !== welcomeSig()) drawWelcome(); }, 700);
+const welcomeSig = () => [wAt, !!state.pos, gpsOn, wGpsRefused, wCompassNo, phoneCompass.live, chat.pushOn, community.group?.id, community.watching, look, state.groupBusy].join();
+function drawWelcome() {
+  wSig = welcomeSig(); const step = WSTEPS[wAt], el = $('#welcome');
+  const ok = (t: string) => `<p class="wok">${inl(ICONS.check, 20)} <span>${t}</span></p>`, next = (label = 'Next', cls = 'primary') => `<button class="${cls}" data-w="next">${label}</button>`;
+  const big = (icon: string) => `<div class="wicon">${inl(icon, 34)}</div>`;
+  const V: Record<WStep, () => string> = {
+    you() {
+      const mail = (community.email ?? '').split('@')[0], n = community.me()?.name ?? '', p = community.myPhone; // until it's changed, the name is the start of the email address
+      return `${big(ICONS.person)}<h1>Welcome to TrailLink</h1><p>A few quick questions and you're ready to ride.</p>
+        <form id="wyou" class="form"><label>What should your group call you?<input name="name" required maxlength="40" autocomplete="given-name" value="${n.toLowerCase() === mail.toLowerCase() ? '' : esc(n)}" placeholder="Your first name"></label>
+        <label>Phone number (optional)<input name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="24" value="${p ? esc(showPhone(p.phone)) : ''}" placeholder="(512) 555-0100"></label>
+        <label class="tg"><span><b>Let my group call me</b><br><span class="quiet">Only people in your ride group see your number.</span></span><input type="checkbox" name="shared" ${p?.shared ? 'checked' : ''}></label>
+        <div class="btns"><button class="primary">Next</button></div></form>`;
+    },
+    location() {
+      return `${big(ICONS.target)}<h1>Turn on your location</h1><p>TrailLink uses it to show you on the map, record your ride and find the way back to your truck.</p><p class="quiet">Nobody else sees where you are unless you turn on sharing in a group.</p>
+        ${state.pos ? `${ok('Location is on.')}${compassAsk() ? '<p>One more: your phone\'s <b>compass</b> shows which way you\'re facing when you\'re stopped, like at a fork in the trail.</p>' : phoneCompass.live && phoneCompass.asks ? ok('Compass is on.') : ''}${wCompassNo ? '<p class="bbwarn">${esc(wCompassWhy)} The map still shows your direction while you move.</p>' : ''}` : wGpsRefused ? `<div class="bbwarn"><b>Location is off for TrailLink.</b> ${isIos() ? 'Open the iPhone\'s Settings › Privacy & Security › Location Services, tap TrailLink or Safari Websites, and choose While Using.' : 'Tap the lock icon by the address, then Permissions › Location.'} Then try again.</div>` : gpsOn ? '<p class="wok wait">Looking for you. If the phone asks, tap Allow.</p>' : ''}
+        <div class="btns">${state.pos && compassAsk() ? '<button class="primary" data-w="compass">Turn on compass</button>' : state.pos ? next() : gpsOn ? next('Next', '') : `<button class="primary" data-w="gps">${wGpsRefused ? 'Try again' : 'Turn on location'}</button>`}</div>`;
+    },
+    alerts() {
+      return `${big(ICONS.bell)}<h1>Turn on safety alerts</h1><p>Your phone tells you when someone in your group presses <b>SOS</b>, breaks down or is overdue, even with TrailLink closed.</p><p class="quiet">Chat messages stay quiet unless you ask for them in Settings.</p>
+        ${chat.pushOn ? ok('Safety alerts are on.') : ''}
+        <div class="btns">${chat.pushOn ? next() : chat.pushSupported ? '<button class="primary" data-w="push">Turn on alerts</button>' : ''}</div>${chat.pushOn || chat.pushSupported ? '' : `<p class="bbwarn">Alerts only work when TrailLink is opened from its Home Screen icon.</p><div class="btns"><button data-w="install">Show me how</button></div>`}`;
+    },
+    group() {
+      const g = community.group, code = store.get<string | null>('pendingJoin', null) ?? '';
+      return `${big(ICONS.qr)}<h1>Join your group</h1>${g ? `${ok(`You're in <b>${esc(g.name)}</b>${community.watching ? ', following from home' : ''}.`)}
+        ${community.watching ? '' : `<label class="tg"><span><b>Share my location</b><br><span class="quiet">So the group can see you on the map. You can turn it off any time.</span></span><input type="checkbox" data-w="share" ${community.sharing ? 'checked' : ''}></label>`}<div class="btns">${next()}</div>`
+        : `<p>Your ride leader has a 6-letter code, or a QR code you can scan.</p><form id="wgroup" class="form"><label>Group code<input name="code" maxlength="8" autocapitalize="characters" autocomplete="off" placeholder="ABC123" value="${esc(code)}" style="text-transform:uppercase;letter-spacing:3px"></label>
+          <label class="tg"><span><b>I'm not riding</b><br><span class="quiet">Just following from home</span></span><input type="checkbox" name="follow"></label>
+          <div class="btns"><button class="primary" ${state.groupBusy ? 'disabled' : ''}>${state.groupBusy ? 'Joining…' : 'Join'}</button><button type="button" data-w="scan">${inl(ICONS.qr)} Scan</button></div></form><p class="quiet">No code yet? Skip this and join later in <b>Group</b>.</p>`}`;
+    },
+    look() {
+      return `${big(ICONS.gear)}<h1>Pick your look</h1><p>Every look has the same buttons, and they do the same jobs. Change it any time in <b>Me › Settings</b>.</p>
+        <div class="lookcards" role="group" aria-label="Look">${LOOKS.map(l => `<button data-look="${l.key}" aria-pressed="${look === l.key}">${lookPic(l.key)}${l.name}</button>`).join('')}</div><p class="quiet">${LOOKS.find(l => l.key === look)!.about}</p><div class="btns">${next()}</div>`;
+    },
+    ready() {
+      return `<h1>You're ready to ride</h1><p>Three things to know:</p>
+        <div class="wrow"><i class="wsos">SOS</i><span><b>Hold SOS for 3 seconds</b>Your group gets an emergency alert with your location. It doesn't call 911.</span></div>
+        <div class="wrow"><i class="wmark">${inl(PIN_MARK, 22)}</i><span><b>Tap Mark</b>Save a camp or a meeting spot, or warn riders about a downed tree.</span></div>
+        <div class="wrow"><i>${inl(ICONS.download, 22)}</i><span><b>Save a map before you lose signal</b>Do it at home or on the way, in Ride › Offline maps.</span></div>
+        ${state.pos && navigator.onLine ? '<div class="btns"><button data-w="save">Save 10 miles around me</button></div>' : ''}<div class="btns">${next('Show me the map')}</div>
+        <p class="quiet">Skipped something? <b>Ready to ride?</b> in the Ride menu lists what's left.</p>`;
+    },
+  };
+  el.innerHTML = `<div class="wcard"><div class="wtop">${wAt ? `<button class="ibtn" data-w="back" aria-label="Back">${ICONS.back}</button>` : '<span></span>'}<span class="wdots" aria-label="Step ${wAt + 1} of ${WSTEPS.length}">${WSTEPS.map((_, i) => `<i class="${i === wAt ? 'on' : ''}"></i>`).join('')}</span>${step === 'you' || step === 'ready' ? '<span></span>' : '<button class="wskip" data-w="next">Skip</button>'}</div>
+    ${V[step]()}<p id="wmsg" class="quiet" role="status"></p></div>`;
+}
+const wSay = (t: string) => { const m = document.getElementById('wmsg'); if (m) m.textContent = plain(t); };
+function welcomeJoin(code: string, follow = false) {
+  store.set('pendingJoin', null); state.groupBusy = true; drawWelcome();
+  community.joinGroup(code).then(() => follow ? community.setWatching(true) : undefined).then(() => { void chat.refresh(); }, (err: Error) => { store.set('pendingJoin', code); setTimeout(() => wSay(err.message), 30); })
+    .finally(() => { state.groupBusy = false; if (welcomeOpen()) drawWelcome(); });
+}
+$('#welcome').addEventListener('click', e => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-w],button[data-look]'); if (!b) return;
+  if (b.dataset.look) { setLook(b.dataset.look as Look); drawWelcome(); return; }
+  const w = b.dataset.w;
+  if (w === 'next') welcomeGo(wAt + 1);
+  else if (w === 'back') welcomeGo(wAt - 1);
+  else if (w === 'gps') { wGpsRefused = false; startGps(() => { wGpsRefused = true; }); drawWelcome(); }
+  else if (w === 'compass') { wSay('Asking the phone…'); void askCompass().then(async yes => {
+    if (!yes && phoneCompass.problem === 'notap') { wSay(compassWhy()); return; } // the button stays
+    const works = yes && await phoneCompass.working(); wCompassNo = !works; wCompassWhy = yes ? COMPASS_SILENT : compassWhy(); drawWelcome();
+  }); }
+  else if (w === 'push') { wSay('One moment…'); chat.enablePush().then(() => drawWelcome(), (err: Error) => wSay(err.message)); }
+  else if (w === 'install') installHelp();
+  else if (w === 'scan') void scanQr();
+  else if (w === 'save') { endWelcome(); saveAround(); }
+});
+$('#welcome').addEventListener('change', e => {
+  const t = e.target as HTMLInputElement; if (t.dataset.w !== 'share') return;
+  const on = t.checked; community.setSharing(on).then(() => { lastShare = 0; maybeSharePosition(); wSay(on ? 'The group can see where you are.' : 'The group can\'t see you.'); }, (err: Error) => { t.checked = !on; wSay(err.message); });
+});
+$('#welcome').addEventListener('input', () => { const m = document.getElementById('wmsg'); if (m?.textContent) m.textContent = ''; });
+$('#welcome').addEventListener('submit', e => {
+  e.preventDefault(); const form = e.target as HTMLFormElement, f = new FormData(form);
+  if (form.id === 'wyou') {
+    const name = String(f.get('name') ?? '').trim(), typed = String(f.get('phone') ?? '').trim(), phone = typed ? cleanPhone(typed) : null, shared = f.has('shared');
+    if (!name) { wSay('Type the name your group knows you by.'); return; }
+    if (typed && !phone) { wSay('That doesn\'t look like a phone number. Include the area code, or leave it empty.'); return; }
+    (document.activeElement as HTMLElement | null)?.blur();
+    void community.saveName(name);
+    if (phone ? phone !== community.myPhone?.phone || shared !== community.myPhone?.shared : community.myPhone) community.saveMyPhone(phone ? { phone, shared } : null).then(() => {}, (err: Error) => wSay(`Your number wasn't saved. ${plain(err.message)} Add it later in Me › Account.`));
+    welcomeGo(wAt + 1);
+  } else if (form.id === 'wgroup') {
+    const code = codeFrom(String(f.get('code') ?? '')); (document.activeElement as HTMLElement | null)?.blur();
+    if (!code) { wSay('A group code has 6 letters and numbers. Check it with your ride leader.'); return; }
+    welcomeJoin(code, f.has('follow'));
+  }
+});
 // Background updates re-draw the open tab, except while the rider is typing in it.
 const typingIn = (sel: string) => { const a = document.activeElement; return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && (a as HTMLInputElement).type !== 'checkbox' && !!a.closest(sel); };
 // Background updates wait while a finger is on the panel, so a row can't move under a tap.
@@ -4087,7 +4249,7 @@ window.addEventListener('online', () => { void community.sync(); });
 { let n = 0; for (const p of state.pins) if (p.kind === 'hazard' && p.note === 'Emergency' && !p.sid) { p.kind = 'note'; p.sos = true; p.sosOk = true; n++; } if (n) store.savePins(state.pins); }
 render();
 map.on('load', drawPins);
-startGps();
+if (!needWelcome()) startGps();
 void applyWakeLock();
 updateRecBtn();
 updateWx(); // last saved forecast right away; a fresh one after the first GPS fix

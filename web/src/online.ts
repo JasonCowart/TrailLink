@@ -177,6 +177,13 @@ export class OnlineCommunity implements Community {
     if (!name) return null;
     return { id: this.session?.user.id ?? this.local.me()?.id ?? 'local', name };
   }
+  /** Change my name everywhere: the group sees it with its next update. With no signal it goes up at the next start. */
+  async saveName(name: string) {
+    this.setName(name.trim().slice(0, 40)); this.onChange();
+    if (!navigator.onLine || !this.uid) return;
+    const { error } = await this.sb.from('profiles').update({ display_name: this.profileName }).eq('id', this.uid);
+    if (!error) await this.refreshGroup();
+  }
   setName(name: string) { this.profileName = name.trim(); write('traillink.profileName', this.profileName); this.local.setName(name); }
   myRatings() { return this.local.myRatings(); }
   async rate(tid: string, n: number) {

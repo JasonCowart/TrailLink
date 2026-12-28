@@ -23,7 +23,7 @@ export function startPretendGroup(community: OnlineCommunity, chat: GroupChat, h
   let from: Here = { lat: middle.lat, lon: middle.lng }, placed = false;
   const start = Date.now(), place = () => { const h = here(); if (h && !placed) { placed = true; from = { lat: h.lat, lon: h.lon }; localStorage.removeItem('traillink.crumbs.pretend'); show(from); } };
   show(from);
-  let phone: { phone: string; shared: boolean } | null = null, sharing = true, watching = false, chatAlerts = false, back: { by: string; late: boolean; told: number } | undefined, plans: GroupPlan[] = [];
+  let name = 'You', phone: { phone: string; shared: boolean } | null = null, sharing = true, watching = false, chatAlerts = false, back: { by: string; late: boolean; told: number } | undefined, plans: GroupPlan[] = [];
   /** Each rider follows a loop around you; the clock of a stopped rider stands still. */
   const RIDES: Record<string, { size: number; speed: number; turn: number; gone: number; stopped: boolean }> = {
     [KIM]: { size: 170, speed: 9, turn: 0.6, gone: 0, stopped: false }, [DEAN]: { size: 230, speed: 8, turn: 2.6, gone: 0, stopped: false }, [MARIA]: { size: 110, speed: 7, turn: 4.4, gone: 0, stopped: false },
@@ -41,7 +41,7 @@ export function startPretendGroup(community: OnlineCommunity, chat: GroupChat, h
     if (back && Date.now() > Date.parse(back.by) + 60e3) back.late = true; // 1 minute here, 30 in real life
     community.alertReady = [ME, 'pretend-sarah'];
     community.members = [
-      { riderId: ME, name: 'You', phone: phone?.shared ? phone.phone : undefined, sharing, watching, chatAlerts, back, joinedAt: j },
+      { riderId: ME, name, phone: phone?.shared ? phone.phone : undefined, sharing, watching, chatAlerts, back, joinedAt: j },
       { riderId: 'pretend-sarah', name: 'Sarah (test)', phone: '5125550101', sharing: false, watching: true, joinedAt: j },
       { riderId: KIM, name: 'Kim (test)', sharing: true, joinedAt: j, pos: at(KIM) },
       { riderId: MARIA, name: 'Maria (test)', phone: '5125550102', sharing: true, joinedAt: j, pos: at(MARIA) },
@@ -50,7 +50,7 @@ export function startPretendGroup(community: OnlineCommunity, chat: GroupChat, h
     community.groupUpdated = new Date().toISOString(); changed();
   };
   Object.assign(c, {
-    myPhone: null, fetchMyPhone: async () => {}, saveMyPhone: async (p: typeof phone) => { phone = p; c.myPhone = p; await refresh(); },
+    myPhone: null, saveName: async (n: string) => { community.setName(n); name = n; await refresh(); }, fetchMyPhone: async () => {}, saveMyPhone: async (p: typeof phone) => { phone = p; c.myPhone = p; await refresh(); },
     refreshGroup: refresh, postPosition: async () => true, fetchPlans: async () => {},
     createGroup: async (name: string) => { community.group = { ...G, name }; await refresh(); },
     joinGroup: async () => { community.group = { ...G }; await refresh(); },

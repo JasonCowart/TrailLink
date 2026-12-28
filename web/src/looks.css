@@ -166,3 +166,5 @@ html[data-look="big"]:not([data-theme="dark"]) { --quiet: #3A413A; --line: #B5B1
 @media (orientation: landscape) and (max-height: 520px) and (max-width: 780px) { html:not(.x) #mapstrips #wxstrip { display: none !important; } } /* small iPhones: too narrow for five days */
 html[data-look="big"] a.callicon { width: 54px; height: 54px; } html[data-look="big"] a.callicon svg { width: 28px; height: 28px; }
 @media (max-width: 520px) { html[data-look="big"] #helpbanner:has(.callicon) .hbgo { flex: none; width: 54px; height: 54px; padding: 0; overflow: hidden; font-size: 0; border-radius: 50%; display: grid; place-items: center; } html[data-look="big"] #helpbanner:has(.callicon) .hbgo svg { width: 28px; height: 28px; } }
+/* Phone sideways: chips wrap before they reach the compass, which shares their row */
+@media (orientation: landscape) and (max-height: 520px) { html:not(.x) #mapwrap:has(> #compass:not([hidden])) #chips { max-width: 246px; } html[data-look="orig"] #mapwrap:has(> #compass:not([hidden])) #chips { max-width: 280px; } }

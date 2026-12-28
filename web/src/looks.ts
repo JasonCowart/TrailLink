@@ -20,6 +20,7 @@ export function startLook(ls: Pick<Storage, 'getItem' | 'setItem'>): Look {
     if (LOOKS.some(l => l.key === saved)) return saved!;
     const look: Look = ['view', 'tracks', 'group'].some(k => ls.getItem(`traillink.${k}`) != null) ? 'orig' : 'simple';
     ls.setItem('traillink.look', JSON.stringify(look));
+    if (look === 'simple') ls.setItem('traillink.welcome', '"todo"'); // new here: the first-time welcome follows the sign-in
     if (look === 'simple') for (const [k, v] of Object.entries(extrasFor(look))) ls.setItem(`traillink.${k}`, JSON.stringify(v));
     return look;
   } catch { return 'simple'; }

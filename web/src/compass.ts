@@ -9,21 +9,30 @@ export class PhoneCompass {
   private at = 0;
   started = false;
   onChange: () => void = () => {};
-  get needsPermission() {
+  /** A phone that asks before it gives the compass (iPhone, newer Chrome). Not laptops: they have none. */
+  get asks() {
     const D = (window as unknown as { DeviceOrientationEvent?: { requestPermission?: () => Promise<string> } }).DeviceOrientationEvent;
-    return !!D?.requestPermission && !this.started;
+    return !!D?.requestPermission && navigator.maxTouchPoints > 0;
   }
+  get needsPermission() { return this.asks && !this.started; }
   get available() { return 'DeviceOrientationEvent' in window; }
-  /** Call from a tap on iPhone; elsewhere it can start right away. */
-  async start(): Promise<boolean> {
+  /** Why the last start didn't work: the rider (or the phone) said no, or it didn't count as a tap. */
+  problem: '' | 'denied' | 'notap' = '';
+  private asking: Promise<boolean> | null = null;
+  /** Call from a tap on iPhone; elsewhere it can start right away. Two calls at once share one question. */
+  start(): Promise<boolean> { return this.asking ??= this.ask().finally(() => { this.asking = null; }); }
+  /** After it's on: does a direction really come in? (Not when Compass Calibration is off in the iPhone's settings.) */
+  async working(ms = 2500): Promise<boolean> { for (const end = performance.now() + ms; this.heading == null && performance.now() < end;) await new Promise(r => setTimeout(r, 100)); return this.heading != null; }
+  private async ask(): Promise<boolean> {
     if (this.started) return true;
+    this.problem = '';
     const D = (window as unknown as { DeviceOrientationEvent?: { requestPermission?: () => Promise<string> } }).DeviceOrientationEvent;
     if (!D) return false;
-    if (D.requestPermission) { try { if ((await D.requestPermission()) !== 'granted') return false; } catch { return false; } }
+    if (D.requestPermission) { try { if ((await D.requestPermission()) !== 'granted') { this.problem = 'denied'; return false; } } catch { this.problem = 'notap'; return false; } }
     const screenAngle = () => (screen.orientation?.angle ?? (window as unknown as { orientation?: number }).orientation ?? 0);
     const ios = (e: DeviceOrientationEvent) => {
-      const h = (e as DeviceOrientationEvent & { webkitCompassHeading?: number }).webkitCompassHeading;
-      if (h != null && !Number.isNaN(h)) this.set(h + screenAngle());
+      const { webkitCompassHeading: h, webkitCompassAccuracy: acc } = e as DeviceOrientationEvent & { webkitCompassHeading?: number; webkitCompassAccuracy?: number };
+      if (h != null && h >= 0 && !(acc != null && acc < 0)) this.set(h + screenAngle()); // accuracy -1: it doesn't know yet, and says 0 (seen on Jason's iPhone)
     };
     const abs = (e: DeviceOrientationEvent) => { if (e.absolute && e.alpha != null) this.set(360 - e.alpha + screenAngle()); };
     window.addEventListener('deviceorientation', ios);

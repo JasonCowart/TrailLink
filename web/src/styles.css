@@ -3,6 +3,7 @@
   --sand: #F2EEE4; --land: #ECE6D6; --paper: #FFFDF8; --ink: #1D221D; --quiet: #4F564C; --line: #E2DBCB;
   --pine: #1F4D3A; --orange: #E8501A; --action: #B4400F; --sos: #C81E1E; --red: #B91C1C; --warn: #FFF7E8;
   --safe-top: env(safe-area-inset-top, 0px);
+  --ch: 78px; /* room for the compass across the top (the other looks move it: looks.css) */
   /* iPhone Home Screen app: iOS fades the top of the screen well below the status bar, so map controls start under the fade. */
   --map-top: calc(var(--safe-top) * 1.75 + 10px); --safe-bottom: env(safe-area-inset-bottom, 0px);
   font-family: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -651,7 +652,7 @@ button.spotmark::after { content: ''; position: absolute; left: -4px; bottom: -4
 #compass .cm.regroup, #compass .cm.dest { top: 16px; }
 #compass .ctape::after, #compass .ct, #compass .cneedle { top: 32px; }
 #compass .cl { top: 43px; } #compass .cl.card { top: 42px; } #compass .cn { top: 44px; }
-.fabs, .chips, #toast, #guide, #headsup, #helpbanner { top: calc(var(--map-top) + 78px); }
+.fabs, .chips, #toast, #guide, #headsup, #helpbanner { top: calc(var(--map-top) + var(--ch)); }
 .maplibregl-ctrl-top-left { top: calc(var(--map-top) + 104px); }
 #mapwrap.helpon .chips, #mapwrap.helpon #toast, #mapwrap.helpon #guide { top: calc(var(--map-top) + 138px); }
 #mapwrap.helpon .maplibregl-ctrl-top-left { top: calc(var(--map-top) + 164px); }
@@ -738,7 +739,7 @@ svg.profile .scrubdot { fill: #0EA5E9; stroke: #fff; stroke-width: 2.2; }
   #mapwrap { --sl: env(safe-area-inset-left, 0px); }
   #panel { padding-right: env(safe-area-inset-right, 0px); }
   #helpbanner { right: auto; width: min(520px, 62%); }
-  #mapwrap.helpon #chatdrawer { top: calc(var(--map-top) + 78px + var(--hb-h, 56px) + 14px); }
+  #mapwrap.helpon #chatdrawer { top: calc(var(--map-top) + var(--ch) + var(--hb-h, 56px) + 14px); }
 }
 /* Need-help banner, integrated: a dark glass card like the strips and compass, with a red beacon and a red glow edge. */
 #helpbanner { background: rgba(20,24,22,.78); backdrop-filter: blur(10px) saturate(1.2); -webkit-backdrop-filter: blur(10px) saturate(1.2);
@@ -823,8 +824,8 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 #guide .gtext b { font-size: 17px; }
 #guide .ibtn { width: 32px; height: 32px; min-height: 0; background: rgba(255,255,255,.12); }
 /* Stack under the help banner by its real height. */
-#mapwrap.helpon #guide, #mapwrap.helpon .chips, #mapwrap.helpon #toast { top: calc(var(--map-top) + 78px + var(--hb-h, 56px) + 8px); }
-#mapwrap.helpon.guideon .chips, #mapwrap.helpon.guideon #toast { top: calc(var(--map-top) + 78px + var(--hb-h, 56px) + 66px); }
+#mapwrap.helpon #guide, #mapwrap.helpon .chips, #mapwrap.helpon #toast { top: calc(var(--map-top) + var(--ch) + var(--hb-h, 56px) + 8px); }
+#mapwrap.helpon.guideon .chips, #mapwrap.helpon.guideon #toast { top: calc(var(--map-top) + var(--ch) + var(--hb-h, 56px) + 66px); }
 @media (orientation: landscape) and (max-height: 520px) {
   /* Short screen: one-line banner and guidance, half width, and the radar moves to the bottom left above SOS. */
   #helpbanner .hbtext small { display: none; }
@@ -838,15 +839,15 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
   #mapwrap.helpon #radar { top: auto; }
 }
 /* Radar sits below the status labels and scale, wherever they've been pushed by the banner and route bar. */
-#mapwrap.helpon #radar { top: calc(var(--map-top) + 78px + var(--hb-h, 56px) + 70px); }
-#mapwrap.helpon.guideon #radar { top: calc(var(--map-top) + 78px + var(--hb-h, 56px) + 128px); }
+#mapwrap.helpon #radar { top: calc(var(--map-top) + var(--ch) + var(--hb-h, 56px) + 70px); }
+#mapwrap.helpon.guideon #radar { top: calc(var(--map-top) + var(--ch) + var(--hb-h, 56px) + 128px); }
 #mapwrap.guideon:not(.helpon) #radar { top: calc(var(--map-top) + 196px); }
 @media (orientation: landscape) and (max-height: 520px) {
   #mapwrap.helpon .chips, #mapwrap.guideon .chips, #mapwrap.helpon .maplibregl-ctrl-top-left, #mapwrap.guideon .maplibregl-ctrl-top-left { display: none; }
   #mapwrap.helpon #radar, #mapwrap.helpon.guideon #radar, #mapwrap.guideon:not(.helpon) #radar { top: auto; }
 }
-#mapwrap.helpon .maplibregl-ctrl-top-left { top: calc(var(--map-top) + 78px + var(--hb-h, 56px) + 34px); }
-#mapwrap.helpon.guideon .maplibregl-ctrl-top-left { top: calc(var(--map-top) + 78px + var(--hb-h, 56px) + 92px); }
+#mapwrap.helpon .maplibregl-ctrl-top-left { top: calc(var(--map-top) + var(--ch) + var(--hb-h, 56px) + 34px); }
+#mapwrap.helpon.guideon .maplibregl-ctrl-top-left { top: calc(var(--map-top) + var(--ch) + var(--hb-h, 56px) + 92px); }
 @media (orientation: landscape) and (max-height: 520px) {
   .chips, #helpbanner, #guide, #headsup, #radar { margin-left: var(--sl); }
   .maplibregl-ctrl-top-left { left: var(--sl); }
@@ -884,7 +885,7 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 }
 @media (orientation: portrait) { #app.collapsed #tabs button { min-height: 40px; } }
 /* Ride → trails editor */
-#editbar { position: absolute; left: 10px; right: 76px; top: calc(var(--map-top) + 78px); z-index: 4; padding: 10px 12px; border-radius: 18px; color: #fff;
+#editbar { position: absolute; left: 10px; right: 76px; top: calc(var(--map-top) + var(--ch)); z-index: 4; padding: 10px 12px; border-radius: 18px; color: #fff;
   background: rgba(20,24,22,.84); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,.15); box-shadow: 0 6px 18px rgba(0,0,0,.35); }
 #editbar b { display: block; font-size: 15px; } #editbar span { display: block; font-size: 12.5px; opacity: .85; margin-top: 2px; }
 #editbar .eh { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: #fff; color: #111; font: 800 10px/1 system-ui; font-style: normal; }
@@ -929,19 +930,19 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 .pincluster { width: 38px; height: 38px; border-radius: 50%; border: 3px solid #fff; background: #1F4D3A; color: #fff; font: 800 15px/1 Barlow, sans-serif; display: grid; place-items: center; padding: 0; min-height: 0; box-shadow: 0 2px 8px rgba(0,0,0,.4); cursor: pointer; }
 #elevline, #groupline { background: rgba(16,21,18,.84); }
 /* Light theme on a light map: the compass inverts to dark grey text and ticks with a thin white outline. */
-#mapwrap.lighthud #compass { color: #1F2421; filter: drop-shadow(0 0 .7px rgba(255,255,255,.95)) drop-shadow(0 0 2px rgba(255,255,255,.6)); }
-#mapwrap.lighthud #compass .ctape::after { background: rgba(31,36,33,.6); }
-#mapwrap.lighthud #compass .ct { background: rgba(31,36,33,.6); }
-#mapwrap.lighthud #compass .ct.mid { background: rgba(31,36,33,.85); }
-#mapwrap.lighthud #compass .ct.major { background: #1F2421; }
-#mapwrap.lighthud #compass .creadout { color: #1F2421; border-color: rgba(31,36,33,.55); background: rgba(255,255,255,.6); }
+#mapwrap.lightcomp #compass { color: #1F2421; filter: drop-shadow(0 0 .7px rgba(255,255,255,.95)) drop-shadow(0 0 2px rgba(255,255,255,.6)); }
+#mapwrap.lightcomp #compass .ctape::after { background: rgba(31,36,33,.6); }
+#mapwrap.lightcomp #compass .ct { background: rgba(31,36,33,.6); }
+#mapwrap.lightcomp #compass .ct.mid { background: rgba(31,36,33,.85); }
+#mapwrap.lightcomp #compass .ct.major { background: #1F2421; }
+#mapwrap.lightcomp #compass .creadout { color: #1F2421; border-color: rgba(31,36,33,.55); background: rgba(255,255,255,.6); }
 /* Light theme on a light map: distance labels in deep colours with a white edge, and bolder small numbers. */
-#mapwrap.lighthud #compass .cdist { color: #111827; font-weight: 800; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff; }
-#mapwrap.lighthud #compass .cdist.regroup { color: #C2410C; }
-#mapwrap.lighthud #compass .cdist.camp, #mapwrap.lighthud #compass .cdist.dest { color: #15803D; }
-#mapwrap.lighthud #compass .cdist.hazard { color: #B91C1C; }
-#mapwrap.lighthud #compass .cl, #mapwrap.lighthud #compass .cn { text-shadow: 0 0 2px #fff, 0 0 3px #fff; }
-#mapwrap.lighthud #compass .cn { opacity: 1; font-weight: 700; }
+#mapwrap.lightcomp #compass .cdist { color: #111827; font-weight: 800; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff; }
+#mapwrap.lightcomp #compass .cdist.regroup { color: #C2410C; }
+#mapwrap.lightcomp #compass .cdist.camp, #mapwrap.lightcomp #compass .cdist.dest { color: #15803D; }
+#mapwrap.lightcomp #compass .cdist.hazard { color: #B91C1C; }
+#mapwrap.lightcomp #compass .cl, #mapwrap.lightcomp #compass .cn { text-shadow: 0 0 2px #fff, 0 0 3px #fff; }
+#mapwrap.lightcomp #compass .cn { opacity: 1; font-weight: 700; }
 /* Chat on a light map in light mode: names, times and "seen by" in dark text with a white edge; header pieces
    dark like the other map controls. */
 #mapwrap.lighthud #chatdrawer .msgmeta, #mapwrap.lighthud #chatdrawer .msgseen, #mapwrap.lighthud #chatdrawer .chatempty {
@@ -1043,7 +1044,7 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 .landkey { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; margin: 6px 0; font-size: 13px; }
 .landkey span { display: flex; align-items: center; gap: 6px; } .landkey i { width: 16px; height: 12px; border-radius: 3px; border: 1px solid rgba(0,0,0,.25); flex: none; }
 /* Get me out guidance bar showing: the status pill moves below it. */
-#mapwrap.guideon:not(.helpon) .chips, #mapwrap.guideon:not(.helpon) #toast { top: calc(var(--map-top) + 78px + 62px); }
+#mapwrap.guideon:not(.helpon) .chips, #mapwrap.guideon:not(.helpon) #toast { top: calc(var(--map-top) + var(--ch) + 62px); }
 /* Voice messages: a play bubble with a small wave, and push-to-talk buttons */
 .msgvoice { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px 0 10px; border-radius: 18px; border: 0;
   background: var(--pine); color: #fff; font-weight: 700; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
@@ -1177,8 +1178,8 @@ button.mpin.sos .ricon.sosicon { border: 3px solid #fff; }
 #ridespeed .sd { align-self: center; width: 12px; height: 12px; margin-left: 5px; } #ridespeed em { align-self: center; font: 800 20px/1 Barlow, sans-serif; color: #F59E0B; }
 @media (prefers-reduced-motion: reduce) { .fabs, #chips, #compass, #radar, #mapstrips, #chatpill, #panel, #ridespeed { transition: none; } }
 /* A new message never covers a call for help, a weather alert or the directions: it shows below them. */
-#mapwrap.helpon #headsup, #mapwrap.guideon #headsup { top: calc(var(--map-top) + 88px + var(--hb-h, 58px)); }
-#mapwrap.helpon.guideon #headsup { top: calc(var(--map-top) + 156px + var(--hb-h, 58px)); }
+#mapwrap.helpon #headsup, #mapwrap.guideon #headsup { top: calc(var(--map-top) + var(--ch) + 10px + var(--hb-h, 58px)); }
+#mapwrap.helpon.guideon #headsup { top: calc(var(--map-top) + var(--ch) + 78px + var(--hb-h, 58px)); }
 /* Unread messages stay on the clean ride screen until they're read: bigger, two lines, easy to see at a glance. */
 #app.clean #chatpill.unread { min-height: 60px; padding: 8px 12px; border-radius: 18px; background: rgba(14,18,16,.9); font-size: 17px; }
 #app.clean #chatpill.unread .cptext { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.2; text-align: left; }

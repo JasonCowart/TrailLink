@@ -3,6 +3,8 @@ import maplibregl, { type GeoJSONSource, type Map as MLMap } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { FeatureCollection, Geometry, Point } from 'geojson';
 import './styles.css';
+import './looks.css';
+import { LOOKS, MAP_EXTRAS, extrasFor, lookPic, startLook, type Extras, type Look } from './looks.ts';
 import { BASE_MAPS, MVUM_TILES, PUBLAND_LEGEND, PUBLAND_MAXZOOM, PUBLAND_TILES, STREET_STYLE_URL, TRAIL_MAXZOOM, TRAIL_TILES, rasterStyle, type BaseMapId } from './maps.ts';
 import { COLORED_LAYERS, OVERVIEW_LAYERS, TRAIL_LAYERS, difficultyLegendHtml, legendHtml, rateSheetHtml, ratingHtml, rigMarkerImage, rigMarkerLayers, trailColor, trailPopupHtml, type ColorBy, type RatingInfo } from './trails.ts';
 import { BADGE_COLORS, LIFTS, LOCKERS, TIRE_SIZES, WIDTHS, bandShift, forecast, rigClass, rigScore, vehicleSummary, vehicleTitle, type Vehicle } from './garage.ts';
@@ -117,6 +119,9 @@ function goPage(p: Tab) {
   if (p === 'pins') void community.fetchSharedPins().then(() => community.onChange());
   render(); $('#pane').scrollTop = 0;
 }
+let look: Look = startLook(localStorage); // before the switches below are read: a new rider's Simple turns some off
+function stampLook() { const d = document.documentElement; d.dataset.look = look; d.classList.toggle('nl', look !== 'orig'); }
+stampLook();
 const state = {
   tab: 'ride' as Tab,
   base: store.get<BaseMapId>('base', 'topo'),
@@ -207,13 +212,16 @@ function styleFor(id: BaseMapId) { return id === 'street' ? (isDark() ? STREET_S
 /** Night look for the raster base maps (works offline: it's the same saved tiles, drawn darker). */
 function applyMapTheme() {
   // Light theme on a light map (street or topo): the compass switches to dark text.
-  $('#mapwrap').classList.toggle('lighthud', !isDark() && (state.base === 'street' || state.base === 'topo'));
+  const light = !isDark() && (state.base === 'street' || state.base === 'topo');
+  $('#mapwrap').classList.toggle('lighthud', light); $('#mapwrap').classList.toggle('lightcomp', light && look === 'orig'); // the other looks put the compass on a dark bar
+  if (map.getLayer('riders-dot')) { map.setPaintProperty('riders-dot', 'circle-radius', look === 'big' ? 20 : 14); map.setLayoutProperty('riders-label', 'text-size', look === 'big' ? 17 : 12); }
   if (!map.getLayer('base')) return;
   const d = isDark(), topo = state.base === 'topo';
   const paint: Record<string, number> = d
     ? (topo ? { 'raster-brightness-min': 0.92, 'raster-brightness-max': 0.08, 'raster-hue-rotate': 180, 'raster-saturation': -0.35, 'raster-contrast': 0.1 }
             : { 'raster-brightness-min': 0, 'raster-brightness-max': 0.62, 'raster-hue-rotate': 0, 'raster-saturation': -0.15, 'raster-contrast': 0 })
     : { 'raster-brightness-min': 0, 'raster-brightness-max': 1, 'raster-hue-rotate': 0, 'raster-saturation': 0, 'raster-contrast': 0 };
+  if (look === 'big' && !d) { paint['raster-contrast'] = 0.22; paint['raster-saturation'] = 0.25; } // washed out by the sun otherwise
   for (const [k, v] of Object.entries(paint)) map.setPaintProperty('base', k as 'raster-opacity', v);
 }
 function applyTheme(restyleMap = true) {
@@ -616,6 +624,9 @@ function offlineHtml(): string {
 function settingsHtml(): string {
   const sw = (key: string, on: boolean, title: string, small = '') => `<label class="tg"><span>${title}${small ? `<br><span class="quiet">${small}</span>` : ''}</span><input type="checkbox" data-set="${key}" ${on ? 'checked' : ''}></label>`;
   return `<h2>Settings</h2>
+      <h3 class="sethead">Look</h3>
+      <div class="lookcards" role="group" aria-label="Look">${LOOKS.map(l => `<button data-look="${l.key}" aria-pressed="${look === l.key}">${lookPic(l.key)}${l.name}</button>`).join('')}</div>
+      <p class="quiet">${LOOKS.find(l => l.key === look)!.about} Every look has the same buttons, and they do the same jobs.</p>
       <h3 class="sethead">Show on the map</h3>
       ${sw('compass', state.compass, 'Compass at the top')}
       ${sw('radar', state.radar, 'Radar', 'Riders around you')}
@@ -760,7 +771,11 @@ const lineEl = Object.assign(document.createElement('div'), { id: 'groupline', h
 // Strips stacked above the chat bar: the elevation strip, then the group line.
 const stripsEl = Object.assign(document.createElement('div'), { id: 'mapstrips' });
 const elevEl = Object.assign(document.createElement('div'), { id: 'elevline', hidden: true });
-stripsEl.append(elevEl, lineEl);
+/** The week's weather, the third strip in the Full look. */
+const wxStrip = Object.assign(document.createElement('button'), { id: 'wxstrip', hidden: true });
+wxStrip.dataset.wx = ''; wxStrip.setAttribute('aria-label', 'Weather this week'); 
+for (const el of [elevEl, lineEl, wxStrip]) el.classList.add('strip');
+stripsEl.append(elevEl, lineEl, wxStrip);
 let elevCache: { id: string; n: number; pr: Profile | null } | null = null, elevAt: number | null = null, elevDrag = false, elevDrawnAt = 0, elevTimer = 0;
 
 $('#mapwrap').append(stripsEl);
@@ -3258,14 +3273,20 @@ function stoppedChip(): string {
   if (mine) return `<button class="statpill stopchip ${mine.kind}" data-stopped>${inl(ICONS[mine.kind], 15)}<span>${mine.text}</span></button>`;
   return (state.pos?.speed ?? 0) > 0.7 ? '' : `<button class="statpill stopchip" data-stopped><span>Stopped?</span></button>`;
 }
+/** The weather now, as a chip on the map (tap for the forecast). */
+function wxPill(): string {
+  const w = state.wx, h = w && Date.now() - w.at < 6 * 3600000 ? hourNow(w) : null; if (!w || !h) return '';
+  const storm = stormSoon(w.hours);
+  return `<button class="statpill wxpill" data-wx aria-label="Weather: ${h.temp} degrees, ${esc(h.short)}${storm ? ', thunderstorms likely' : ''}. Tap for the forecast.">${wxIcon(h.short, h.day, 16)}<span>${h.temp}°</span>${storm ? `<span class="pkstorm">${inl(ICONS.wx_storm, 14)}${new Date(storm.t).toLocaleTimeString([], { hour: 'numeric' })}</span>` : ''}</button>`;
+}
 function renderChips() {
   const p = state.pos, gps = !p ? 'bad' : p.acc <= 15 ? 'ok' : p.acc <= 50 ? 'warn' : 'bad';
   const sleepy = state.recording && (!state.keepAwake || !awake.held);
   const mins = state.recording ? Math.floor((Date.now() - state.recording.startedAt) / 60000) : 0;
   const mph = Math.round((p?.speed ?? 0) * 2.23694);
-  const text = rideMode && p?.speed != null ? `${mph} mph${state.recording ? ' · REC' : ''}` : state.recording ? `REC ${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}` : !state.online ? 'Offline' : p ? `GPS ±${accFt(p.acc)}` : 'GPS…';
+  const text = rideMode && p?.speed != null ? `${mph} mph${state.recording ? ' · REC' : ''}` : state.recording ? `REC ${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}` : !state.online ? 'Offline' : p ? look === 'orig' ? `GPS ±${accFt(p.acc)}` : 'GPS' : 'GPS…';
   $('#chips').innerHTML = `<button class="statpill${sleepy ? ' warn' : ''}" data-status aria-label="Status: ${state.online ? 'online' : 'offline'}, GPS ${p ? `good to ${accFt(p.acc)}` : 'searching'}${state.recording ? ', recording' : ''}${sleepy ? ', screen may sleep' : ''}. Tap for details.">
-    <i class="sd ${state.online ? 'ok' : 'warn'}"></i><i class="sd ${gps}"></i>${state.recording ? '<i class="sd rec"></i>' : ''}<span>${text}</span>${sleepy ? '<b>!</b>' : ''}</button>${dayNote('chip')}${stoppedChip()}${backChip()}${state.rainRadar && rain.frames.length ? `<button class="statpill rainchip" data-rainplay aria-label="${rain.playing ? 'Stop the radar loop' : 'Play the last 2 hours of radar'}">${rain.playing ? ICONS.pause : ICONS.play}<span>Radar ${new Date(rain.time * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${rain.at === rain.frames.length - 1 ? ` · ${Math.max(0, Math.round((Date.now() / 1000 - rain.time) / 60))} min ago` : ''}</span></button>` : ''}`;
+    <i class="sd ${state.online ? 'ok' : 'warn'}"></i><i class="sd ${gps}"></i>${state.recording ? '<i class="sd rec"></i>' : ''}<span>${text}</span>${sleepy ? '<b>!</b>' : ''}</button>${wxPill()}${dayNote('chip')}${stoppedChip()}${backChip()}${state.rainRadar && rain.frames.length ? `<button class="statpill rainchip" data-rainplay aria-label="${rain.playing ? 'Stop the radar loop' : 'Play the last 2 hours of radar'}">${rain.playing ? ICONS.pause : ICONS.play}<span>Radar ${new Date(rain.time * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${rain.at === rain.frames.length - 1 ? ` · ${Math.max(0, Math.round((Date.now() / 1000 - rain.time) / 60))} min ago` : ''}</span></button>` : ''}`;
 }
 function statusSheet() {
   const p = state.pos, r = state.recording, st = r ? stats(r.points) : null;
@@ -3286,6 +3307,18 @@ function trailRow(t: RiderTrail, own: boolean): string {
   const on = community.matches[t.id];
   return `<div class="row"><span class="dchip" style="--c:${levelOf(t.difficulty).color}">${t.difficulty}</span><div class="grow"><b>${esc(t.name)}</b><div class="quiet">${lengthMiles(t.coords).toFixed(1)} mi · ${own ? '' : `by ${esc(t.createdBy)} · `}${new Date(t.createdAt).toLocaleDateString()}${on ? ` · now on the official map${on.name ? ` as ${esc(on.name)}` : ''}` : ''}</div></div>
     <button class="ibtn" data-showtrail="${t.id}" aria-label="Show ${esc(t.name)} on map">${ICONS.target}</button>${own ? `<button data-deltrail="${t.id}" aria-label="Delete ${esc(t.name)}" class="ibtn">${ICONS.x}</button>` : ''}</div>`;
+}
+/** Change the look. Each look remembers what you turned on and off on the map. */
+function setLook(k: Look) {
+  if (k === look) return;
+  const sets = store.get<Partial<Record<Look, Extras>>>('lookSets', {});
+  sets[look] = { compass: state.compass, radar: state.radar, groupLine: state.groupLine, elevLine: state.elevLine }; store.set('lookSets', sets);
+  const on = sets[k] ?? extrasFor(k);
+  look = k; store.set('look', k); stampLook();
+  for (const x of MAP_EXTRAS) { state[x] = on[x]; store.set(x, on[x]); }
+  compassEl.hidden = !state.compass; if (!state.radar) radarEl.hidden = true;
+  applyMapTheme(); drawHeading(); drawGroupLine(); drawElevLine(); updateWx(); updateStrips(); render(); fitFabs(); map.resize();
+  toast(`${LOOKS.find(l => l.key === k)!.name} look on.`);
 }
 /** Deleting always asks the same way: what goes, a button that keeps it, a red button that doesn't. */
 function ask(title: string, text: string, yes: string, act2: string, id = '', no = 'Keep it') {
@@ -3466,17 +3499,19 @@ const foldCredits = () => document.querySelectorAll('.maplibregl-ctrl-attrib.map
 map.on('load', () => setTimeout(foldCredits, 300));
 map.on('style.load', () => setTimeout(foldCredits, 300));
 
+/** The X that closes a menu (upright, the Original look hides it: tap the tab again there). */
+const panex = () => `<button class="ibtn panex" data-panex aria-label="Close">${ICONS.x}</button>`;
 function renderPane() {
   const pane = $('#pane');
   const scroll = pane.scrollTop;
   if (state.detail && popupProps) {
-    pane.innerHTML = `<div class="pagehead"><button data-closedetail>${inl(ICONS.back, 20)} Back</button></div><div class="detail">${popupHtml(popupProps)}</div>`;
+    pane.innerHTML = panex() + `<div class="pagehead"><button data-closedetail>${inl(ICONS.back, 20)} Back</button></div><div class="detail">${popupHtml(popupProps)}</div>`;
     return;
   }
   // Keep folded sections (Cleared hazards, Ride log, …) open or closed as the rider left them when the tab redraws.
   const dkey = (d: Element) => `${state.tab}:${(d.querySelector('summary')?.textContent ?? '').replace(/[\d/()]+/g, '').trim()}`;
   pane.querySelectorAll('details').forEach(d => detailsOpen.set(dkey(d), (d as HTMLDetailsElement).open));
-  pane.innerHTML = pageHead(state.tab) + views[state.tab]();
+  pane.innerHTML = panex() + pageHead(state.tab) + (look !== 'orig' && state.tab === 'trails' ? '<h2>Trails</h2>' : '') + views[state.tab]();
   pane.querySelectorAll('details').forEach(d => { const o = detailsOpen.get(dkey(d)); if (o != null) (d as HTMLDetailsElement).open = o; });
   pane.scrollTop = scroll;
   hydratePhotos(pane);
@@ -3499,6 +3534,8 @@ $('#tabs').addEventListener('click', e => { const b = (e.target as HTMLElement).
 function paneClick(e: Event) {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button'); if (!b) return;
   if (b.dataset.sub) { goPage(b.dataset.sub as Tab); return; }
+  if (b.dataset.look) { setLook(b.dataset.look as Look); return; }
+  if (b.dataset.panex != null) { setPanel(false); return; }
   if (b.dataset.mode) { setModeLock(b.dataset.mode as ModeLock); renderPane(); return; }
   if (b.dataset.nearpark) { const k = parks?.find(x => String(x.p.id) === b.dataset.nearpark); if (k) { state.follow = false; $('#btn-center').classList.remove('active'); setPanel(false); map.jumpTo({ center: k.at, zoom: 13 }); parkCard(k.p, k.at); } return; }
   if (b.dataset.panel) { openPanel(b.dataset.panel as MapPanel); return; }
@@ -3860,7 +3897,8 @@ $('#btn-center').classList.add('active');
 if (location.hash === '#debug') Object.assign(window, { tl: { map, community, state, chat, riderBubble, setChatOpen, drawHeading, drawRiders, updateRideMode, headsUp, drawSpots, renderMapChat, startGetOut, updateGuide, getGo: () => goRoute, groupRecap: (g: string) => groupRecap(g), trailLines, speeds: { loadTrailFeatures, matchRide, estimateMph, matchRideSpeeds, backfillSpeeds }, go: { loadTrailLines, buildGraph, trailRoute } } });
 // ---------------------------------------------------------------- account backup (pins, rides, settings, photos)
 // Settings that follow the rider between phones (map position, panel and install prompts stay per phone).
-const SYNCED_SETTINGS = ['cleanRide', 'dashRide', 'dayWarn', 'plans', 'groupLine', 'myRides', 'elevLine', 'radar', 'radarBig', 'theme', 'compass', 'headingUp', 'readAloud', 'base', 'trails', 'colorBy', 'rigMarks', 'mvumImage', 'publand', 'keepAwake', 'shareNewPins', 'loosePhotos', 'groupRides', 'photoBackup', 'activeVehicle'];
+// The look and what it shows (compass, radar, group line, climb chart) also stay per phone.
+const SYNCED_SETTINGS = ['cleanRide', 'dashRide', 'dayWarn', 'plans', 'myRides', 'radarBig', 'theme', 'headingUp', 'readAloud', 'base', 'trails', 'colorBy', 'rigMarks', 'mvumImage', 'publand', 'keepAwake', 'shareNewPins', 'loosePhotos', 'groupRides', 'photoBackup', 'activeVehicle'];
 function applySettings(keys: string[]) {
   for (const k of keys) {
     if (k === 'base') { const b = store.get<BaseMapId>('base', 'topo'); if (b !== state.base && b in BASE_MAPS) setBase(b); }
@@ -3871,10 +3909,7 @@ function applySettings(keys: string[]) {
     if (k === 'publand') { state.publand = store.get('publand', false); if (map.getLayer('publand')) map.setLayoutProperty('publand', 'visibility', state.publand ? 'visible' : 'none'); }
     if (k === 'mvumImage') { state.mvum = store.get('mvumImage', false); if (map.getLayer('mvum')) map.setLayoutProperty('mvum', 'visibility', state.mvum ? 'visible' : 'none'); }
     if (k === 'theme') { state.theme = store.get('theme', 'auto'); applyTheme(); }
-    if (k === 'radar') { state.radar = store.get('radar', true); drawHeading(); }
-    if (k === 'elevLine') { state.elevLine = store.get('elevLine', true); drawElevLine(); }
     if (k === 'myRides') { state.myRides = store.get('myRides', true); applyMyRides(); }
-    if (k === 'compass') { state.compass = store.get('compass', true); drawHeading(); }
     if (k === 'keepAwake') { state.keepAwake = store.get('keepAwake', true); void applyWakeLock(); }
     if (k === 'loosePhotos') loosePhotos = store.get('loosePhotos', []);
     if (k === 'activeVehicle') { const id = store.get<string | null>('activeVehicle', null); if (id && community.garage().some(v => v.id === id)) community.setActive(id); }
@@ -3893,7 +3928,7 @@ const backup = new Backup(community, {
   apply(changes: Change[]) {
     applyingBackup = true;
     try {
-      const pins = changes.filter(c => c.kind === 'pin'), tracks = changes.filter(c => c.kind === 'track'), settings = changes.filter(c => c.kind === 'setting');
+      const pins = changes.filter(c => c.kind === 'pin'), tracks = changes.filter(c => c.kind === 'track'), settings = changes.filter(c => c.kind === 'setting' && SYNCED_SETTINGS.includes(c.id));
       if (pins.length) {
         for (const c of pins) { state.pins = state.pins.filter(p => p.id !== c.id); if (c.data) state.pins.push(c.data as Pin); }
         state.pins.sort((a, b) => b.t - a.t); store.savePins(state.pins); drawPins();
@@ -4031,6 +4066,7 @@ function fitFabs() {
   }
 }
 new ResizeObserver(() => fitFabs()).observe($('#mapwrap'));
+new ResizeObserver(() => $('#mapwrap').style.setProperty('--chips-h', `${$('#chips').offsetHeight}px`)).observe($('#chips'));
 new MutationObserver(() => fitFabs()).observe($('#mapwrap'), { attributes: true, attributeFilter: ['class'] });
 fitFabs();
 
@@ -4478,16 +4514,23 @@ async function shareRecap() {
 let stripIdx = store.get('stripIdx', 1);
 const stripDots = Object.assign(document.createElement('div'), { className: 'stripdots' });
 stripsEl.append(stripDots);
+function drawWxStrip() {
+  const w = state.wx, days = look === 'full' && w && Date.now() - w.at < 24 * 3600000 ? weekDays(w.days).slice(0, 5) : [];
+  wxStrip.innerHTML = days.map(d => `<span>${esc(d.label)}${wxIcon(d.short, d.day, 16)}<b>${d.hi ?? d.lo}°</b></span>`).join('');
+  if (wxStrip.hidden !== !days.length) wxStrip.hidden = !days.length;
+}
+const strips = () => ([[0, elevEl, 'Elevation'], [1, lineEl, 'Group line'], [2, wxStrip, 'Weather']] as const).filter(x => !x[1].hidden);
 function updateStrips() {
-  const both = !elevEl.hidden && !lineEl.hidden;
-  stripsEl.classList.toggle('both', both);
-  elevEl.classList.toggle('active', !both || stripIdx === 0);
-  lineEl.classList.toggle('active', !both || stripIdx === 1);
-  stripDots.innerHTML = both ? `<button data-strip="0" aria-label="Elevation" aria-pressed="${stripIdx === 0}"></button><button data-strip="1" aria-label="Group line" aria-pressed="${stripIdx === 1}"></button>` : '';
+  const on = strips(), cur = on.some(x => x[0] === stripIdx) ? stripIdx : on.find(x => x[0] === 1)?.[0] ?? on[0]?.[0];
+  stripsEl.classList.toggle('both', on.length > 1 && !elevEl.hidden && !lineEl.hidden && look !== 'full');
+  stripsEl.classList.toggle('multi', on.length > 0 && look === 'full');
+  for (const [i, el] of [[0, elevEl], [1, lineEl], [2, wxStrip]] as const) el.classList.toggle('active', i === cur);
+  stripDots.innerHTML = on.length > 1 ? on.map(([i, , n]) => `<button data-strip="${i}" aria-label="${n}" aria-pressed="${i === cur}"></button>`).join('') : '';
 }
 function setStrip(i: number) { stripIdx = i; store.set('stripIdx', i); updateStrips(); }
 new MutationObserver(updateStrips).observe(elevEl, { attributes: true, attributeFilter: ['hidden'] });
 new MutationObserver(updateStrips).observe(lineEl, { attributes: true, attributeFilter: ['hidden'] });
+new MutationObserver(updateStrips).observe(wxStrip, { attributes: true, attributeFilter: ['hidden'] });
 stripDots.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-strip]'); if (b) setStrip(Number(b.dataset.strip)); });
 // Swipe anywhere on a strip to switch. On the elevation chart a slow drag moves the dot along the ride; a quick
 // flick (under 0.35 s) switches strips instead, and the dot goes back where it was.
@@ -4495,7 +4538,7 @@ let swipe: { x: number; y: number; t: number; chart: boolean } | null = null;
 stripsEl.addEventListener('pointerdown', e => { swipe = { x: e.clientX, y: e.clientY, t: performance.now(), chart: !!(e.target as HTMLElement).closest('.el-chart') }; });
 stripsEl.addEventListener('pointerup', e => {
   const s = swipe; swipe = null;
-  if (!s || !stripsEl.classList.contains('both')) return;
+  const on = strips(); if (!s || on.length < 2) return;
   const dx = e.clientX - s.x, dy = e.clientY - s.y, dt = performance.now() - s.t;
   if (Math.abs(dx) < 40 || Math.abs(dy) > Math.abs(dx)) return;
   if (s.chart) {
@@ -4506,7 +4549,8 @@ stripsEl.addEventListener('pointerup', e => {
       drawElevLine();
     }
   }
-  setStrip(stripIdx === 0 ? 1 : 0);
+  const at = Math.max(0, on.findIndex(x => x[1].classList.contains('active')));
+  setStrip(on[(at + (dx < 0 ? 1 : on.length - 1)) % on.length][0]);
 });
 stripsEl.addEventListener('pointercancel', () => { swipe = null; });
 updateStrips();
@@ -4587,7 +4631,7 @@ async function shareAlert(a: WxAlert, until: string) {
   try { chat.send('text', `Weather alert: ${a.event}${until} (National Weather Service)`); } catch { /* not in a group any more */ }
 }
 function updateWx() {
-  updatePeek(); drawHelp();
+  updatePeek(); drawHelp(); renderChips(); drawWxStrip();
   const r = document.querySelector<HTMLElement>('#wxrail');
   if (r) { const w = wxLine(); r.innerHTML = w; r.hidden = !w; }
 }

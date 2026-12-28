@@ -1,0 +1,166 @@
+/* The looks other than Original (html.nl). Original is styles.css on its own: never add rules for it here,
+   except in the "Phone sideways" block at the end, which every look shares.
+   Order down the left side: alert, directions, chips, compass, radar. The compass moves under the chips, left of the buttons,
+   so the chips and buttons sit in the same spot in every one of these looks. */
+#tabs button[data-tab] svg, #chips .statpill.wxpill, #wxstrip, .panex { display: none; }
+.panex + h2 { margin-top: 4px; } /* as when the title came first */
+.lookcards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 6px 0; }
+.lookcards button { display: block; min-height: 0; padding: 5px 4px 8px; border: 2px solid var(--line); border-radius: 14px; background: none; font-weight: 700; font-size: 13px; text-align: center; }
+.lookcards button[aria-pressed="true"] { border-color: var(--orange); box-shadow: 0 0 0 1px var(--orange); }
+.lookcards svg { display: block; width: 100%; max-width: 110px; height: auto; margin: 0 auto 5px; border-radius: 8px; }
+
+html.nl { --ch: 0px; --side: 86px; }
+html.nl #app.clean { --ch: 78px; } /* riding: the speed sits at the top left, alerts go under it */
+html.nl #mapwrap { --above: 0px; --under: calc(var(--map-top) + var(--above) + var(--chips-h, 38px) + 8px); }
+html.nl #mapwrap.guideon { --above: 62px; }
+html.nl #mapwrap.helpon { --above: calc(var(--hb-h, 56px) + 8px); }
+html.nl #mapwrap.helpon.guideon { --above: calc(var(--hb-h, 56px) + 66px); }
+html.nl .chips { max-width: calc(100% - var(--side) - 8px); }
+html.nl #mapwrap .maplibregl-ctrl-top-left { display: none; }
+html.nl #chips .statpill.wxpill { display: inline-flex; } html.nl .statpill.wxpill svg { width: 16px; height: 16px; }
+html.nl #chips .statpill { min-height: 38px; padding: 0 12px; font-size: 14px; }
+@media (min-height: 521px) {
+  html.nl #compass { top: var(--under); left: 10px; right: var(--side); max-width: 460px; }
+  html.nl #mapwrap #radar { top: var(--under); }
+  html.nl #mapwrap:has(> #compass:not([hidden])) #radar { top: calc(var(--under) + 82px); }
+}
+
+/* Icons on the tabs; upright, the tabs stay at the very bottom and menus open above them. */
+html.nl #tabs { background: #161B18; border: 0; }
+html.nl #tabs button[data-tab] { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 60px; color: #B9C5BD; font-size: 13px; font-weight: 700; text-shadow: none; border-bottom: 0; }
+html.nl #tabs button[data-tab] svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+html.nl #tabs button[aria-selected="true"] { color: #9FE0BD; }
+html.nl #app:not(.collapsed) #tabs button[aria-selected="true"] { box-shadow: inset 0 3px var(--orange); }
+html.nl #tabs button:focus-visible { outline-offset: -3px; }
+html.nl #wxrail, html.nl #peek { display: none !important; } /* the weather is a chip on the map */
+@media (max-width: 899px), (orientation: portrait) {
+  html.nl #panel { padding-bottom: 0; overflow: hidden; }
+  html.nl #app.collapsed #panel { background: #161B18; backdrop-filter: none; -webkit-backdrop-filter: none; border-radius: 14px 14px 0 0; }
+  html.nl #grabber { padding: 7px 14px 5px; } html.nl #app.collapsed #grabber { padding: 6px 14px 0; }
+  html.nl #pane { order: 1; } html.nl #tabs { order: 2; flex: none; padding-bottom: var(--safe-bottom); }
+}
+@media (min-width: 900px) and (orientation: landscape) { html.nl #app.collapsed #tabs button[data-tab] { flex: 0 0 64px; border-left: 0; } }
+
+/* Menus: a bigger title, an X to close, sliding switches */
+html.nl .panex { display: grid; position: sticky; top: 0; float: right; z-index: 2; width: 44px; height: 44px; margin: -4px -4px 0 8px; border: 0; border-radius: 50%; background: var(--sand); }
+html.nl .panex + h2, html.nl .panex + .pagehead + h2 { font-size: 26px; margin-top: 4px; }
+html.nl .panex + h2 { min-height: 42px; display: flex; align-items: center; margin: 0 0 4px; } html[data-look="big"] .panex + h2 { min-height: 54px; } /* nothing beside the X but the title */
+html.nl .pagehead button { min-height: 44px; }
+html.nl label.tg input[type="checkbox"] { appearance: none; -webkit-appearance: none; position: relative; width: 52px; height: 31px; min-height: 0; margin: 4px 0; border-radius: 16px; background: #8F8C83; cursor: pointer; transition: background .15s; }
+html.nl label.tg input[type="checkbox"]::after { content: ''; position: absolute; top: 3px; left: 3px; width: 25px; height: 25px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.4); transition: left .15s; }
+html.nl label.tg input[type="checkbox"]:checked { background: #15803D; } html.nl label.tg input[type="checkbox"]:checked::after { left: 24px; }
+html.nl label.tg input[type="checkbox"]:disabled { opacity: .45; }
+
+/* Full: the week's weather is a third strip, beside the group line and the climb chart */
+#wxstrip { grid-template-columns: repeat(5, minmax(0, 1fr)); width: 100%; min-height: 54px; padding: 6px 8px; border: 0; border-radius: 14px; background: rgba(16,21,18,.84); color: #fff; font-size: 12px; font-weight: 600; line-height: 1.2; }
+#wxstrip span { display: flex; flex-direction: column; align-items: center; gap: 1px; } #wxstrip b { font-size: 14px; } #wxstrip svg { width: 16px; height: 16px; }
+@media (min-height: 521px) {
+  html[data-look="full"] #mapstrips.multi > .strip:not(.active) { display: none; }
+  html[data-look="full"] #mapstrips.multi .stripdots { display: flex; margin-top: 4px; }
+  html[data-look="full"] #mapstrips.multi #wxstrip.active { display: grid; }
+}
+html.nl #compass { background: rgba(16,21,18,.84); border-radius: 14px; color: #fff; }
+@media (orientation: portrait) {
+  html[data-look="full"] #app:not(.clean) #mapstrips, html[data-look="simple"] #app:not(.clean) #mapstrips { left: 10px; right: 10px; bottom: 84px; }
+  html[data-look="full"] #app .maplibregl-ctrl-bottom-right { bottom: calc(var(--rib-h, 0px) + 156px) !important; }
+}
+#app.clean #wxstrip { display: none !important; }
+
+/* Big: gloves, bumps and bright sun */
+html[data-look="big"] { --side: 110px; }
+html[data-look="big"] .fab, html[data-look="big"] #chips .statpill, html[data-look="big"] #chatpill { background: #000; border: 2px solid #fff; backdrop-filter: none; -webkit-backdrop-filter: none; color: #fff; }
+html[data-look="big"] .fab.active { background: #166534; } html[data-look="big"] #btn-rec.rec { background: #DC2626; }
+html[data-look="big"] .fab small { color: #fff; } html[data-look="big"] .fab svg { stroke: #fff; }
+html[data-look="big"] #chips button.stopchip:not(.lunch, .scenic, .broke) { background: #9A3412 !important; }
+html[data-look="big"] #tabs { background: #000; } html[data-look="big"] #tabs button[data-tab] { color: #fff; } html[data-look="big"] #tabs button[aria-selected="true"] { color: #9FE0BD; }
+html[data-look="big"] #groupline .gl-text, html[data-look="big"] #elevline .el-text { font-size: 14px; }
+@media (min-height: 521px) {
+  html[data-look="big"] .fabs { right: 10px; }
+  html[data-look="big"] .fabs:not(.compact) .fab { width: 84px; height: 84px; gap: 5px; border-radius: 18px; } html[data-look="big"] .fabs:not(.compact) .fab svg { width: 34px; height: 34px; } html[data-look="big"] .fabs:not(.compact) .fab small { font-size: 16px; }
+  html[data-look="big"] .fabs.compact .fab { width: 72px; height: 62px; } html[data-look="big"] .fabs.compact .fab small { font-size: 14px; }
+  html[data-look="big"] #chips .statpill { min-height: 52px; padding: 0 11px; font-size: 17px; }
+  html[data-look="big"] #chips .statpill:not(.wxpill, .rainchip, .stopchip) svg, html[data-look="big"] #chips .wxpill svg { display: none; }
+  html[data-look="big"] :is(#helpbanner, #guide, #headsup, #planbar, #editbar) { right: var(--side); }
+  html[data-look="big"] #mapwrap:not(.chatopen) #btn-sos { width: 90px; height: 90px; } html[data-look="big"] #mapwrap:not(.chatopen) #btn-sos span { font-size: 32px; } html[data-look="big"] #mapwrap:not(.chatopen) #btn-sos small { font-size: 13px; }
+  html[data-look="big"] #mapwrap:not(.chatopen) #btn-report { width: 90px; height: 90px; } html[data-look="big"] #mapwrap:not(.chatopen) #btn-report svg { width: 36px; height: 36px; } html[data-look="big"] #mapwrap:not(.chatopen) #btn-report small { font-size: 17px; }
+  html[data-look="big"] #chatpill { left: 112px; right: 112px; min-height: 72px; border-radius: 36px; font-size: 18px; bottom: 22px; }
+  html[data-look="big"] #app:not(.clean) #mapstrips { left: 10px; right: 10px; bottom: 114px; }
+  html[data-look="big"] #app.clean #mapstrips { left: 112px !important; right: 112px !important; }
+  html[data-look="big"] #app .maplibregl-ctrl-bottom-right { bottom: calc(var(--rib-h, 0px) + 100px) !important; }
+  html[data-look="big"] #dlbar { bottom: 114px; }
+  html[data-look="big"] #tabs button[data-tab] { min-height: 78px; font-size: 17px; } html[data-look="big"] #tabs button[data-tab] svg { width: 32px; height: 32px; }
+  html[data-look="big"] #ridespeed b { font-size: 56px; } html[data-look="big"] #ridespeed span { font-size: 19px; } html[data-look="big"] #app.clean { --ch: 96px; }
+}
+@media (min-width: 900px) and (orientation: landscape) and (min-height: 521px) { html[data-look="big"] #app.collapsed { grid-template-columns: minmax(0, 1fr) 96px; } html[data-look="big"] #app.collapsed #tabs button[data-tab] { flex: 0 0 88px; font-size: 16px; } }
+/* Big text in the menus */
+html[data-look="big"] :is(#pane, .dialog) { font-size: 19px; }
+html[data-look="big"] :is(#pane, .dialog) :is(.quiet, p.quiet) { font-size: 17px; } html[data-look="big"] :is(#pane, .dialog) h2 { font-size: 26px; } html[data-look="big"] .dialog h3 { font-size: 29px; } html[data-look="big"] h3.sethead { font-size: 21px; }
+html[data-look="big"] .panex + h2, html[data-look="big"] .panex + .pagehead + h2 { font-size: 31px; }
+html[data-look="big"] :is(#pane, .dialog) .btns :is(button, .filebtn, a.btnlink) { min-height: 62px; font-size: 19px; } html[data-look="big"] :is(#pane, .dialog) .btns { gap: 10px; }
+html[data-look="big"] :is(#pane, .dialog) .btns button:not(.primary, .danger, .getoutbtn) { border-width: 2px; border-color: var(--quiet); }
+html[data-look="big"] button.navrow { min-height: 72px; } html[data-look="big"] .navrow b { font-size: 20px; } html[data-look="big"] .navrow > svg:first-child { width: 28px; height: 28px; }
+html[data-look="big"] label.tg { min-height: 66px; font-size: 19px; } html[data-look="big"] .tghead { font-size: 19px; } html[data-look="big"] label.tg input[type="checkbox"] { scale: 1.2; margin: 6px; }
+html[data-look="big"] :is(#pane, .dialog) .row { min-height: 68px; } html[data-look="big"] button.pinmain span { font-size: 16px; } html[data-look="big"] :is(#pane, .dialog) .ibtn:not(.sheetx, .panex) { width: 54px; height: 54px; }
+html[data-look="big"] .seg button { min-height: 60px; font-size: 16px; } html[data-look="big"] .seg4 button { font-size: 14px; padding: 0 3px; }
+html[data-look="big"] :is(.panex, .sheetx) { width: 54px; height: 54px; } html[data-look="big"] .dialog h3 { margin-right: 60px; min-height: 52px; }
+html[data-look="big"] .reportgrid :is(button, label) { font-size: 15px; } html[data-look="big"] .statrow button { min-height: 84px; font-size: 18px; } html[data-look="big"] .statrow svg { width: 32px; height: 32px; }
+html[data-look="big"] .form input, html[data-look="big"] .form select, html[data-look="big"] .searchbox input { min-height: 58px; font-size: 19px; }
+html[data-look="big"] #toast { font-size: 19px; padding: 14px 18px; }
+html[data-look="big"] .lookcards button { font-size: 14px; padding: 5px 2px 8px; }
+html[data-look="big"][data-theme="dark"] { --paper: #000; --line: #6E7A72; --quiet: #D5DDD7; }
+html[data-look="big"]:not([data-theme="dark"]) { --quiet: #3A413A; --line: #B5B1A4; }
+/* A menu is open on a short phone: the strip would sit on the radar and the buttons */
+@media (orientation: portrait) and (max-height: 780px) { html.nl #app:not(.collapsed) #mapstrips { display: none; } }
+/* Wide screens: the tab column is dark all the way down */
+@media (min-width: 900px) and (orientation: landscape) { html.nl #app.collapsed #panel { background: #161B18; backdrop-filter: none; -webkit-backdrop-filter: none; } html[data-look="big"] #app.collapsed #panel { background: #000; } }
+
+/* Phone sideways, in every look (Original too: Jason, 2026-12-27; :not(.x) only keeps these rules as strong as html.nl ones).
+   Height is scarce, so nothing gets a row of its own. Tabs down the right edge, menus open beside the map,
+   chips and compass share the top row, and SOS, chat, the strip and Mark share the bottom one. */
+@media (orientation: landscape) and (max-height: 520px) {
+  /* what Original lacks: the parts the other looks set above */
+  html[data-look="orig"] { --ch: 0px; } html[data-look="orig"] #app.clean { --ch: 78px; }
+  html[data-look="orig"] #mapwrap { --above: 0px; } html[data-look="orig"] #mapwrap.guideon { --above: 62px; } html[data-look="orig"] #mapwrap.helpon.guideon { --above: calc(var(--hb-h, 56px) + 66px); }
+  html[data-look="orig"] #mapwrap .maplibregl-ctrl-top-left, html[data-look="orig"] #peek, html[data-look="orig"] #wxrail { display: none !important; }
+  html[data-look="orig"] #chips .statpill.wxpill { display: inline-flex; } html[data-look="orig"] .statpill.wxpill svg { width: 15px; height: 15px; } html[data-look="orig"] #chips .statpill { min-height: 32px; }
+  html[data-look="orig"] #tabs, html[data-look="orig"] #app.collapsed #panel { background: #161B18; border: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  html[data-look="orig"] #tabs button[data-tab] { display: flex; flex-direction: column; align-items: center; justify-content: center; color: #B9C5BD; font-weight: 700; text-shadow: none; border: 0; }
+  html[data-look="orig"] #tabs button[data-tab] svg { display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  html[data-look="orig"] #tabs button[aria-selected="true"] { color: #9FE0BD; } html[data-look="orig"] #app:not(.collapsed) #tabs button[aria-selected="true"] { box-shadow: inset 0 3px var(--orange); }
+  html[data-look="orig"] .panex { display: grid; position: sticky; top: 0; float: right; z-index: 2; width: 44px; height: 44px; margin: -4px -4px 0 8px; border: 0; border-radius: 50%; background: var(--sand); }
+  html[data-look="orig"] .panex + h2 { min-height: 42px; display: flex; align-items: center; margin: 0 0 4px; }
+
+  html:not(.x) { --side: 74px; --low-row: max(10px, var(--safe-bottom)); }
+  html:not(.x) #app, html:not(.x) #app.full { display: grid; position: static; grid-template: minmax(0, 1fr) / minmax(0, 1fr) calc(min(390px, 46vw) + env(safe-area-inset-right, 0px)); }
+  html:not(.x) #app.collapsed { grid-template-columns: minmax(0, 1fr) calc(66px + env(safe-area-inset-right, 0px)); }
+  html:not(.x) #mapwrap { position: relative; grid-column: 1; grid-row: 1; } html:not(.x) #map { bottom: 0 !important; }
+  html:not(.x) #app.full #mapwrap > :not(#map) { visibility: visible; }
+  html:not(.x) #panel, html:not(.x) #app.full #panel, html:not(.x) #app.collapsed #panel { position: relative; grid-column: 2; grid-row: 1; width: auto; height: 100%; max-height: none; padding: 0 env(safe-area-inset-right, 0px) 0 0; border-radius: 0; border-top: 0; box-shadow: none; transition: opacity .5s; }
+  html:not(.x) #grabber, html:not(.x) #panel-toggle { display: none; }
+  html:not(.x) #tabs { order: 0; flex: none; padding: 0; } html:not(.x) #pane { order: 1; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-bottom: calc(14px + var(--safe-bottom)); }
+  html:not(.x) #tabs button[data-tab] { min-height: 48px; gap: 1px; font-size: 12px; } html:not(.x) #tabs button[data-tab] svg { width: 21px; height: 21px; }
+  html:not(.x) #app.collapsed #tabs { flex-direction: column; justify-content: space-evenly; height: 100%; padding-bottom: var(--safe-bottom); }
+  html:not(.x) #app.collapsed #tabs button[data-tab] { flex: 0 1 62px; width: 100%; }
+  html:not(.x) #app:not(.collapsed) .fabs { display: none; } /* a menu is open beside the map */
+
+  html:not(.x) #mapwrap .fabs { flex-direction: column; gap: 6px; right: 8px; } html:not(.x) #mapwrap .fabs .fab { width: 54px; height: 50px; gap: 1px; border-radius: 13px; } html:not(.x) #mapwrap .fabs .fab svg { width: 20px; height: 20px; } html:not(.x) #mapwrap .fabs .fab small { font-size: 11px; }
+  html:not(.x) #chips .statpill { min-height: 34px; }
+  html:not(.x) #compass { top: var(--map-top); left: calc(258px + var(--sl, 0px)); right: var(--side); height: 62px; max-width: 420px; } html[data-look="orig"] #compass { left: calc(292px + var(--sl, 0px)); }
+  html:not(.x) #app:not(.collapsed) #compass, html:not(.x) #mapwrap:is(.helpon, .guideon, .chatopen) #compass { display: none; }
+  html:not(.x) #app #mapwrap #radar { top: calc(var(--map-top) + var(--above) + var(--chips-h, 34px) + 6px); bottom: auto; }
+  html:not(.x) #mapwrap.helpon #radar { --above: calc(var(--hb-h, 56px) + 2px); }
+  html:not(.x) #app:not(.clean) #mapwrap:not(.chatopen) :is(#btn-sos, #btn-report) { bottom: var(--low-row); } html:not(.x) #mapwrap #btn-report { right: 8px; }
+  html:not(.x) #app:not(.clean) #mapwrap #chatpill { left: calc(86px + var(--sl, 0px)); right: auto; width: 196px; bottom: calc(var(--low-row) + 8px); margin: 0; }
+  html:not(.x) #app:not(.clean) #mapwrap #chatpill.unread { width: min(340px, calc(100% - 170px)); }
+  html:not(.x) #app:not(.clean) #mapwrap #mapstrips { left: calc(292px + var(--sl, 0px)) !important; right: 82px !important; bottom: var(--low-row) !important; margin: 0; width: auto; max-width: 460px; flex-direction: column; } html:not(.x) #mapstrips > .strip { width: 100%; flex: none; }
+  html:not(.x) #app:not(.clean) #mapwrap:has(#chatpill.unread) #mapstrips, html:not(.x) #app:not(.collapsed) #mapstrips { display: none; }
+  html:not(.x) #mapstrips:is(.multi, .both) > .strip:not(.active) { display: none; } html:not(.x) #mapstrips.multi #wxstrip.active { display: grid; } html:not(.x) #mapstrips:is(.multi, .both) .stripdots { display: flex; }
+  html:not(.x) #app:not(.clean) #mapwrap #chatpill { max-width: calc(100% - 172px); } html[data-look="big"] #app:not(.clean) #mapwrap #chatpill { max-width: calc(100% - 190px); }
+  html:not(.x) .maplibregl-ctrl-bottom-right { bottom: calc(var(--low-row) + 66px) !important; }
+  html:not(.x) #dlbar { bottom: 84px; }
+  html[data-look="big"] #mapwrap .fabs .fab { width: 62px; height: 60px; } html[data-look="big"] #mapwrap .fabs .fab svg { width: 25px; height: 25px; } html[data-look="big"] #mapwrap .fabs .fab small { font-size: 13px; }
+  html[data-look="big"] #app:not(.clean) #mapwrap:not(.chatopen) #btn-sos { width: 74px; height: 74px; } html[data-look="big"] #app:not(.clean) #mapwrap:not(.chatopen) #btn-sos span { font-size: 25px; } html[data-look="big"] #app:not(.clean) #mapwrap:not(.chatopen) #btn-report { width: 72px; height: 72px; }
+  html[data-look="big"] #app:not(.clean) #mapwrap #chatpill { left: calc(98px + var(--sl, 0px)); min-height: 54px; font-size: 17px; }
+  html[data-look="big"] #tabs button[data-tab] { font-size: 14px; } html[data-look="big"] #tabs button[data-tab] svg { width: 25px; height: 25px; } html[data-look="big"] #app.collapsed { grid-template-columns: minmax(0, 1fr) calc(74px + env(safe-area-inset-right, 0px)); }
+}
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 780px) { html:not(.x) #mapstrips #wxstrip { display: none !important; } } /* small iPhones: too narrow for five days */

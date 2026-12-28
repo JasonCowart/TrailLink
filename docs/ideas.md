@@ -32,6 +32,7 @@ For Claude Code on Jason's laptop: Jason will paste this in. Nothing here is app
 - Settings is one page. Things done on a ride stay on the map, in Ride or in Group. No pages inside pages.
 - What the test showed: getting ready for a ride is looked for under Ride (also under Map); pins under Me; stop buttons in the chat too; what the colors mean under Trails.
 - Order: (All published 2026-12-27) Settings, Me, Ride, Trails, Map sheet, map screen. Map screen: named buttons (Map, Center, Record), no Riders button, one Mark button for places and trail problems. Group page: riders first, rest under More; ready checklist moved to Ride, admin to Me > Account. Wording and flow pass over the whole app (built). Next: try it on real phones, the two-phone alert tests and a real ride.
+- Looks (published 2026-12-27; Me > Settings > Look; first tried in web/sample/looks.html). Jason: keep all four, new riders start with Simple. The same buttons doing the same jobs, only the look changes. **Original = the layout published 2026-12-27 (commit 14294358). Jason: do not lose it; it must always stay a choice.** Others: Simple (clean map), Full (compass, radar, one strip), Big (gloves and sun). SOS and Mark keep their corners; alerts show in every look.
 - 3D and other new features wait until this is done.
 
 ## UI/UX ideas (Jason asked for more map space in Nov)

@@ -1,0 +1,15 @@
+{
+"name": "data/out/tiles/roads",
+"description": "data/out/tiles/roads",
+"version": "2",
+"minzoom": "12",
+"maxzoom": "12",
+"center": "-96.811523,32.805737,12",
+"bounds": "-114.225315,25.710795,-93.488191,42.145206",
+"antimeridian_adjusted_bounds": "-114.225315,25.710795,-93.488191,42.145206",
+"type": "overlay",
+"format": "pbf",
+"generator": "tippecanoe v2.82.0",
+"generator_options": "tippecanoe -q -f -e data/out/tiles/roads -l roads -Z12 -z12 --no-tile-compression --no-feature-limit --no-tile-size-limit '--simplification=4' data/out/roads.geojsonseq",
+"json": "{\"vector_layers\":[{\"id\":\"roads\",\"description\":\"\",\"minzoom\":12,\"maxzoom\":12,\"fields\":{\"h\":\"String\",\"n\":\"String\"}}],\"tilestats\":{\"layerCount\":1,\"layers\":[{\"layer\":\"roads\",\"count\":586469,\"geometry\":\"LineString\",\"attributeCount\":2,\"attributes\":[{\"attribute\":\"h\",\"count\":5,\"type\":\"string\",\"values\":[\"primary\",\"secondary\",\"tertiary\",\"trunk\",\"unclassified\"]},{\"attribute\":\"n\",\"count\":1000,\"type\":\"string\",\"values\":[\"(110)\",\"(120)\",\"(16.5)\",\"(18)\",\"(22)\",\"(22);(23)\",\"(23)\",\"(24)\",\"(25)\",\"(27.5)\",\"(30)\",\"(31.9)\",\"(33)\",\"(34)\",\"(35)\",\"(37)\",\"(37.5)\",\"(38)\",\"(39)\",\"(42.5)\",\"(46)\",\"(47.7)\",\"(51.0)\",\"(57.7)\",\"(66)\",\"(72)\",\"000\",\"0017\",\"0036\",\"0051\",\"007\",\"014\",\"016\",\"029\",\"052\",\"056\",\"1.8\",\"10 Mile Road\",\"10 Road\",\"10 South\",\"100 East\",\"100 Military Drive  W\",\"100 North\",\"100 North Street\",\"100 South\",\"100 South Street\",\"100 Ute Village\",\"100 West\",\"100 West Street\",\"1000 East\",\"1000 North\",\"1000 North Main\",\"1000 South\",\"1000 South / 800 North\",\"1000 West\",\"10000 North\",\"10000 South\",\"10000 West\",\"1000W\",\"10018\",\"10020\",\"10021\",\"10028\",\"10030\",\"10031\",\"10040\",\"10043\",\"10044\",\"10045\",\"10048\",\"10059\",\"10063\",\"10070 South\",\"10080 South\",\"10096\",\"101.C\",\"1010 South\",\"10100 North\",\"10104\",\"10120 South\",\"10177\",\"101st Avenue\",\"102\",\"102.2A\",\"1020 East\",\"10200 North\",\"10200 South\",\"10218\",\"1025 North\",\"1025 Road\",\"10253\",\"1030 West\",\"10300 North\",\"10300 South\",\"10308\",\"10365 South\",\"103rd Street\",\"1040 South\",\"1040 West\",\"10400 North\"]}]}]}}"
+}

@@ -1,0 +1,18 @@
+{
+  "built": "2026-11-28T23:09:27.096Z",
+  "states": [
+    "CO",
+    "UT",
+    "TX"
+  ],
+  "counts": {
+    "USFS": 25273,
+    "BLM": 60324,
+    "OSM": 150651
+  },
+  "sources": {
+    "USFS": "USDA Forest Service Motor Vehicle Use Map (EDW_MVUM_01)",
+    "BLM": "BLM National GTLF Public Display (routes managed for public motorized use)",
+    "OSM": "OpenStreetMap contributors (ODbL), via Geofabrik"
+  }
+}
